@@ -1,0 +1,13 @@
+# OS / editors
+Thumbs.db
+Desktop.ini
+.DS_Store
+*.swp
+.vscode/
+.idea/
+
+# Local build / export artifacts
+/dist/
+*.zip
+*.tmp
+*.log
