@@ -1,0 +1,75 @@
+﻿Mod-0, запуск 3 (этап 2, попытка 2). Выдержка из %UserProfile%\Zomboid\console.txt.
+Дата: 22.12.2026 (запись 19:53). Сборка: 42.23.0 bda9fe80f6.
+Тестовый мир: Saves\Sandbox\2026-12-22_18-38-56 (тот же).
+Игра на момент выдержки ещё запущена (лог не завершён).
+
+--- Загрузка ---
+3588: LOG  : Mod          f:0> loading IgstrelProbe
+3615: LOG  : Lua          f:0> IGSTREL_PROBE lua-load ok
+
+--- Метки пробника (с 4206) ---
+4206: LOG  : Lua          f:0> IGSTREL_PROBE OnGameStart build=42.23.0 bda9fe80f6 player=true
+4207: LOG  : Lua          f:0> IGSTREL_PROBE instanceItem ProbeGun=true
+4208: LOG  : Lua          f:0> IGSTREL_PROBE ProbeGun ranged=true maxAmmo=15 magazineType=true
+4211: LOG  : Lua          f:871> IGSTREL_PROBE menu primary=nil primaryIsProbeGun=false blockShot=false
+4212: LOG  : Lua          f:1248> IGSTREL_PROBE spawn IgstrelProbe.ProbeGun ok=true id=931395878
+4213: LOG  : Lua          f:1248> IGSTREL_PROBE load ProbeGun ok=true type=ProbeGun ranged=true ammo=15 chambered=true jammed=false fireMode=nil maxAmmo=15
+4214: LOG  : Lua          f:1248> IGSTREL_PROBE equip ProbeGun queued=true
+4215: LOG  : Lua          f:1610> IGSTREL_PROBE menu primary=ProbeGun primaryIsProbeGun=false blockShot=false
+4216: LOG  : Lua          f:2008> IGSTREL_PROBE canShoot weapon=ProbeGun vanilla=true blockShot=false result=true
+4217: LOG  : Lua          f:2008> IGSTREL_PROBE Hook.Attack Р”Р¶РѕСЂРґР¶РљР°СЃС‚РµР»СЊСЏРЅРѕСЃ [IsoPlayer{  Name:null,  ID:23 }] weapon=ProbeGun isProbeGun=false chargeDelta=44.31863021850586 attackStarted=true
+4218: LOG  : Lua          f:2034> IGSTREL_PROBE OnPlayerAttackFinished player=IsoPlayer{  Name:null,  ID:23 } weapon=ProbeGun isProbeGun=false
+4219: LOG  : Lua          f:2166> IGSTREL_PROBE canShoot weapon=ProbeGun vanilla=true blockShot=false result=true
+4220: LOG  : Lua          f:2166> IGSTREL_PROBE Hook.Attack Р”Р¶РѕСЂРґР¶РљР°СЃС‚РµР»СЊСЏРЅРѕСЃ [IsoPlayer{  Name:null,  ID:23 }] weapon=ProbeGun isProbeGun=false chargeDelta=63.98895263671875 attackStarted=true
+4221: LOG  : Lua          f:2198> IGSTREL_PROBE OnPlayerAttackFinished player=IsoPlayer{  Name:null,  ID:23 } weapon=ProbeGun isProbeGun=false
+4222: LOG  : Lua          f:2368> IGSTREL_PROBE canShoot weapon=ProbeGun vanilla=true blockShot=false result=true
+4223: LOG  : Lua          f:2368> IGSTREL_PROBE Hook.Attack Р”Р¶РѕСЂРґР¶РљР°СЃС‚РµР»СЊСЏРЅРѕСЃ [IsoPlayer{  Name:null,  ID:23 }] weapon=ProbeGun isProbeGun=false chargeDelta=80.60517883300781 attackStarted=true
+4224: LOG  : Lua          f:2400> IGSTREL_PROBE OnPlayerAttackFinished player=IsoPlayer{  Name:null,  ID:23 } weapon=ProbeGun isProbeGun=false
+4225: LOG  : Lua          f:2483> IGSTREL_PROBE canShoot weapon=ProbeGun vanilla=true blockShot=false result=true
+4226: LOG  : Lua          f:2483> IGSTREL_PROBE Hook.Attack Р”Р¶РѕСЂРґР¶РљР°СЃС‚РµР»СЊСЏРЅРѕСЃ [IsoPlayer{  Name:null,  ID:23 }] weapon=ProbeGun isProbeGun=false chargeDelta=45.4543571472168 attackStarted=true
+4227: LOG  : Lua          f:2515> IGSTREL_PROBE OnPlayerAttackFinished player=IsoPlayer{  Name:null,  ID:23 } weapon=ProbeGun isProbeGun=false
+4228: LOG  : Lua          f:2608> IGSTREL_PROBE canShoot weapon=ProbeGun vanilla=true blockShot=false result=true
+4229: LOG  : Lua          f:2608> IGSTREL_PROBE Hook.Attack Р”Р¶РѕСЂРґР¶РљР°СЃС‚РµР»СЊСЏРЅРѕСЃ [IsoPlayer{  Name:null,  ID:23 }] weapon=ProbeGun isProbeGun=false chargeDelta=49.57120895385742 attackStarted=true
+4230: LOG  : Lua          f:2640> IGSTREL_PROBE OnPlayerAttackFinished player=IsoPlayer{  Name:null,  ID:23 } weapon=ProbeGun isProbeGun=false
+4231: LOG  : Lua          f:2699> IGSTREL_PROBE canShoot weapon=ProbeGun vanilla=true blockShot=false result=true
+4232: LOG  : Lua          f:2699> IGSTREL_PROBE Hook.Attack Р”Р¶РѕСЂРґР¶РљР°СЃС‚РµР»СЊСЏРЅРѕСЃ [IsoPlayer{  Name:null,  ID:23 }] weapon=ProbeGun isProbeGun=false chargeDelta=36.087188720703125 attackStarted=true
+4233: LOG  : Lua          f:2732> IGSTREL_PROBE OnPlayerAttackFinished player=IsoPlayer{  Name:null,  ID:23 } weapon=ProbeGun isProbeGun=false
+4234: LOG  : Lua          f:2852> IGSTREL_PROBE canShoot weapon=ProbeGun vanilla=true blockShot=false result=true
+4235: LOG  : Lua          f:2852> IGSTREL_PROBE Hook.Attack Р”Р¶РѕСЂРґР¶РљР°СЃС‚РµР»СЊСЏРЅРѕСЃ [IsoPlayer{  Name:null,  ID:23 }] weapon=ProbeGun isProbeGun=false chargeDelta=60.902645111083984 attackStarted=true
+4236: LOG  : Lua          f:2884> IGSTREL_PROBE OnPlayerAttackFinished player=IsoPlayer{  Name:null,  ID:23 } weapon=ProbeGun isProbeGun=false
+4237: LOG  : Lua          f:2963> IGSTREL_PROBE canShoot weapon=ProbeGun vanilla=true blockShot=false result=true
+4238: LOG  : Lua          f:2963> IGSTREL_PROBE Hook.Attack Р”Р¶РѕСЂРґР¶РљР°СЃС‚РµР»СЊСЏРЅРѕСЃ [IsoPlayer{  Name:null,  ID:23 }] weapon=ProbeGun isProbeGun=false chargeDelta=43.972965240478516 attackStarted=true
+4239: LOG  : Lua          f:2996> IGSTREL_PROBE OnPlayerAttackFinished player=IsoPlayer{  Name:null,  ID:23 } weapon=ProbeGun isProbeGun=false
+4240: LOG  : Lua          f:3103> IGSTREL_PROBE canShoot weapon=ProbeGun vanilla=true blockShot=false result=true
+4241: LOG  : Lua          f:3103> IGSTREL_PROBE Hook.Attack Р”Р¶РѕСЂРґР¶РљР°СЃС‚РµР»СЊСЏРЅРѕСЃ [IsoPlayer{  Name:null,  ID:23 }] weapon=ProbeGun isProbeGun=false chargeDelta=55.50579071044922 attackStarted=true
+4242: LOG  : Lua          f:3135> IGSTREL_PROBE OnPlayerAttackFinished player=IsoPlayer{  Name:null,  ID:23 } weapon=ProbeGun isProbeGun=false
+4243: LOG  : Lua          f:3361> IGSTREL_PROBE menu primary=ProbeGun primaryIsProbeGun=false blockShot=false
+4244: LOG  : Lua          f:3527> IGSTREL_PROBE spawn IgstrelProbe.ProbeItem ok=true id=1711336839
+4245: LOG  : Lua          f:3888> IGSTREL_PROBE menu primary=ProbeGun primaryIsProbeGun=false blockShot=false
+4246: LOG  : Lua          f:4134> IGSTREL_PROBE blockShot=true
+4247: LOG  : Lua          f:4437> IGSTREL_PROBE canShoot weapon=ProbeGun vanilla=true blockShot=false result=true
+4248: LOG  : Lua          f:4437> IGSTREL_PROBE Hook.Attack Р”Р¶РѕСЂРґР¶РљР°СЃС‚РµР»СЊСЏРЅРѕСЃ [IsoPlayer{  Name:null,  ID:23 }] weapon=ProbeGun isProbeGun=false chargeDelta=48.515289306640625 attackStarted=true
+4249: LOG  : Lua          f:4470> IGSTREL_PROBE OnPlayerAttackFinished player=IsoPlayer{  Name:null,  ID:23 } weapon=ProbeGun isProbeGun=false
+4250: LOG  : Lua          f:4505> IGSTREL_PROBE canShoot weapon=ProbeGun vanilla=true blockShot=false result=true
+4251: LOG  : Lua          f:4505> IGSTREL_PROBE Hook.Attack Р”Р¶РѕСЂРґР¶РљР°СЃС‚РµР»СЊСЏРЅРѕСЃ [IsoPlayer{  Name:null,  ID:23 }] weapon=ProbeGun isProbeGun=false chargeDelta=26.902257919311523 attackStarted=true
+4252: LOG  : Lua          f:4538> IGSTREL_PROBE OnPlayerAttackFinished player=IsoPlayer{  Name:null,  ID:23 } weapon=ProbeGun isProbeGun=false
+4253: LOG  : Lua          f:4594> IGSTREL_PROBE canShoot weapon=ProbeGun vanilla=true blockShot=false result=true
+4254: LOG  : Lua          f:4594> IGSTREL_PROBE Hook.Attack Р”Р¶РѕСЂРґР¶РљР°СЃС‚РµР»СЊСЏРЅРѕСЃ [IsoPlayer{  Name:null,  ID:23 }] weapon=ProbeGun isProbeGun=false chargeDelta=35.33317565917969 attackStarted=true
+4255: LOG  : Lua          f:4627> IGSTREL_PROBE OnPlayerAttackFinished player=IsoPlayer{  Name:null,  ID:23 } weapon=ProbeGun isProbeGun=false
+4256: LOG  : Lua          f:4677> IGSTREL_PROBE canShoot weapon=ProbeGun vanilla=true blockShot=false result=true
+4257: LOG  : Lua          f:4677> IGSTREL_PROBE Hook.Attack Р”Р¶РѕСЂРґР¶РљР°СЃС‚РµР»СЊСЏРЅРѕСЃ [IsoPlayer{  Name:null,  ID:23 }] weapon=ProbeGun isProbeGun=false chargeDelta=32.8352165222168 attackStarted=true
+4258: LOG  : Lua          f:4709> IGSTREL_PROBE OnPlayerAttackFinished player=IsoPlayer{  Name:null,  ID:23 } weapon=ProbeGun isProbeGun=false
+4259: LOG  : Lua          f:4749> IGSTREL_PROBE canShoot weapon=ProbeGun vanilla=true blockShot=false result=true
+4260: LOG  : Lua          f:4749> IGSTREL_PROBE Hook.Attack Р”Р¶РѕСЂРґР¶РљР°СЃС‚РµР»СЊСЏРЅРѕСЃ [IsoPlayer{  Name:null,  ID:23 }] weapon=ProbeGun isProbeGun=false chargeDelta=28.627302169799805 attackStarted=true
+4261: LOG  : Lua          f:4782> IGSTREL_PROBE OnPlayerAttackFinished player=IsoPlayer{  Name:null,  ID:23 } weapon=ProbeGun isProbeGun=false
+4262: LOG  : Lua          f:4833> IGSTREL_PROBE canShoot weapon=ProbeGun vanilla=true blockShot=false result=true
+4263: LOG  : Lua          f:4833> IGSTREL_PROBE Hook.Attack Р”Р¶РѕСЂРґР¶РљР°СЃС‚РµР»СЊСЏРЅРѕСЃ [IsoPlayer{  Name:null,  ID:23 }] weapon=ProbeGun isProbeGun=false chargeDelta=33.22397994995117 attackStarted=true
+4264: LOG  : Lua          f:4866> IGSTREL_PROBE OnPlayerAttackFinished player=IsoPlayer{  Name:null,  ID:23 } weapon=ProbeGun isProbeGun=false
+4265: LOG  : Lua          f:5023> IGSTREL_PROBE canShoot weapon=ProbeGun vanilla=true blockShot=false result=true
+4266: LOG  : Lua          f:5023> IGSTREL_PROBE Hook.Attack Р”Р¶РѕСЂРґР¶РљР°СЃС‚РµР»СЊСЏРЅРѕСЃ [IsoPlayer{  Name:null,  ID:23 }] weapon=ProbeGun isProbeGun=false chargeDelta=75.71102142333984 attackStarted=true
+4267: LOG  : Lua          f:5054> IGSTREL_PROBE OnPlayerAttackFinished player=IsoPlayer{  Name:null,  ID:23 } weapon=ProbeGun isProbeGun=false
+
+--- Вывод ---
+getType() у ProbeGun вернул "ProbeGun" (без модуля), поэтому isProbeGun() сравнивал "ProbeGun" с "IgstrelProbe.ProbeGun" и всегда возвращал false.
+Из-за этого: blockShot в canShoot не применялся; детальные логи и события для ProbeGun отфильтрованы; в логе isProbeGun=false.
+canShoot и Hook.Attack вызываются по одному разу на выстрел; OnPlayerAttackFinished приходит после (~32 кадра); chargeDelta ~27-81.

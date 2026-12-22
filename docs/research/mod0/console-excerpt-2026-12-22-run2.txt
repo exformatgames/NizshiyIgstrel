@@ -1,0 +1,43 @@
+Mod-0, запуск 2 (этап 2 — первая попытка). Выдержка из %UserProfile%\Zomboid\console.txt.
+Дата запуска: 22.12.2026 (лог создан/записан 19:25). Сборка: 42.23.0 bda9fe80f6.
+Тестовый мир: Saves\Sandbox\2026-12-22_18-38-56 (тот же; mods.txt: только IgstrelProbe).
+Лог целиком: 4205 строк, игра завершена (GameThread exited).
+Oшибок Lua, связанных с IgstrelProbe, нет.
+
+--- Строки 3591, 3618: загрузка мода ---
+LOG  : Mod          f:0> loading IgstrelProbe
+LOG  : Lua          f:0> IGSTREL_PROBE lua-load ok
+
+--- Строки 4178-4184: старт и первые действия ---
+LOG  : Lua          f:0> IGSTREL_PROBE OnGameStart build=42.23.0 bda9fe80f6 player=true
+LOG  : Lua          f:0> IGSTREL_PROBE instanceItem ProbeGun=true
+LOG  : Lua          f:0> IGSTREL_PROBE ProbeGun ranged=true maxAmmo=15 magazineType=true
+LOG  : Lua          f:5420> IGSTREL_PROBE blockShot=true
+LOG  : Lua          f:6968> IGSTREL_PROBE spawn IgstrelProbe.ProbeItem ok=true id=1370632643
+LOG  : Lua          f:7461> IGSTREL_PROBE spawn IgstrelProbe.ProbeGun ok=true id=414188900
+LOG  : Lua          f:7461> IGSTREL_PROBE load ProbeGun ok=true type=ProbeGun ranged=true ammo=15 chambered=true jammed=false fireMode=nil maxAmmo=15
+
+--- Строки 4190-4197: дальнейшие действия ---
+LOG  : General      f:11613> ItemPickInfo -> cannot get ID for container: inventorymale
+LOG  : General      f:13757> IsoFallingClothing added x=2133.9812 y=6107.9727
+LOG  : General      f:14391> IsoFallingClothing added x=2132.4663 y=6110.997
+LOG  : General      f:14487> ItemPickInfo -> cannot get ID for container: inventoryfemale
+LOG  : Lua          f:15335> IGSTREL_PROBE blockShot=false
+LOG  : Lua          f:16332> IGSTREL_PROBE spawn IgstrelProbe.ProbeGun ok=true id=1621146871
+LOG  : Lua          f:16332> IGSTREL_PROBE load ProbeGun ok=true type=ProbeGun ranged=true ammo=15 chambered=true jammed=false fireMode=nil maxAmmo=15
+LOG  : Lua          f:18509> IGSTREL_PROBE blockShot=true
+
+--- Строки 4198-4205: завершение ---
+LOG  : General      f:19999> ItemPickInfo -> cannot get ID for container: inventorymale
+LOG  : General      f:20977> Saving worldgen params
+LOG  : General      f:20977> Saving GlobalModData
+LOG  : Lua          f:20977> removing all player data
+LOG  : Lua          f:20977> - player: 0
+LOG  : Lua          f:20977> removing all player data
+LOG  : Lua          f:20977> - player: 0
+LOG  : General      f:20977> GameThread exited.
+
+--- Факт ---
+В логе нет ни одной строки Hook.Attack / canShoot / OnWeaponSwingHitPoint / OnPlayerAttackFinished:
+попыток выстрела (или атаки любым оружием) в этом запуске лог не зафиксировал.
+Строки spawn/load и blockShot сработали; пробник и контекстное меню работают.

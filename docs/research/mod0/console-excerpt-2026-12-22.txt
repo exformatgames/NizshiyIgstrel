@@ -1,0 +1,35 @@
+Mod-0, запуск 1 (этап 1 — стенд). Выдержка из %UserProfile%\Zomboid\console.txt.
+Дата запуска: 22.12.2026. Сборка: 42.23.0 bda9fe80f6.
+Тестовый мир: Saves\Sandbox\2026-12-22_18-38-56 (Sandbox; mods.txt: только IgstrelProbe).
+Лог целиком: 16178 строк, последняя запись 22.12.2026 18:46:55, игра завершена (GameThread exited).
+
+--- Сборка (строки 60-61) ---
+
+LOG  : General      f:0> version=42.23.0 bda9fe80f6 integrity=pending demo=false
+LOG  : General      f:0> revision=bda9fe80f6 pzbullet=1.0.0.28
+
+--- Загрузка мода (строки 15465-15466) ---
+
+LOG  : Mod          f:0> refusing to list examplemod
+LOG  : Mod          f:0> loading IgstrelProbe
+
+--- Метки пробника (строки 15493, 16053-16057) ---
+
+LOG  : Lua          f:0> IGSTREL_PROBE lua-load ok
+LOG  : Lua          f:0> IGSTREL_PROBE OnGameStart build=42.23.0 bda9fe80f6 player=true
+LOG  : Lua          f:0> IGSTREL_PROBE instanceItem ProbeGun=true
+LOG  : Lua          f:0> IGSTREL_PROBE ProbeGun ranged=true maxAmmo=15 magazineType=true
+LOG  : Lua          f:1707> IGSTREL_PROBE spawn IgstrelProbe.ProbeGun ok=true id=2043030171
+LOG  : Lua          f:2156> IGSTREL_PROBE spawn IgstrelProbe.ProbeItem ok=true id=170333553
+
+--- Завершение загрузки: ProbeItem в списке Missing (строки 16170-16178) ---
+
+LOG  : General      f:25661> Missing: ProbeItem
+LOG  : General      f:25661> total missing: 113/5095
+LOG  : General      f:26353> Saving worldgen params
+LOG  : General      f:26353> Saving GlobalModData
+LOG  : Lua          f:26353> removing all player data
+LOG  : Lua          f:26353> - player: 0
+LOG  : Lua          f:26353> removing all player data
+LOG  : Lua          f:26353> - player: 0
+LOG  : General      f:26353> GameThread exited.

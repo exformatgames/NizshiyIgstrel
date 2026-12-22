@@ -1,0 +1,56 @@
+﻿Mod-0, запуск 4 (этап 2, попытка 3 — после исправления getFullType). Выдержка из %UserProfile%\Zomboid\console.txt.
+Дата: 22.12.2026 (запись 20:40-20:43). Сборка: 42.23.0 bda9fe80f6.
+Тестовый мир: Saves\Sandbox\2026-12-22_18-38-56 (тот же; mods.txt: только IgstrelProbe).
+Игра на момент чтения ещё запущена (лог 4341 строка).
+
+--- Загрузка ---
+3594: LOG  : Mod          f:0> loading IgstrelProbe
+3633: LOG  : Lua          f:0> IGSTREL_PROBE lua-load ok
+
+--- Метки пробника (строки 4297-4341) ---
+4297: LOG  : Lua          f:0> IGSTREL_PROBE OnGameStart build=42.23.0 bda9fe80f6 player=true
+4298: LOG  : Lua          f:0> IGSTREL_PROBE instanceItem ProbeGun=true
+4299: LOG  : Lua          f:0> IGSTREL_PROBE ProbeGun ranged=true maxAmmo=15 magazineType=true
+4305: LOG  : Lua          f:285> IGSTREL_PROBE menu primary=nil primaryIsProbeGun=false blockShot=false
+4306: LOG  : Lua          f:355> IGSTREL_PROBE spawn IgstrelProbe.ProbeGun ok=true id=1859606805
+4307: LOG  : Lua          f:355> IGSTREL_PROBE load ProbeGun ok=true type=ProbeGun ranged=true ammo=15 chambered=true jammed=false fireMode=nil maxAmmo=15
+4308: LOG  : Lua          f:355> IGSTREL_PROBE equip ProbeGun queued=true
+4309: LOG  : Lua          f:485> IGSTREL_PROBE menu primary=IgstrelProbe.ProbeGun primaryIsProbeGun=true blockShot=false
+4310: LOG  : Lua          f:686> IGSTREL_PROBE canShoot weapon=IgstrelProbe.ProbeGun isProbeGun=true vanilla=true blockShot=false result=true type=ProbeGun ranged=true ammo=15 chambered=true jammed=false fireMode=nil maxAmmo=15
+4311: LOG  : Lua          f:686> IGSTREL_PROBE Hook.Attack IsoPlayer{  Name:null,  ID:29 } weapon=IgstrelProbe.ProbeGun isProbeGun=true chargeDelta=81.65644836425781 attackStarted=true type=ProbeGun ranged=true ammo=15 chambered=true jammed=false fireMode=nil maxAmmo=15
+4312: LOG  : Lua          f:687> IGSTREL_PROBE OnWeaponSwingHitPoint player=IsoPlayer{  Name:null,  ID:29 } type=ProbeGun ranged=true ammo=14 chambered=true jammed=false fireMode=nil maxAmmo=15
+4313: LOG  : Lua          f:699> IGSTREL_PROBE OnPlayerAttackFinished player=IsoPlayer{  Name:null,  ID:29 } weapon=IgstrelProbe.ProbeGun isProbeGun=true
+4314: LOG  : Lua          f:740> IGSTREL_PROBE canShoot weapon=IgstrelProbe.ProbeGun isProbeGun=true vanilla=true blockShot=false result=true type=ProbeGun ranged=true ammo=14 chambered=true jammed=false fireMode=nil maxAmmo=15
+4315: LOG  : Lua          f:740> IGSTREL_PROBE Hook.Attack IsoPlayer{  Name:null,  ID:29 } weapon=IgstrelProbe.ProbeGun isProbeGun=true chargeDelta=50.98762512207031 attackStarted=true type=ProbeGun ranged=true ammo=14 chambered=true jammed=false fireMode=nil maxAmmo=15
+4316: LOG  : Lua          f:741> IGSTREL_PROBE OnWeaponSwingHitPoint player=IsoPlayer{  Name:null,  ID:29 } type=ProbeGun ranged=true ammo=13 chambered=true jammed=false fireMode=nil maxAmmo=15
+4317: LOG  : Lua          f:741> IGSTREL_PROBE OnWeaponHitCharacter attacker=IsoPlayer{  Name:null,  ID:29 } target=IsoZombie{  Name:null,  ID:121  StateFlags:zombie.popman.ZombieStateFlags{ { Initialized, CanWalk }}} damage=0.9669079184532166 type=ProbeGun ranged=true ammo=13 chambered=true jammed=false fireMode=nil maxAmmo=15
+4318: LOG  : Lua          f:750> IGSTREL_PROBE OnPlayerAttackFinished player=IsoPlayer{  Name:null,  ID:29 } weapon=IgstrelProbe.ProbeGun isProbeGun=true
+4319: LOG  : Lua          f:800> IGSTREL_PROBE canShoot weapon=IgstrelProbe.ProbeGun isProbeGun=true vanilla=true blockShot=false result=true type=ProbeGun ranged=true ammo=13 chambered=true jammed=false fireMode=nil maxAmmo=15
+4320: LOG  : Lua          f:800> IGSTREL_PROBE Hook.Attack IsoPlayer{  Name:null,  ID:29 } weapon=IgstrelProbe.ProbeGun isProbeGun=true chargeDelta=51.443206787109375 attackStarted=true type=ProbeGun ranged=true ammo=13 chambered=true jammed=false fireMode=nil maxAmmo=15
+4321: LOG  : Lua          f:801> IGSTREL_PROBE OnWeaponSwingHitPoint player=IsoPlayer{  Name:null,  ID:29 } type=ProbeGun ranged=true ammo=12 chambered=true jammed=false fireMode=nil maxAmmo=15
+4322: LOG  : Lua          f:811> IGSTREL_PROBE OnPlayerAttackFinished player=IsoPlayer{  Name:null,  ID:29 } weapon=IgstrelProbe.ProbeGun isProbeGun=true
+4323: LOG  : Lua          f:842> IGSTREL_PROBE canShoot weapon=IgstrelProbe.ProbeGun isProbeGun=true vanilla=true blockShot=false result=true type=ProbeGun ranged=true ammo=12 chambered=true jammed=false fireMode=nil maxAmmo=15
+4324: LOG  : Lua          f:842> IGSTREL_PROBE Hook.Attack IsoPlayer{  Name:null,  ID:29 } weapon=IgstrelProbe.ProbeGun isProbeGun=true chargeDelta=41.63652420043945 attackStarted=true type=ProbeGun ranged=true ammo=12 chambered=true jammed=false fireMode=nil maxAmmo=15
+4325: LOG  : Lua          f:843> IGSTREL_PROBE OnWeaponSwingHitPoint player=IsoPlayer{  Name:null,  ID:29 } type=ProbeGun ranged=true ammo=11 chambered=true jammed=false fireMode=nil maxAmmo=15
+4326: LOG  : Lua          f:843> IGSTREL_PROBE OnWeaponHitCharacter attacker=IsoPlayer{  Name:null,  ID:29 } target=IsoZombie{  Name:null,  ID:121  StateFlags:zombie.popman.ZombieStateFlags{ { Initialized, CanWalk }}} damage=1.8235652446746826 type=ProbeGun ranged=true ammo=11 chambered=true jammed=false fireMode=nil maxAmmo=15
+4327: LOG  : Lua          f:856> IGSTREL_PROBE OnPlayerAttackFinished player=IsoPlayer{  Name:null,  ID:29 } weapon=IgstrelProbe.ProbeGun isProbeGun=true
+4328: LOG  : Lua          f:921> IGSTREL_PROBE menu primary=IgstrelProbe.ProbeGun primaryIsProbeGun=true blockShot=false
+4329: LOG  : Lua          f:1061> IGSTREL_PROBE blockShot=true
+4330: LOG  : Lua          f:1141> IGSTREL_PROBE canShoot weapon=IgstrelProbe.ProbeGun isProbeGun=true vanilla=true blockShot=true result=false type=ProbeGun ranged=true ammo=11 chambered=true jammed=false fireMode=nil maxAmmo=15
+4331: LOG  : Lua          f:1141> IGSTREL_PROBE Hook.Attack IsoPlayer{  Name:null,  ID:29 } weapon=IgstrelProbe.ProbeGun isProbeGun=true chargeDelta=17.580257415771484 attackStarted=true type=ProbeGun ranged=true ammo=11 chambered=true jammed=false fireMode=nil maxAmmo=15
+4332: LOG  : Lua          f:1182> IGSTREL_PROBE canShoot weapon=IgstrelProbe.ProbeGun isProbeGun=true vanilla=true blockShot=true result=false type=ProbeGun ranged=true ammo=11 chambered=true jammed=false fireMode=nil maxAmmo=15
+4333: LOG  : Lua          f:1182> IGSTREL_PROBE Hook.Attack IsoPlayer{  Name:null,  ID:29 } weapon=IgstrelProbe.ProbeGun isProbeGun=true chargeDelta=5.186150550842285 attackStarted=true type=ProbeGun ranged=true ammo=11 chambered=true jammed=false fireMode=nil maxAmmo=15
+4334: LOG  : Lua          f:1227> IGSTREL_PROBE canShoot weapon=IgstrelProbe.ProbeGun isProbeGun=true vanilla=true blockShot=true result=false type=ProbeGun ranged=true ammo=11 chambered=true jammed=false fireMode=nil maxAmmo=15
+4335: LOG  : Lua          f:1227> IGSTREL_PROBE Hook.Attack IsoPlayer{  Name:null,  ID:29 } weapon=IgstrelProbe.ProbeGun isProbeGun=true chargeDelta=6.301646709442139 attackStarted=true type=ProbeGun ranged=true ammo=11 chambered=true jammed=false fireMode=nil maxAmmo=15
+4336: LOG  : Lua          f:1270> IGSTREL_PROBE canShoot weapon=IgstrelProbe.ProbeGun isProbeGun=true vanilla=true blockShot=true result=false type=ProbeGun ranged=true ammo=11 chambered=true jammed=false fireMode=nil maxAmmo=15
+4337: LOG  : Lua          f:1270> IGSTREL_PROBE Hook.Attack IsoPlayer{  Name:null,  ID:29 } weapon=IgstrelProbe.ProbeGun isProbeGun=true chargeDelta=5.00526237487793 attackStarted=true type=ProbeGun ranged=true ammo=11 chambered=true jammed=false fireMode=nil maxAmmo=15
+4338: LOG  : Lua          f:1314> IGSTREL_PROBE canShoot weapon=IgstrelProbe.ProbeGun isProbeGun=true vanilla=true blockShot=true result=false type=ProbeGun ranged=true ammo=11 chambered=true jammed=false fireMode=nil maxAmmo=15
+4339: LOG  : Lua          f:1314> IGSTREL_PROBE Hook.Attack IsoPlayer{  Name:null,  ID:29 } weapon=IgstrelProbe.ProbeGun isProbeGun=true chargeDelta=5.545516490936279 attackStarted=true type=ProbeGun ranged=true ammo=11 chambered=true jammed=false fireMode=nil maxAmmo=15
+4340: LOG  : Lua          f:1357> IGSTREL_PROBE canShoot weapon=IgstrelProbe.ProbeGun isProbeGun=true vanilla=true blockShot=true result=false type=ProbeGun ranged=true ammo=11 chambered=true jammed=false fireMode=nil maxAmmo=15
+4341: LOG  : Lua          f:1357> IGSTREL_PROBE Hook.Attack IsoPlayer{  Name:null,  ID:29 } weapon=IgstrelProbe.ProbeGun isProbeGun=true chargeDelta=3.779304027557373 attackStarted=true type=ProbeGun ranged=true ammo=11 chambered=true jammed=false fireMode=nil maxAmmo=15
+
+--- Вывод ---
+Обычные выстрелы (f:686, 740, 800, 842): canShoot vanilla=true result=true -> Hook.Attack (ammo 15,14,13,12) -> OnWeaponSwingHitPoint (через 1 кадр; ammo 14,13,12,11) -> OnWeaponHitCharacter при попадании (f:741 damage=0.967, f:843 damage=1.824, цель IsoZombie ID 121) -> OnPlayerAttackFinished (f:699,750,811,856).
+OnWeaponHitXp в логе отсутствует (ни одного вызова в SP-клиенте). OnPlayerGetDamage отсутствует (игрок не получал урон).
+Заблокированные попытки (f:1141, 1182, 1227, 1270, 1314, 1357): canShoot vanilla=true blockShot=true result=false -> Hook.Attack (ammo=11 chambered=true, attackStarted=true) -> НЕТ OnWeaponSwingHitPoint, НЕТ OnWeaponHitCharacter, НЕТ OnPlayerAttackFinished; патроны остаются 11. Пользователь подтвердил: оружие перестаёт стрелять.
+Порядок: ванильный Hook.Attack (внутри canShoot) -> наш Hook.Attack -> OnWeaponSwingHitPoint -> OnWeaponHitCharacter (в том же кадре, если попадание) -> OnPlayerAttackFinished. Hook.Attack вызывается 1 раз на попытку.
