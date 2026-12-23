@@ -273,6 +273,11 @@ local function isProbeItemContainer(item)
     if not item then
         return false
     end
+    -- Not every item has getItemContainer(); in Kahlua calling a missing
+    -- Java-backed method logs "Lua fail" even inside pcall, so guard first.
+    if type(item.getItemContainer) ~= "function" then
+        return false
+    end
     local ok, container = pcall(function()
         return item:getItemContainer()
     end)

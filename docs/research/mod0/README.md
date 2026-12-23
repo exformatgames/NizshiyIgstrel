@@ -158,3 +158,46 @@
 4. **Сеть (если поднимаете MP):** главное меню → Host → Start Server (или выделенный сервер с модом `IgstrelProbe`), зайти этим же клиентом в свой мир → `net self test` → в логе `net self isClient=true ...`, `net server got client command=probe ... text=hello-from-client value=7`, `net server sent reply ...`, `net client got server command=probeReply ... text=reply-from-server value=7`. Если MP поднять нельзя — записать «не проверено».
 
 После запуска прислать выдержку `console.txt` (или строки `IGSTREL_PROBE`), я обновлю чек-лист, журнал решений (D2/D3/D4) и `MODIFICATIONS.md`.
+
+### Запуск 8 — 23.12.2026 (частично; выдержка — [`console-excerpt-2026-12-23-run8.txt`](console-excerpt-2026-12-23-run8.txt))
+
+Лог: `%UserProfile%\Zomboid\Logs\logs_2026-12-23_08-44\2026-12-23_00-41_DebugLog.txt` (накопительный, строки 8381–18882).
+
+Подтверждено в игре:
+- **Повторный save/load:** `ProbeGun id=1649334417` после загрузки снова с `modData.Igstrel` (все поля), `clip=true`, `parts=1 [IgstrelPart]`; `OnGameStart probe recursive gun ... container=none`, `floor probe guns=0`.
+- **Мировое меню:** `world menu playerNum=0 worldObjects=1 floorItems=0` — событие приходит, пункт добавляется.
+- **Окно станции:** `station ui open=true ... listCount=3 button=true`; клики `station ui button click listCount=3 selected=2`; закрытие `station ui close`; ошибок Lua нет.
+- **Сумка:** `bag spawn Base.Bag_Schoolbag id=1090200465`; `bag move to bag added=true id=411487532 inBag=true inInventoryRecursive=true`; `bag return added=true ... getId=true inBag=false`. ID сохраняется при переносе туда-обратно. На этом оружии `modData` не писались (`hasModData=false`), поэтому перенос `modData` этой проверкой не покрыт.
+- **Пол:** `drop result worldItem=true itemWorldItem=true containerType=nil inInventory=false`; `pickup after added=true found=true` (ID тот же, для двух экземпляров: 411487532 и 457692694). `modData` на них тоже не писались.
+- **Инструменты/электрика:** `perkLevel=0`, `sandboxOption=noOption` (нашей опции нет — ожидаемо), `sandboxExistingOption=4` (API чтения опций работает); `Base.Screwdriver` `hasTag=true`; целая отвёртка находится через `getFirstTagEvalRecurse(ItemTag.SCREWDRIVER, predicateNotBroken)`; сломанная (`setCondition(0)`, `isBroken=true`) не находится, пока нет другой целой. Поиск в сумке отдельно не проверен (`tool bag absent` — сумки тогда ещё не было).
+- **Сеть в SP:** `net self isClient=false isServer=false sendClientCommand=true sendServerCommand=true` → skipped.
+
+Не проверялось в запуске 8 (логов нет): `attach/detach partB` (два `PartType`), `attached part state`, `clear parts`, `write Igstrel state` на новом оружии, save/load после сумки/пола с `modData` и частью, отвёртка в сумке, MP-roundtrip.
+
+**Почему не поднялся MP (это не про наш мод):**
+- При подключении клиента к серверу (`Host` из игры, `Mods=IgstrelProbe`) сервер кикает хоста:
+  `connections.txt`: `force-disconnect checksum-File doesn't exist on the server: media/scripts/alicemodattachmentpoints.txt ... \AliceMod\42.15\media\scripts\AliceModAttachmentPoints.txt`;
+  `DebugLog-server`: `user ex format will be kicked in 60000ms because Lua/script checksums do not match.`
+  Причина: у клиента в профиле включены его обычные моды (AliceMod и др.) — при подключении клиент сверяет контрольные суммы **всех** активных модов, а на сервере только `IgstrelProbe`. Это классическое несовпадение набора модов клиент/сервер, а не проблема `IgstrelProbe`.
+- Второй случай (08:59, отдельный запуск сервера): `IsoWorld.getAttachmentsHandler() is null at IsoWorld.loadedTileDefinitions(IsoWorld.java:1668)` → `Server Terminated`; мир `Saves\Multiplayer\servertest` на тот момент отсутствовал. Падение на загрузке тайлов до Lua-модов — тоже не про `IgstrelProbe`; проще использовать in-game `Host` (кооп), который в 08:47–08:53 доходил до `Server is listening on port 16261`.
+
+Как обойти для MP-roundtrip (любой из вариантов):
+1. **Чистый профиль модов у клиента:** главное меню → Mods → отключить все моды, оставить только `IgstrelProbe` → Host → Start Server → зайти этим же клиентом → пункт `net self test` в инвентаре. Ожидаем в логе `net self isClient=true ...`, `net server got client command=probe ...` (в `DebugLog-server.txt`), `net client got server command=probeReply ...`.
+2. Либо в `servertest.ini` прописать `Mods=IgstrelProbe;...` со всем набором клиента и `WorkshopItems=...` (долго и не нужно для Mod-0).
+3. Либо в `servertest.ini` попробовать `DoLuaChecksum=false` (не гарантируется, что уберёт проверку файлов; пробовать в последнюю очередь).
+
+### Запуск 9 — 23.12.2026 (MP-roundtrip, два `PartType`, drop/pickup с `modData`; выдержка — [`console-excerpt-2026-12-23-run9.txt`](console-excerpt-2026-12-23-run9.txt))
+
+Логи: `%UserProfile%\Zomboid\logs\2026-12-23_10-26_DebugLog-server.txt` (сервер кооп-хоста), `2026-12-23_10-24_DebugLog.txt` и `console.txt` (клиент/кооп-хост), `2026-12-23_10-26_connections.txt`/`_user.txt`.
+
+Подтверждено в игре:
+- **MP-roundtrip (кооп-хост, чистый профиль клиента):** `net self isClient=true isServer=false ...` → `net self sent client command module=IgstrelProbe command=probe` → сервер `net server got client command=probe player=IsoPlayer{ ID:47 } text=hello-from-client value=7` → `net server sent reply` → клиент `net client got server command=probeReply text=reply-from-server value=7`. Кика по checksum нет (`fully-connected` 11:30:05).
+- **Два `PartType` на одном оружии:** `ProbePart` (`IgstrelPart`, id=1273613405) + `ProbePartB` (`IgstrelPartB`, id=917766294): `partB attach canAttach=true ... parts=2 [IgstrelPart,IgstrelPartB] A=1273613405 B=917766294`. После `attachWeaponPart` часть остаётся в инвентаре до явного `Remove`; после `Remove` — `container=nil`, `inInventory=false`, `getItemById=false` (искать через `getWeaponPart`).
+- **Save/load с двумя частями и `modData`:** после перезагрузки `ProbeGun id=1772661855 clip=true ammo=15 parts=2 [IgstrelPart,IgstrelPartB] modData.Igstrel ... counter=2` (`OnGameStart` и рекурсивный поиск).
+- **Drop/pickup с `modData` и частями:** `drop before ... modData.Igstrel counter=2` → `pickup after found=true ... parts=2 [IgstrelPart,IgstrelPartB] ... modData.Igstrel counter=2`. ID, `modData` и обе части сохраняются.
+- **Инструменты/электрика (повтор):** `perkLevel=0`, `sandboxOption=noOption`, `sandboxExistingOption=4`, отвёртка находится по тегу, сломанная — нет (`tool bag absent` — сумка не спавнилась).
+- **Окно/мировое меню (повтор):** `station ui open=true ... listCount=3`, клики по строкам 1/2/3, `station ui close`.
+
+Не проверено в запуске 9: `detach`/`clear parts` (клики пришлись, когда оружие не было в руках — `skipped: primary is not ProbeGun`), перенос в сумку с `modData`, отвёртка в сумке, второй MP-клиент (отдельный процесс/машина), синхронизация `modData` предмета сервер→клиент при изменении на сервере.
+
+Ошибка пробника: при `print inventory probe items` в лог сыпалось `Lua fail. Message: Tried to call nil` из `isProbeItemContainer` (`item:getItemContainer()` у предметов без такого метода; Kahlua логирует вызов отсутствующего Java-метода даже внутри `pcall`). На результат не влияло; исправлено проверкой `type(item.getItemContainer) ~= "function"`.

@@ -1,0 +1,62 @@
+Mod-0, запуск 8 (23.12.2026): повторный save/load, сумка, пол, инструменты/электрика, UI/станция, попытка MP.
+Источник: %UserProfile%\Zomboid\Logs\logs_2026-12-23_08-44\2026-12-23_00-41_DebugLog.txt (накопительный лог, строки 8381–18882; без многочисленных OnPlayerGetDamage).
+Сборка: 42.23.0 bda9fe80f6. Тестовый мир: Saves\Sandbox\2026-12-22_18-38-56.
+
+=== Повторный save/load (OnGameStart 08:33) ===
+8384: OnGameStart probe item fullType=IgstrelProbe.ProbeGun id=1649334417 clip=true ammo=15 parts=1 [IgstrelPart] hasModData=true modDataEmpty=noMethod modData.Igstrel version=1 counter=1 energy=42 nested.count=7 nested.flag=true nested.text=abc nested.list={10,20,30}
+8385: OnGameStart probe item fullType=IgstrelProbe.ProbePart id=1409314201 ... modData.Igstrel=nil
+8387: OnGameStart probe recursive gun fullType=IgstrelProbe.ProbeGun id=1649334417 clip=true ammo=15 parts=1 [IgstrelPart] ... container=none
+8388: OnGameStart floor probe guns=0
+-> тот же ID, modData.Igstrel и часть пережили save/load повторно.
+
+=== Мировое меню и окно станции ===
+8398: world menu playerNum=0 worldObjects=1 floorItems=0
+14797: station ui open=true x=780 y=450 listCount=3 button=true
+14798: station ui button click listCount=3 selected=2
+14803: station ui button click listCount=3 selected=2
+14804: station ui close
+-> мировое меню вызывается, окно ISCollapsableWindow+ISScrollingListBox+ISButton работает, клики/закрытие без ошибок Lua.
+
+=== Сумка (Base.Bag_Schoolbag) ===
+8401: bag spawn Base.Bag_Schoolbag id=1090200465
+8402: bag move to bag before id=411487532 fullType=IgstrelProbe.ProbeGun id=411487532 clip=false ammo=15 parts=0 [] hasModData=false modData.Igstrel=nil
+8403: bag move to bag added=true id=411487532 inBag=true inInventoryRecursive=true ... id=411487532 ... hasModData=false modData.Igstrel=nil
+8406: bag return added=true id=411487532 getId=true inBag=false ... id=411487532 ... hasModData=false modData.Igstrel=nil
+-> перенос в сумку и обратно: ID сохраняется; на этом оружии modData не писались (hasModData=false), поэтому перенос modData не проверен.
+
+=== Пол (drop/pickup) ===
+8409: drop before id=411487532 container=none square=true hasModData=false modData.Igstrel=nil
+8410: drop result removed=nil worldItem=true itemWorldItem=true containerType=nil inInventory=false id=411487532
+8412: pickup before id=411487532 fullType=IgstrelProbe.ProbeGun id=411487532 clip=false ammo=15 parts=0 []
+8413: pickup after added=true id=411487532 found=true fullType=IgstrelProbe.ProbeGun id=411487532 ...
+14807-14813: то же для id=457692694 (drop/pickup, ID сохраняется)
+-> выброс/подбор работают, ID сохраняется; modData на этих экземплярах не писались.
+
+=== Инструменты/электрика ===
+14785: tool electricity perkLevel=0 sandboxOption=noOption sandboxExistingOption=4
+14786: tool screwdriver normal=false type=nil id=nil
+14787: tool screwdriver brokenSpawn id=1339150119 isBroken=true foundByTagNotBroken=false foundId=nil containsTagEvalRecurse=false
+14788: tool screwdriver plainSpawn id=2045185311 tag=true found=true foundId=2045185311
+14792-14794 (повтор, когда целая отвёртка уже в инвентаре):
+  tool electricity perkLevel=0 sandboxOption=noOption sandboxExistingOption=4
+  tool screwdriver normal=true type=Base.Screwdriver id=2045185311
+  tool screwdriver brokenSpawn id=1190944540 isBroken=true foundByTagNotBroken=true foundId=2045185311 containsTagEvalRecurse=true
+14789/14795: tool bag absent (сумка ещё не была заспавнена)
+-> getPerkLevel(Perks.Electricity) работает; getSandboxOptions():getOptionByName(...) читает ванильные опции (Zombies=4), нашей опции нет (noOption — ожидаемо); Base.Screwdriver имеет тег base:screwdriver (hasTag=true) и находится через getFirstTagEvalRecurse(ItemTag.SCREWDRIVER, predicateNotBroken); сломанная (setCondition(0), isBroken=true) не находится, если нет другой целой отвёртки. Поиск в сумке отдельно не проверен.
+
+=== Сеть в SP ===
+14801: net self isClient=false isServer=false sendClientCommand=true sendServerCommand=true
+14802: net self skipped: not client (SP)
+
+=== Попытка MP (логи logs_2026-12-23_08-44 / 08-58, coop/host) ===
+08:47 и 08:53 (Host из игры, только IgstrelProbe): сервер поднимался до "Server is listening on port 16261...".
+При подключении этого же клиента:
+  connections.txt: event="force-disconnect" message="checksum-File doesn't exist on the server:
+    media/scripts/alicemodattachmentpoints.txt
+    C:\...\workshop\content\108600\3610005735\mods\AliceMod\42.15\media\scripts\AliceModAttachmentPoints.txt"
+  DebugLog-server: "user ex format will be kicked in 60000ms because Lua/script checksums do not match."
+Причина: в клиентском профиле активны пользовательские моды (AliceMod и др.), сервер запущен только с IgstrelProbe -> клиентский checksum шлёт файлы всех активных модов, сервер их не знает и отключает хоста.
+Отдельно 08:59 standalone-сервер (logs\2026-12-23_08-59_DebugLog-server.txt): после LoadTileDefinitions -> OnLoadedTileDefinitions
+  java.lang.NullPointerException: ... IsoWorld.getAttachmentsHandler() is null at IsoWorld.loadedTileDefinitions(IsoWorld.java:1668)
+  Server Terminated.
+(мир Saves\Multiplayer\servertest на момент запуска отсутствовал/не создан; к моду отношения не имеет — падение до загрузки Lua-модов игры.)

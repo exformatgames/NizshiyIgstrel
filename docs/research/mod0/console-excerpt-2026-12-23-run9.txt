@@ -1,0 +1,53 @@
+Mod-0, запуск 9 (23.12.2026): MP-roundtrip (кооп-хост), два PartType, save/load с двумя частями, drop/pickup с modData и частями.
+Источники:
+- %UserProfile%\Zomboid\logs\2026-12-23_10-26_DebugLog-server.txt (сервер кооп-хоста)
+- %UserProfile%\Zomboid\logs\2026-12-23_10-24_DebugLog.txt и %UserProfile%\Zomboid\console.txt (клиент/кооп-хост)
+- %UserProfile%\Zomboid\logs\2026-12-23_10-26_connections.txt / _user.txt
+Сборка: 42.23.0 bda9fe80f6.
+
+=== MP roundtrip (кооп-хост, 11:31) ===
+Сервер (DebugLog-server):
+  118: loading IgstrelProbe
+  1418: IGSTREL_PROBE server lua-load ok isClient=false isServer=true
+  2398: Server is listening on port 16261 ... / 16262 ...
+  connections: player-connect -> fully-connected 11:30:05 (ex format, 127.0.0.1) — кика по checksum нет
+  3651: IGSTREL_PROBE net server got client command=probe player=IsoPlayer{ Name:null, ID:47 } text=hello-from-client value=7
+  3652: IGSTREL_PROBE net server sent reply to player=IsoPlayer{ Name:null, ID:47 }
+Клиент (console.txt):
+  7054: IGSTREL_PROBE net self isClient=true isServer=false sendClientCommand=true sendServerCommand=true
+  7055: IGSTREL_PROBE net self sent client command module=IgstrelProbe command=probe
+  7056: IGSTREL_PROBE net client got server command=probeReply text=reply-from-server value=7
+-> roundtrip client.sendClientCommand -> server OnClientCommand -> server sendServerCommand -> client OnServerCommand работает в кооп-хосте (без второго клиента).
+
+=== Два PartType и save/load с двумя частями (локальный мир, 11:35–11:37) ===
+7776: write Igstrel state ok=true ... id=1772661855 counter=1 (позже 8797: counter=2)
+7780: part spawn IgstrelProbe.ProbePart id=1273613405
+7781: part attach canAttach=true attached=true ... parts=1 [IgstrelPart] A=1273613405 B=nil inInventoryBefore=true inInventoryAfterAttach=true removedFromInventory=nil inInventoryAfterRemove=false clip=true
+7784: partB spawn IgstrelProbe.ProbePartB id=917766294
+7785: partB attach canAttach=true attached=true ... parts=2 [IgstrelPart,IgstrelPartB] A=1273613405 B=917766294 inInventoryAfterAttach=true removedFromInventory=nil inInventoryAfterRemove=false clip=true
+7788: shell state fullType=IgstrelProbe.ProbePart id=1273613405 container=nil inInventory=false idLookup=id=1273613405 getItemById=false getItemWithID=false getItemWithIDRecursiv=false modData=hasModData=false modData.Igstrel=nil
+8787: inventory ProbeGun fullType=IgstrelProbe.ProbeGun id=1772661855 clip=true ammo=15 parts=2 [IgstrelPart,IgstrelPartB] hasModData=true modData.Igstrel version=1 counter=1 ...
+8797: write Igstrel state ok=true ... counter=2
+После перезагрузки (11:37):
+9466: OnGameStart probe item fullType=IgstrelProbe.ProbeGun id=1772661855 clip=true ammo=15 parts=2 [IgstrelPart,IgstrelPartB] hasModData=true modData.Igstrel version=1 counter=2 ...
+9468: OnGameStart probe recursive gun ... id=1772661855 clip=true ammo=15 parts=2 [IgstrelPart,IgstrelPartB] ... counter=2 ... container=none
+-> два разных PartType на одном оружии работают; обе части и modData переживают save/load; после attach часть не в инвентаре (inInventoryAfterRemove=false, container=nil).
+
+=== Drop/pickup с modData и частями (11:37) ===
+9472: drop before id=1772661855 ... hasModData=true modData.Igstrel version=1 counter=2 ...
+9473: drop result removed=nil worldItem=true itemWorldItem=true containerType=nil inInventory=false id=1772661855
+9480: pickup before id=1772661855 fullType=IgstrelProbe.ProbeGun id=1772661855 clip=true ammo=15 parts=2 [IgstrelPart,IgstrelPartB] hasModData=true modData.Igstrel ... counter=2 ...
+9481: pickup after added=true id=1772661855 found=true fullType=IgstrelProbe.ProbeGun id=1772661855 clip=true ammo=15 parts=2 [IgstrelPart,IgstrelPartB] hasModData=true modData.Igstrel ... counter=2 ...
+-> выброс и подбор сохраняют ID, modData.Igstrel (все поля) и обе приаттаченные части.
+
+=== Прочее ===
+- Клик `attach/detach part` в 11:37:54 (9490–9491) применился к другому (новому) ProbeGun в руках (`clip=false`, `parts=1 [IgstrelPart]`), т.к. основное оружие после подбора не было в руках; к сохранённому оружию отношения не имеет.
+- `clear parts` в этом запуске не сработал (`parts clear skipped: primary is not ProbeGun` — оружие не в руках); отдельно не проверен.
+- Перенос в сумку в этом запуске не повторялся (в предыдущем запуске сумка проверена на оружии без modData).
+
+=== Ошибка пробника (не игры), исправлено 23.12.2026 ===
+При `print inventory probe items` (11:35:30–11:35:41, лог 10-24, строки 7791–7975) в лог сыпалось
+  ERROR: Lua f:4822> Lua fail. Message: Tried to call nil.
+  STACK TRACE ... isProbeItemContainer(igstrelprobe.lua:276) ... probePrintInventory(igstrelprobe.lua:974)
+Причина: `item:getItemContainer()` вызывался у предметов, у которых такого Lua-метода нет (например, ProbeGun/ProbePart); в Kahlua вызов отсутствующего Java-метода логирует ошибку даже внутри pcall. На результат не влияло (pcall возвращал false, предмет просто пропускался). Исправлено: в `isProbeItemContainer` добавлена проверка `type(item.getItemContainer) ~= "function"` до вызова; исходник и рабочая копия синхронизированы.
+
