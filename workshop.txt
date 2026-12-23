@@ -1,0 +1,7 @@
+version=1
+title=Низший: Игстрел
+description=Компактный рельсотрон «Игстрел» и винтовка «Игстрел Mk2» с энергосистемой, магазинами, корпусами и модификациями для Project Zomboid Build 42.23+.
+description=
+description=Фанатский мод по мотивам цикла Дема Михайлова «Низший».
+tags=
+visibility=public

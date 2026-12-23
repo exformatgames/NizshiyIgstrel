@@ -2,7 +2,7 @@
 
 Мод оружия для **Project Zomboid Build 42** (целевая версия — **42.23+**) по мотивам цикла Дема Михайлова «Низший».
 
-> **Статус:** `Mod-0` (проверка API на 42.23.0) фактически закрыт: критические проверки пройдены — выстрел/запрет/списание (D1), хранение `modData` + `WeaponPart` с двумя `PartType` и save/load (D2, A+C), сеть/roundtrip в кооп-хосте (D3), инструменты/электрика, UI и мировое меню, станционный прототип. Go/No-go — **GO**. Не проверялись только мелочи (второй MP-клиент, синхронизация `modData` сервер→клиент, отвёртка в сумке, `detach`/`clear parts`, показ служебных частей в ванильном UI) — они перенесены в `Mod-1`/`Mod-4`. Следующие шаги — каркас мода (`M1`) и `Mod-1` (ядро состояния и энергии), код мода ещё не написан; см. [`docs/PLAN.md`](docs/PLAN.md) и [`docs/MOD0_CHECKLIST.md`](docs/MOD0_CHECKLIST.md). Оценка сложности и сроков — в [`docs/COMPLEXITY.md`](docs/COMPLEXITY.md). Игровые правила зафиксированы в [`docs/IGSTREL_RULES.md`](docs/IGSTREL_RULES.md) (v1.1), план системы модификаций — черновик в [`docs/MODIFICATIONS.md`](docs/MODIFICATIONS.md).
+> **Статус:** `Mod-0` (проверка API на 42.23.0) закрыт: критические проверки пройдены — выстрел/запрет/списание (D1), хранение `modData` + `WeaponPart` с двумя `PartType` и save/load (D2, A+C), сеть/roundtrip в кооп-хосте (D3), инструменты/электрика, UI и мировое меню, станционный прототип. Go/No-go — **GO**. `M1` (каркас мода) создан в ветке `m1-mod-skeleton`: `Contents\mods\NizshiyIgstrel\...`, `workshop.txt`, `preview.png`, скрипты-заглушки, скелеты Lua и переводы RU/EN; следующий шаг — проверить загрузку мода в игре и переходить к `Mod-1` (ядро состояния и энергии). Мелочи, перенесённые в `Mod-1`/`Mod-4`: второй MP-клиент, синхронизация `modData` сервер→клиент, отвёртка в сумке, `detach`/`clear parts`, показ служебных частей в ванильном UI. См. [`docs/PLAN.md`](docs/PLAN.md), [`docs/MOD0_CHECKLIST.md`](docs/MOD0_CHECKLIST.md), [`docs/COMPLEXITY.md`](docs/COMPLEXITY.md), [`docs/IGSTREL_RULES.md`](docs/IGSTREL_RULES.md) (v1.1), [`docs/MODIFICATIONS.md`](docs/MODIFICATIONS.md).
 
 ## Идея
 
@@ -73,7 +73,7 @@ NizshiyIgstrel/
                   └─ client/Igstrel/          # клиент, UI модов и станций
 ```
 
-Сейчас в репозитории только документация; структура `Contents\...` появится на шаге M1.
+Шаг `M1` (каркас мода) выполнен: структура `Contents\...` и `workshop.txt`/`preview.png` созданы (заглушки), мод `NizshiyIgstrel` готов к включению в игре и проверке загрузки.
 
 ## Как проверять в игре
 

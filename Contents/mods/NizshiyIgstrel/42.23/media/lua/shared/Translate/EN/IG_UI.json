@@ -1,0 +1,17 @@
+{
+    "IGUI_Igstrel_Caliber_Pistol": "Pistol",
+    "IGUI_Igstrel_Caliber_RifleA": "Rifle A",
+    "IGUI_Igstrel_Ammo_Simple": "Simple",
+    "IGUI_Igstrel_Ammo_Explosive": "Explosive",
+    "IGUI_Igstrel_Ammo_Incendiary": "Incendiary",
+    "IGUI_Igstrel_Ammo_ArmorPiercing": "Armor-Piercing",
+    "IGUI_Igstrel_Mod_EmitterTuned": "Tuned Emitter",
+    "IGUI_Igstrel_Mod_EmitterEco": "Eco Emitter",
+    "IGUI_Igstrel_Mod_EmitterAP": "AP Emitter",
+    "IGUI_Igstrel_Mod_CoilEfficient": "Efficient Coil",
+    "IGUI_Igstrel_Mod_CoilOverdrive": "Overdrive Coil",
+    "IGUI_Igstrel_Mod_BatteryHolder": "Battery Holder",
+    "IGUI_Igstrel_Mod_BatteryHolderII": "Battery Holder II",
+    "IGUI_Igstrel_Mod_BatteryHotSwap": "Battery Hot-Swap",
+    "IGUI_Igstrel_Mod_Stabilizer": "Stabilizer"
+}

@@ -1,0 +1,17 @@
+{
+    "IGUI_Igstrel_Caliber_Pistol": "Пистолетный",
+    "IGUI_Igstrel_Caliber_RifleA": "Винтовочный A",
+    "IGUI_Igstrel_Ammo_Simple": "Простой",
+    "IGUI_Igstrel_Ammo_Explosive": "Разрывной",
+    "IGUI_Igstrel_Ammo_Incendiary": "Зажигательный",
+    "IGUI_Igstrel_Ammo_ArmorPiercing": "Бронебойный",
+    "IGUI_Igstrel_Mod_EmitterTuned": "Настроенный эмиттер",
+    "IGUI_Igstrel_Mod_EmitterEco": "Экономный эмиттер",
+    "IGUI_Igstrel_Mod_EmitterAP": "Бронебойный эмиттер",
+    "IGUI_Igstrel_Mod_CoilEfficient": "Экономный контур",
+    "IGUI_Igstrel_Mod_CoilOverdrive": "Форсированный контур",
+    "IGUI_Igstrel_Mod_BatteryHolder": "Батарейный держатель",
+    "IGUI_Igstrel_Mod_BatteryHolderII": "Батарейный держатель II",
+    "IGUI_Igstrel_Mod_BatteryHotSwap": "Быстрая замена АКБ",
+    "IGUI_Igstrel_Mod_Stabilizer": "Стабилизатор"
+}
