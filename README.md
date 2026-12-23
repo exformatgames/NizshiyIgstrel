@@ -2,7 +2,7 @@
 
 Мод оружия для **Project Zomboid Build 42** (целевая версия — **42.23+**) по мотивам цикла Дема Михайлова «Низший».
 
-> **Статус:** документация и план готовы, код мода ещё не написан. Следующий шаг — каркас мода (`M1`) и проверка API/прототип (`Mod-0`); см. [`docs/PLAN.md`](docs/PLAN.md) и [`docs/MOD0_CHECKLIST.md`](docs/MOD0_CHECKLIST.md). Оценка сложности и сроков — в [`docs/COMPLEXITY.md`](docs/COMPLEXITY.md). Игровые правила зафиксированы в [`docs/IGSTREL_RULES.md`](docs/IGSTREL_RULES.md) (v1.1), план системы модификаций — черновик в [`docs/MODIFICATIONS.md`](docs/MODIFICATIONS.md).
+> **Статус:** идёт `Mod-0` (проверка API на 42.23.0): этапы 1–3 закрыты (выстрел/запрет, хранение `modData`+`WeaponPart` с сохранением/загрузкой); подготовлены к проверке этапы 4–6 (сеть/MP, инструменты/электрика, UI/станция) и остатки хранения — запуск 8; код мода ещё не написан. Следующий шаг — завершить `Mod-0`, затем каркас мода (`M1`) и `Mod-1`; см. [`docs/PLAN.md`](docs/PLAN.md) и [`docs/MOD0_CHECKLIST.md`](docs/MOD0_CHECKLIST.md). Оценка сложности и сроков — в [`docs/COMPLEXITY.md`](docs/COMPLEXITY.md). Игровые правила зафиксированы в [`docs/IGSTREL_RULES.md`](docs/IGSTREL_RULES.md) (v1.1), план системы модификаций — черновик в [`docs/MODIFICATIONS.md`](docs/MODIFICATIONS.md).
 
 ## Идея
 

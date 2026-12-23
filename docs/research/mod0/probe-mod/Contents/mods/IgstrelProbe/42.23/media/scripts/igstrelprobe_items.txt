@@ -112,4 +112,16 @@ module IgstrelProbe
         PartType = IgstrelPart,
         MountOn = IgstrelProbe.ProbeGun,
     }
+
+    item ProbePartB
+    {
+        DisplayName = Igstrel Probe Part B,
+        DisplayCategory = WeaponPart,
+        ItemType = base:weaponpart,
+        Weight = 0.3,
+        Icon = HandGunMagazine,
+        MetalValue = 5.0,
+        PartType = IgstrelPartB,
+        MountOn = IgstrelProbe.ProbeGun,
+    }
 }

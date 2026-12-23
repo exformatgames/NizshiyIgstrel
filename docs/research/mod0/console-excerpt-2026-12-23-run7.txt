@@ -1,0 +1,23 @@
+Mod-0, запуск 7 (этап 3 — повторная проверка save/load после исправления ошибки `data:isEmpty()`).
+Дата: 23.12.2026 (лог записан 00:41; игра запущена, последняя запись 00:44:29). Сборка: 42.23.0 bda9fe80f6.
+Тестовый мир: Saves\Sandbox\2026-12-22_18-38-56 (тот же; mods.txt: только IgstrelProbe).
+Выдержка из %UserProfile%\Zomboid\console.txt (4299 строк, конец файла).
+
+=== Загрузка мира после сохранения/выхода (строки 4288–4293) ===
+4288: LOG  : Lua          f:0> IGSTREL_PROBE OnGameStart build=42.23.0 bda9fe80f6 player=true
+4289: LOG  : Lua          f:0> IGSTREL_PROBE instanceItem ProbeGun=true
+4290: LOG  : Lua          f:0> IGSTREL_PROBE ProbeGun ranged=true maxAmmo=15 magazineType=true
+4291: LOG  : Lua          f:0> IGSTREL_PROBE OnGameStart probe item fullType=IgstrelProbe.ProbeGun id=1649334417 clip=true ammo=15 parts=1 [IgstrelPart] hasModData=true modDataEmpty=noMethod modData.Igstrel version=1 counter=1 energy=42 nested.count=7 nested.flag=true nested.text=abc nested.list={10,20,30}
+4292: LOG  : Lua          f:0> IGSTREL_PROBE OnGameStart probe item fullType=IgstrelProbe.ProbePart id=1409314201 hasModData=true modDataEmpty=noMethod modData.Igstrel=nil hasModData=true modDataEmpty=noMethod modData.Igstrel=nil
+4293: LOG  : Lua          f:0> IGSTREL_PROBE OnGameStart probe inventory guns=1 parts=1
+
+=== Пояснения ===
+- Сохранены до выхода (из предыдущего подпрогона, 23.12.2026 00:28–00:29):
+  - ProbeGun id=1649334417: `write Igstrel state` → `counter=1`, `energy=42`, `nested={count=7, flag=true, text="abc", list={10,20,30}}`, `setContainsClip(true)`;
+  - ProbePart id=1409314201 приаттачен к ProbeGun (`part attach ... parts=1`).
+- После перезагрузки мира: тот же `id=1649334417`, `modData.Igstrel` на месте со всеми полями и вложенными значениями, `clip=true`, `ammo=15`, `parts=1 [IgstrelPart]`, ProbePart с тем же `id=1409314201` в инвентаре.
+- Выводы:
+  - `modData` предмета (`weapon:getModData().Igstrel`, вложенные таблицы/числа/строки/флаги/массив) **переживает save/load** в SP (вариант C в части хранения данных на предмете рабочий);
+  - `InventoryItem:getID()` **переживает save/load** (id=1649334417 до и после), ID-поиск по контейнеру работает;
+  - приаттаченная `WeaponPart` с собственным `PartType=IgstrelPart` (`MountOn=IgstrelProbe.ProbeGun`) **переживает save/load** и остаётся на оружии (`parts=1 [IgstrelPart]`);
+  - на `ProbePart` `modData.Igstrel` пуста (как и ожидалось — писали только в оружие).

@@ -1,0 +1,81 @@
+﻿Mod-0, запуск 6 (этап 3 — хранение состояния; три подпрогона: 4297/11736/22172). Выдержка из %UserProfile%\Zomboid\console.txt.
+Дата: 22.12.2026 (лог записан 22:29; игра закрыта). Сборка: 42.23.0 bda9fe80f6.
+Тестовый мир: Saves\Sandbox\2026-12-22_18-38-56 (тот же; mods.txt: только IgstrelProbe).
+Ошибок Lua/загрузки, связанных с IgstrelProbe, нет.
+
+=== Подпрогон 3 (строка 22172): загрузка мира, модData на PreGun ===
+22172: LOG  : Lua          f:0> IGSTREL_PROBE OnGameStart build=42.23.0 bda9fe80f6 player=true
+22173: LOG  : Lua          f:0> IGSTREL_PROBE instanceItem ProbeGun=true
+22174: LOG  : Lua          f:0> IGSTREL_PROBE ProbeGun ranged=true maxAmmo=15 magazineType=true
+22175: LOG  : Lua          f:0> IGSTREL_PROBE OnGameStart probe item fullType=IgstrelProbe.ProbeGun id=603929930 clip=false ammo=0 parts=0 [] modData.Igstrel=nil
+22176: LOG  : Lua          f:0> IGSTREL_PROBE OnGameStart probe inventory guns=1 parts=0
+22177: LOG  : Lua          f:505> IGSTREL_PROBE menu primary=nil primaryIsProbeGun=false blockShot=false customShot=false hideReload=false
+22178: LOG  : Lua          f:1094> IGSTREL_PROBE spawn IgstrelProbe.ProbeGun ok=true id=35752394
+22179: LOG  : Lua          f:1094> IGSTREL_PROBE load ProbeGun ok=true type=ProbeGun ranged=true ammo=15 chambered=true jammed=false fireMode=nil maxAmmo=15 clip=false
+22180: LOG  : Lua          f:1094> IGSTREL_PROBE equip ProbeGun queued=true
+22181: LOG  : Lua          f:1529> IGSTREL_PROBE canShoot weapon=IgstrelProbe.ProbeGun isProbeGun=true vanilla=true blockShot=false customShot=false customAmmo=0 reason=vanilla result=true type=ProbeGun ranged=true ammo=15 chambered=true jammed=false fireMode=nil maxAmmo=15 clip=false
+22182: LOG  : Lua          f:1529> IGSTREL_PROBE Hook.Attack IsoPlayer{  Name:null,  ID:435 } weapon=IgstrelProbe.ProbeGun isProbeGun=true chargeDelta=70.7573013305664 attackStarted=true type=ProbeGun ranged=true ammo=15 chambered=true jammed=false fireMode=nil maxAmmo=15 clip=false
+22183: LOG  : Lua          f:1530> IGSTREL_PROBE OnWeaponSwingHitPoint vanilla onShoot player=IsoPlayer{  Name:null,  ID:435 } before{type=ProbeGun ranged=true ammo=15 chambered=true jammed=false fireMode=nil maxAmmo=15 clip=false} after{type=ProbeGun ranged=true ammo=14 chambered=true jammed=false fireMode=nil maxAmmo=15 clip=false}
+22184: LOG  : Lua          f:1561> IGSTREL_PROBE OnPlayerAttackFinished player=IsoPlayer{  Name:null,  ID:435 } weapon=IgstrelProbe.ProbeGun isProbeGun=true
+22185: LOG  : Lua          f:1784> IGSTREL_PROBE canShoot weapon=IgstrelProbe.ProbeGun isProbeGun=true vanilla=true blockShot=false customShot=false customAmmo=0 reason=vanilla result=true type=ProbeGun ranged=true ammo=14 chambered=true jammed=false fireMode=nil maxAmmo=15 clip=false
+
+=== write/print modData (counter=1, затем counter=2) ===
+22206: LOG  : Lua          f:5510> IGSTREL_PROBE write Igstrel state ok=true modData.Igstrel version=1 counter=1 energy=42 nested.count=7 nested.flag=true nested.text=abc nested.list={10,20,30}
+22207: LOG  : Lua          f:5510> IGSTREL_PROBE print modData.Igstrel version=1 counter=1 energy=42 nested.count=7 nested.flag=true nested.text=abc nested.list={10,20,30}
+22250: LOG  : Lua          f:11651> IGSTREL_PROBE write Igstrel state ok=true modData.Igstrel version=1 counter=1 energy=42 nested.count=7 nested.flag=true nested.text=abc nested.list={10,20,30}
+22251: LOG  : Lua          f:11651> IGSTREL_PROBE print modData.Igstrel version=1 counter=1 energy=42 nested.count=7 nested.flag=true nested.text=abc nested.list={10,20,30}
+22362: LOG  : Lua          f:21731> IGSTREL_PROBE write Igstrel state ok=true modData.Igstrel version=1 counter=1 energy=42 nested.count=7 nested.flag=true nested.text=abc nested.list={10,20,30}
+22363: LOG  : Lua          f:21731> IGSTREL_PROBE print modData.Igstrel version=1 counter=1 energy=42 nested.count=7 nested.flag=true nested.text=abc nested.list={10,20,30}
+22381: LOG  : Lua          f:22553> IGSTREL_PROBE write Igstrel state ok=true modData.Igstrel version=1 counter=2 energy=42 nested.count=7 nested.flag=true nested.text=abc nested.list={10,20,30}
+22382: LOG  : Lua          f:22553> IGSTREL_PROBE print modData.Igstrel version=1 counter=2 energy=42 nested.count=7 nested.flag=true nested.text=abc nested.list={10,20,30}
+
+=== customShot при ammo=0 chambered=false (3 выстрела, 4-й — отказ) ===
+22362: LOG  : Lua          f:21731> IGSTREL_PROBE write Igstrel state ok=true modData.Igstrel version=1 counter=1 energy=42 nested.count=7 nested.flag=true nested.text=abc nested.list={10,20,30}
+22363: LOG  : Lua          f:21731> IGSTREL_PROBE print modData.Igstrel version=1 counter=1 energy=42 nested.count=7 nested.flag=true nested.text=abc nested.list={10,20,30}
+22364: LOG  : Lua          f:21920> IGSTREL_PROBE canShoot weapon=IgstrelProbe.ProbeGun isProbeGun=true vanilla=false blockShot=false customShot=true customAmmo=3 reason=customAmmo result=true type=ProbeGun ranged=true ammo=0 chambered=false jammed=false fireMode=nil maxAmmo=15 clip=true
+22365: LOG  : Lua          f:21920> IGSTREL_PROBE Hook.Attack IsoPlayer{  Name:null,  ID:435 } weapon=IgstrelProbe.ProbeGun isProbeGun=true chargeDelta=33.381744384765625 attackStarted=true type=ProbeGun ranged=true ammo=0 chambered=false jammed=false fireMode=nil maxAmmo=15 clip=true
+22366: LOG  : Lua          f:21921> IGSTREL_PROBE OnWeaponSwingHitPoint custom onShoot player=IsoPlayer{  Name:null,  ID:435 } customAmmo=2 vanillaUnchanged{type=ProbeGun ranged=true ammo=0 chambered=false jammed=false fireMode=nil maxAmmo=15 clip=true}
+22367: LOG  : Lua          f:21921> IGSTREL_PROBE OnWeaponHitCharacter attacker=IsoPlayer{  Name:null,  ID:435 } target=IsoZombie{  Name:null,  ID:501  StateFlags:zombie.popman.ZombieStateFlags{ { Initialized, CanWalk }}} damage=0.03211844339966774 type=ProbeGun ranged=true ammo=0 chambered=false jammed=false fireMode=nil maxAmmo=15 clip=true
+22368: LOG  : Lua          f:21921> IGSTREL_PROBE OnWeaponHitXp owner=IsoPlayer{  Name:null,  ID:435 } hitObject=IsoZombie{  Name:null,  ID:501  StateFlags:zombie.popman.ZombieStateFlags{ { Initialized, CanWalk }}} damage=0.03211844339966774 hitCount=1
+22369: LOG  : Lua          f:21953> IGSTREL_PROBE OnPlayerAttackFinished player=IsoPlayer{  Name:null,  ID:435 } weapon=IgstrelProbe.ProbeGun isProbeGun=true
+22370: LOG  : Lua          f:21969> IGSTREL_PROBE canShoot weapon=IgstrelProbe.ProbeGun isProbeGun=true vanilla=false blockShot=false customShot=true customAmmo=2 reason=customAmmo result=true type=ProbeGun ranged=true ammo=0 chambered=false jammed=false fireMode=nil maxAmmo=15 clip=true
+22371: LOG  : Lua          f:21969> IGSTREL_PROBE Hook.Attack IsoPlayer{  Name:null,  ID:435 } weapon=IgstrelProbe.ProbeGun isProbeGun=true chargeDelta=0 attackStarted=true type=ProbeGun ranged=true ammo=0 chambered=false jammed=false fireMode=nil maxAmmo=15 clip=true
+22372: LOG  : Lua          f:21970> IGSTREL_PROBE OnWeaponSwingHitPoint custom onShoot player=IsoPlayer{  Name:null,  ID:435 } customAmmo=1 vanillaUnchanged{type=ProbeGun ranged=true ammo=0 chambered=false jammed=false fireMode=nil maxAmmo=15 clip=true}
+22373: LOG  : Lua          f:22002> IGSTREL_PROBE OnPlayerAttackFinished player=IsoPlayer{  Name:null,  ID:435 } weapon=IgstrelProbe.ProbeGun isProbeGun=true
+22374: LOG  : Lua          f:22019> IGSTREL_PROBE canShoot weapon=IgstrelProbe.ProbeGun isProbeGun=true vanilla=false blockShot=false customShot=true customAmmo=1 reason=customAmmo result=true type=ProbeGun ranged=true ammo=0 chambered=false jammed=false fireMode=nil maxAmmo=15 clip=true
+22375: LOG  : Lua          f:22019> IGSTREL_PROBE Hook.Attack IsoPlayer{  Name:null,  ID:435 } weapon=IgstrelProbe.ProbeGun isProbeGun=true chargeDelta=0 attackStarted=true type=ProbeGun ranged=true ammo=0 chambered=false jammed=false fireMode=nil maxAmmo=15 clip=true
+22376: LOG  : Lua          f:22020> IGSTREL_PROBE OnWeaponSwingHitPoint custom onShoot player=IsoPlayer{  Name:null,  ID:435 } customAmmo=0 vanillaUnchanged{type=ProbeGun ranged=true ammo=0 chambered=false jammed=false fireMode=nil maxAmmo=15 clip=true}
+22377: LOG  : Lua          f:22051> IGSTREL_PROBE OnPlayerAttackFinished player=IsoPlayer{  Name:null,  ID:435 } weapon=IgstrelProbe.ProbeGun isProbeGun=true
+22378: LOG  : Lua          f:22082> IGSTREL_PROBE canShoot weapon=IgstrelProbe.ProbeGun isProbeGun=true vanilla=false blockShot=false customShot=true customAmmo=0 reason=customAmmo result=false type=ProbeGun ranged=true ammo=0 chambered=false jammed=false fireMode=nil maxAmmo=15 clip=true
+22379: LOG  : Lua          f:22082> IGSTREL_PROBE Hook.Attack IsoPlayer{  Name:null,  ID:435 } weapon=IgstrelProbe.ProbeGun isProbeGun=true chargeDelta=24.823408126831055 attackStarted=true type=ProbeGun ranged=true ammo=0 chambered=false jammed=false fireMode=nil maxAmmo=15 clip=true
+22380: LOG  : Lua          f:22327> IGSTREL_PROBE menu primary=IgstrelProbe.ProbeGun primaryIsProbeGun=true blockShot=false customShot=true hideReload=true
+
+=== part attach/detach + inventory + id lookup ===
+22241: LOG  : Lua          f:9616> IGSTREL_PROBE inventory ProbeGun fullType=IgstrelProbe.ProbeGun id=95392146 clip=false ammo=0 parts=0 []
+22242: LOG  : Lua          f:9616> IGSTREL_PROBE inventory primary=IgstrelProbe.ProbeGun guns=1 parts=0
+22243: LOG  : Lua          f:9616> IGSTREL_PROBE inventory id lookup id=95392146 getItemById=true getItemWithID=true getItemWithIDRecursiv=true
+22284: LOG  : Lua          f:15279> IGSTREL_PROBE part spawn IgstrelProbe.ProbePart id=2125120911
+22285: LOG  : Lua          f:15279> IGSTREL_PROBE part attach canAttach=true attached=true part=IgstrelProbe.ProbePart id=2125120911 getWeaponPart=IgstrelProbe.ProbePart parts=1 clip=true
+22287: LOG  : Lua          f:16455> IGSTREL_PROBE part detach part=IgstrelProbe.ProbePart id=2125120911 parts=0 getWeaponPart=nil
+22384: LOG  : Lua          f:23115> IGSTREL_PROBE part spawn IgstrelProbe.ProbePart id=1911006806
+22385: LOG  : Lua          f:23115> IGSTREL_PROBE part attach canAttach=true attached=true part=IgstrelProbe.ProbePart id=1911006806 getWeaponPart=IgstrelProbe.ProbePart parts=1 clip=true
+22387: LOG  : Lua          f:23507> IGSTREL_PROBE inventory ProbeGun fullType=IgstrelProbe.ProbeGun id=1316162377 clip=true ammo=0 parts=1 [IgstrelPart]
+22388: LOG  : Lua          f:23507> IGSTREL_PROBE inventory ProbePart fullType=IgstrelProbe.ProbePart id=1911006806 modData.Igstrel=nil
+22389: LOG  : Lua          f:23507> IGSTREL_PROBE inventory primary=IgstrelProbe.ProbeGun guns=1 parts=1
+22390: LOG  : Lua          f:23507> IGSTREL_PROBE inventory id lookup id=1316162377 getItemById=true getItemWithID=true getItemWithIDRecursiv=true
+22392: LOG  : Lua          f:23807> IGSTREL_PROBE part detach part=IgstrelProbe.ProbePart id=1911006806 parts=0 getWeaponPart=nil
+22394: LOG  : Lua          f:24221> IGSTREL_PROBE inventory ProbeGun fullType=IgstrelProbe.ProbeGun id=1316162377 clip=true ammo=0 parts=0 []
+22395: LOG  : Lua          f:24221> IGSTREL_PROBE inventory ProbePart fullType=IgstrelProbe.ProbePart id=1911006806 modData.Igstrel=nil
+22396: LOG  : Lua          f:24221> IGSTREL_PROBE inventory primary=IgstrelProbe.ProbeGun guns=1 parts=1
+22397: LOG  : Lua          f:24221> IGSTREL_PROBE inventory id lookup id=1316162377 getItemById=true getItemWithID=true getItemWithIDRecursiv=true
+
+=== OnGameStart подпрогона 3 (загрузка мира) — modData на PreGun ===
+22175: LOG  : Lua          f:0> IGSTREL_PROBE OnGameStart probe item fullType=IgstrelProbe.ProbeGun id=603929930 clip=false ammo=0 parts=0 [] modData.Igstrel=nil
+22176: LOG  : Lua          f:0> IGSTREL_PROBE OnGameStart probe inventory guns=1 parts=0
+
+--- Вывод ---
+modData.Igstrel (version/counter/energy/nested/list) записан и прочитан в той же сессии (write/print, counter=1 и 2).
+После перезагрузки мира (подпрогон 3, строка 22172) OnGameStart печатает: PreGun id=603929930 modData.Igstrel=nil — modData НЕ сохранилась между сессиями.
+Возможная причина: PreGun на котором писали modData (id=1316162377) не пережил сохранение/загрузку, либо Kahlua modData не сериализуется в players.db при этом сценарии; проверено только для in-inventory PreGun (не drop/pickup, не контейнер, не сумка).
+part attach/detach: canAttach=true, attached=true, parts=1, getWeaponPart=ProbePart; detach parts=0 getWeaponPart=nil — attach/detach работает в сессии; переживание save/load не проверено (part был detached перед сохранением).
+ID: getItemById/getItemWithID/getItemWithIDRecursiv = true для ProbeGun (id=1316162377) — поиск по ID работает в инвентаре.

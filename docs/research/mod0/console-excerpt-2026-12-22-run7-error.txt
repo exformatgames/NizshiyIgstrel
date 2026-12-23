@@ -1,0 +1,25 @@
+﻿Mod-0, запуск 7 (этап 3, повторная проверка save/load) — ОШИБКА пробника на write Igstrel state.
+Дата: 22.12.2026. Сборка: 42.23.0 bda9fe80f6.
+Тестовый мир: Saves\Sandbox\2026-12-22_18-38-56.
+
+=== Ошибка (пример, строка 30984) ===
+30984: ERROR: General      f:3188 at KahluaThread.flushErrorMessage      > dumping Lua stack trace
+30985: -----------------------------------------
+30986: STACK TRACE
+30987: -----------------------------------------
+30988: 	Lua((MOD:Igstrel Probe (Mod-0 stand))).pcall(igstrelprobe.lua:276)
+30989: 	Lua((MOD:Igstrel Probe (Mod-0 stand))).pcall(igstrelprobe.lua:275)
+30990: 	Lua((MOD:Igstrel Probe (Mod-0 stand))).modDataState(igstrelprobe.lua:270)
+30991: 	Lua((MOD:Igstrel Probe (Mod-0 stand))).probeWriteState(igstrelprobe.lua:372)
+30992: 	Lua(Vanilla).onMouseUp(ISContextMenu.lua:70)
+
+=== Сообщение об ошибке (строка 30411) ===
+30411: Lua fail. Message: Object tried to call nil in pcall
+
+=== Причина ===
+В modDataState (строка 276) вызывался data:isEmpty() на KahluaTable. В Kahlua Java-методы не всегда доступны как Lua-методы: isEmpty() у KahluaTableImpl не был обёрнут в LuaFunction, поэтому data:isEmpty() -> nil -> "Object tried to call nil" внутри pcall.
+Это ошибка пробника, не ошибка игры. Запись/чтение modData.Igstrel при этом прошли (write ok=true, print ... counter=2).
+
+=== Исправление (уже сделано в пробнике) ===
+Заменено на: local okEmpty, res = pcall(function() return data.isEmpty and tostring(data:isEmpty()) or "noMethod" end)
+Теперь modDataState не падает, если isEmpty недоступен как Lua-метод.
