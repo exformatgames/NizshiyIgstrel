@@ -1,16 +1,20 @@
--- Nizshiy: Igstrel - magazines as physical items (Mod-1).
+-- Nizshiy: Igstrel - magazines as physical items (Mod-1 + Mod-3 dual magazine).
 -- Magazine state lives in item:getModData().Igstrel:
 --   { version = 1, caliberId = "Pistol", ammoType = "Simple", ammo = 5, capacity = 5 }
+-- Slots: "IgstrelMag" (primary) and "IgstrelMag2" (secondary, dual bodies only).
 
 require "Igstrel/IgstrelConfig"
 require "Igstrel/IgstrelCalibers"
 require "Igstrel/IgstrelAmmo"
 require "Igstrel/IgstrelState"
+require "Igstrel/IgstrelBodies"
 
 IgstrelMagazines = IgstrelMagazines or {}
 
 IgstrelMagazines.DUAL_MODES = { "first", "second", "alternate" }
 IgstrelMagazines.VERSION = 1
+IgstrelMagazines.SLOT_PRIMARY = "IgstrelMag"
+IgstrelMagazines.SLOT_SECONDARY = "IgstrelMag2"
 
 local function toInt(value, default)
     local n = tonumber(value)
@@ -150,17 +154,53 @@ function IgstrelMagazines.normalize(item)
     return data
 end
 
-function IgstrelMagazines.getAttached(weapon)
+local function setPartType(item, partType)
+    if item and type(item.setPartType) == "function" then
+        pcall(function()
+            item:setPartType(partType)
+        end)
+    end
+end
+
+function IgstrelMagazines.slotFromName(slotName)
+    if slotName == IgstrelMagazines.SLOT_SECONDARY or slotName == "secondary" then
+        return IgstrelMagazines.SLOT_SECONDARY
+    end
+    return IgstrelMagazines.SLOT_PRIMARY
+end
+
+function IgstrelMagazines.isSecondarySlot(slotType)
+    return slotType == IgstrelMagazines.SLOT_SECONDARY
+end
+
+function IgstrelMagazines.getSlot(weapon, slotType)
     if not weapon or type(weapon.getWeaponPart) ~= "function" then
         return nil
     end
+    slotType = IgstrelMagazines.slotFromName(slotType)
     local ok, part = pcall(function()
-        return weapon:getWeaponPart(IgstrelConfig.PART_TYPE_MAG)
+        return weapon:getWeaponPart(slotType)
     end)
     if ok then
         return part
     end
     return nil
+end
+
+function IgstrelMagazines.getAttached(weapon)
+    return IgstrelMagazines.getSlot(weapon, IgstrelMagazines.SLOT_PRIMARY)
+end
+
+function IgstrelMagazines.getAttachedSecondary(weapon)
+    return IgstrelMagazines.getSlot(weapon, IgstrelMagazines.SLOT_SECONDARY)
+end
+
+function IgstrelMagazines.isDualBody(state)
+    if not state then
+        return false
+    end
+    local body = IgstrelBodies.get(state.bodyId)
+    return body ~= nil and body.dualMagazine == true
 end
 
 function IgstrelMagazines.isCompatibleWithWeapon(weapon, item)
@@ -175,47 +215,127 @@ function IgstrelMagazines.isCompatibleWithWeapon(weapon, item)
     return state.caliberId == caliberId
 end
 
--- Server-side primitive: attach a magazine item (already in inventory) to the magazine slot.
+-- Choose the magazine for the next shot according to dualMode.
+-- Returns ok, slotType, mag, data, reason.
+-- "first" -> primary only; "second" -> secondary only; "alternate" -> current
+-- dualNext mag, falling back to the other one if the first is empty/missing.
+function IgstrelMagazines.getActive(weapon, state)
+    state = state or (IgstrelState and IgstrelState.normalize and IgstrelState.normalize(weapon))
+    if not state then
+        return false, nil, nil, nil, "no_state"
+    end
+    local dual = IgstrelMagazines.isDualBody(state)
+    local slots = nil
+    if dual and state.dualMode == "second" then
+        slots = { IgstrelMagazines.SLOT_SECONDARY }
+    elseif dual and state.dualMode == "alternate" then
+        if state.dualNext == "secondary" then
+            slots = { IgstrelMagazines.SLOT_SECONDARY, IgstrelMagazines.SLOT_PRIMARY }
+        else
+            slots = { IgstrelMagazines.SLOT_PRIMARY, IgstrelMagazines.SLOT_SECONDARY }
+        end
+    else
+        slots = { IgstrelMagazines.SLOT_PRIMARY }
+    end
+
+    local reason = "no_magazine"
+    for _, slotType in ipairs(slots) do
+        local mag = IgstrelMagazines.getSlot(weapon, slotType)
+        if mag then
+            local data = IgstrelMagazines.peek(mag)
+            if data and data.ammo > 0 then
+                if data.caliberId == state.caliberId then
+                    return true, slotType, mag, data, "ok"
+                end
+                reason = "wrong_caliber"
+            else
+                reason = "empty_magazine"
+            end
+        end
+    end
+    return false, nil, nil, nil, reason
+end
+
+-- Can the magazine in this slot be removed?
+-- Empty magazine: always. Non-empty: only on a dual body that allows removing
+-- a loaded magazine when two magazines are installed (RULES 3).
+function IgstrelMagazines.canDetachFromSlot(weapon, state, slotType)
+    slotType = IgstrelMagazines.slotFromName(slotType)
+    state = state or (IgstrelState and IgstrelState.normalize and IgstrelState.normalize(weapon))
+    local mag = IgstrelMagazines.getSlot(weapon, slotType)
+    if not mag then
+        return false, "no_magazine"
+    end
+    local data = IgstrelMagazines.peek(mag)
+    if data and data.ammo > 0 then
+        local body = state and IgstrelBodies.get(state.bodyId) or nil
+        if not (body and body.dualMagazine and body.allowRemoveLoadedMag) then
+            return false, "magazine_not_empty"
+        end
+        local primary = IgstrelMagazines.getSlot(weapon, IgstrelMagazines.SLOT_PRIMARY)
+        local secondary = IgstrelMagazines.getSlot(weapon, IgstrelMagazines.SLOT_SECONDARY)
+        if not (primary and secondary) then
+            return false, "magazine_not_empty"
+        end
+    end
+    return true, "ok"
+end
+
+-- Server-side primitive: attach a magazine item (already in inventory) to a slot.
 -- The item is removed from the inventory after a successful attach (Mod-0, D2).
-function IgstrelMagazines.attachFromInventory(player, weapon, mag)
+function IgstrelMagazines.attachFromInventory(player, weapon, mag, slotType)
     if not player or not weapon or not mag then
         return false, "bad_args"
     end
     if not IgstrelMagazines.isMagazine(mag) then
         return false, "not_a_magazine"
     end
-    if IgstrelMagazines.getAttached(weapon) ~= nil then
+    slotType = IgstrelMagazines.slotFromName(slotType)
+    local state = IgstrelState.normalize(weapon)
+    if not state then
+        return false, "no_state"
+    end
+    if IgstrelMagazines.isSecondarySlot(slotType) and not IgstrelMagazines.isDualBody(state) then
+        return false, "dual_not_supported"
+    end
+    if IgstrelMagazines.getSlot(weapon, slotType) ~= nil then
         return false, "slot_occupied"
     end
     if not IgstrelMagazines.isCompatibleWithWeapon(weapon, mag) then
         return false, "wrong_caliber"
     end
     IgstrelMagazines.normalize(mag)
+    setPartType(mag, slotType)
     local inventory = player:getInventory()
     weapon:attachWeaponPart(player, mag)
-    local attached = IgstrelMagazines.getAttached(weapon)
+    local attached = IgstrelMagazines.getSlot(weapon, slotType)
     if attached ~= mag then
+        setPartType(mag, IgstrelMagazines.SLOT_PRIMARY)
         return false, "attach_failed"
     end
     inventory:Remove(mag)
     return true
 end
 
--- Server-side primitive: detach the magazine slot and return the item to the inventory.
-function IgstrelMagazines.detachToInventory(player, weapon)
-    local mag = IgstrelMagazines.getAttached(weapon)
+-- Server-side primitive: detach a magazine slot and return the item to the inventory.
+function IgstrelMagazines.detachToInventory(player, weapon, slotType)
+    slotType = IgstrelMagazines.slotFromName(slotType)
+    local mag = IgstrelMagazines.getSlot(weapon, slotType)
     if not mag then
         return nil, "no_magazine"
     end
     weapon:detachWeaponPart(player, mag)
+    setPartType(mag, IgstrelMagazines.SLOT_PRIMARY)
     local inventory = player:getInventory()
     local added = inventory:AddItem(mag)
     return mag, nil, added ~= nil
 end
 
--- Consume one round from the attached magazine. Returns ammoType (captured before decrement), data.
-function IgstrelMagazines.consumeRound(weapon)
-    local mag = IgstrelMagazines.getAttached(weapon)
+-- Consume one round from the specified magazine slot (primary by default).
+-- Returns ammoType (captured before decrement), data, error.
+function IgstrelMagazines.consumeRound(weapon, slotType)
+    slotType = IgstrelMagazines.slotFromName(slotType)
+    local mag = IgstrelMagazines.getSlot(weapon, slotType)
     if not mag then
         return nil, nil, "no_magazine"
     end

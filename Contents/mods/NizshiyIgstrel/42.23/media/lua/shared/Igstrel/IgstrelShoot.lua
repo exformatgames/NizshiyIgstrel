@@ -28,19 +28,9 @@ function IgstrelShoot.checkCanFire(weapon)
     if not state then
         return false, "no_state"
     end
-    local mag = IgstrelMagazines.getAttached(weapon)
-    if not mag then
-        return false, "no_magazine"
-    end
-    local magData = IgstrelMagazines.peek(mag)
-    if not magData then
-        return false, "magazine_data"
-    end
-    if magData.ammo <= 0 then
-        return false, "empty_magazine"
-    end
-    if magData.caliberId ~= state.caliberId then
-        return false, "wrong_caliber"
+    local magOk, slotType, mag, magData, magReason = IgstrelMagazines.getActive(weapon, state)
+    if not magOk then
+        return false, magReason or "no_magazine"
     end
     local plan = IgstrelEnergy.planShot(weapon)
     if not plan.ok then
@@ -48,6 +38,7 @@ function IgstrelShoot.checkCanFire(weapon)
     end
     return true, "ok", {
         state = state,
+        slotType = slotType,
         mag = mag,
         magData = magData,
         plan = plan,
@@ -89,14 +80,24 @@ function IgstrelShoot.performShot(player, weapon)
 
     local state = detail.state
     local plan = detail.plan
+    local slotType = detail.slotType
 
     if not IgstrelEnergy.applyShot(weapon, plan) then
         return { ok = false, reason = "energy_apply_failed" }
     end
 
-    local ammoType, magData, consumeError = IgstrelMagazines.consumeRound(weapon)
+    local ammoType, magData, consumeError = IgstrelMagazines.consumeRound(weapon, slotType)
     if consumeError then
         return { ok = false, reason = consumeError }
+    end
+
+    if state.dualMode == "alternate" then
+        if slotType == IgstrelMagazines.SLOT_PRIMARY then
+            state.dualNext = "secondary"
+        else
+            state.dualNext = "primary"
+        end
+        weapon:getModData().Igstrel = state
     end
 
     local builtin = state.builtInBattery
@@ -106,14 +107,18 @@ function IgstrelShoot.performShot(player, weapon)
     end
 
     log("shot weapon=" .. tostring(weapon:getFullType())
+        .. " slot=" .. tostring(slotType)
         .. " ammoType=" .. tostring(ammoType)
         .. " ammoLeft=" .. tostring(magData.ammo) .. "/" .. tostring(magData.capacity)
         .. " cost=" .. tostring(plan.cost)
         .. " alloc={" .. table.concat(allocationText, ",") .. "}"
-        .. " builtin=" .. tostring(builtin.charge) .. "/" .. tostring(builtin.capacity))
+        .. " builtin=" .. tostring(builtin.charge) .. "/" .. tostring(builtin.capacity)
+        .. " dualMode=" .. tostring(state.dualMode)
+        .. " dualNext=" .. tostring(state.dualNext))
 
     return {
         ok = true,
+        slotType = slotType,
         ammoType = ammoType,
         cost = plan.cost,
         allocations = plan.allocations,

@@ -9,6 +9,7 @@
 
 require "Igstrel/IgstrelConfig"
 require "Igstrel/IgstrelCalibers"
+require "Igstrel/IgstrelBodies"
 require "Igstrel/IgstrelState"
 require "Igstrel/IgstrelEnergy"
 require "Igstrel/IgstrelMagazines"
@@ -84,22 +85,22 @@ end
 
 function IgstrelServer.buildSnapshot(weapon)
     local state = IgstrelState.normalize(weapon)
-    local mag = IgstrelMagazines.getAttached(weapon)
-    local magData = mag and IgstrelMagazines.peek(mag) or nil
+    local primaryMag = IgstrelMagazines.getSlot(weapon, IgstrelMagazines.SLOT_PRIMARY)
+    local secondaryMag = IgstrelMagazines.getSlot(weapon, IgstrelMagazines.SLOT_SECONDARY)
+    local magData = primaryMag and IgstrelMagazines.peek(primaryMag) or nil
+    local mag2Data = secondaryMag and IgstrelMagazines.peek(secondaryMag) or nil
     local cost = IgstrelEnergy.getShotCost(weapon)
     local plan = IgstrelEnergy.planShot(weapon)
+    local magOk, activeSlot, activeMag, activeData, magReason = IgstrelMagazines.getActive(weapon, state)
 
     local canFire = true
     local reason = nil
-    if not mag then
+    if not state then
         canFire = false
-        reason = "no_magazine"
-    elseif not magData or magData.ammo <= 0 then
+        reason = "no_state"
+    elseif not magOk then
         canFire = false
-        reason = "empty_magazine"
-    elseif not state or magData.caliberId ~= state.caliberId then
-        canFire = false
-        reason = "wrong_caliber"
+        reason = magReason or "no_magazine"
     elseif not plan.ok then
         canFire = false
         reason = plan.reason or "not_enough_energy"
@@ -123,8 +124,10 @@ function IgstrelServer.buildSnapshot(weapon)
         weaponId = weapon:getID(),
         state = IgstrelServer.copyValue(state),
         mag = magData and IgstrelServer.copyValue(magData) or nil,
+        mag2 = mag2Data and IgstrelServer.copyValue(mag2Data) or nil,
+        activeSlot = activeSlot,
         batteries = batteries,
-        hasMagazine = mag ~= nil,
+        hasMagazine = primaryMag ~= nil,
         cost = cost,
         canFire = canFire,
         reason = reason,
@@ -173,12 +176,18 @@ function IgstrelServer.dispatchCommand(player, command, args)
             return false, "weapon_not_found"
         end
         local state = IgstrelState.normalize(weapon)
-        local current = IgstrelMagazines.getAttached(weapon)
+        local slotType = IgstrelMagazines.slotFromName(args.slot)
+        if IgstrelMagazines.isSecondarySlot(slotType) and not IgstrelMagazines.isDualBody(state) then
+            log("swapMag rejected: body does not support dual magazine")
+            return false, "dual_not_supported"
+        end
+        local current = IgstrelMagazines.getSlot(weapon, slotType)
         if current then
-            local currentData = IgstrelMagazines.peek(current)
-            if currentData and currentData.ammo > 0 then
-                log("swapMag rejected: current magazine is not empty ammo=" .. tostring(currentData.ammo))
-                return false, "magazine_not_empty"
+            local canDetach, detachReason = IgstrelMagazines.canDetachFromSlot(weapon, state, slotType)
+            if not canDetach then
+                log("swapMag rejected: cannot detach current magazine slot=" .. tostring(slotType)
+                    .. " reason=" .. tostring(detachReason))
+                return false, detachReason or "magazine_not_empty"
             end
         end
         local mag = IgstrelServer.findInventoryItem(player, args.magId)
@@ -193,24 +202,25 @@ function IgstrelServer.dispatchCommand(player, command, args)
             return false, "wrong_caliber"
         end
         if current then
-            local detached, detachError = IgstrelMagazines.detachToInventory(player, weapon)
+            local detached, detachError = IgstrelMagazines.detachToInventory(player, weapon, slotType)
             if not detached then
                 log("swapMag rejected: detach failed reason=" .. tostring(detachError))
                 return false, detachError or "detach_failed"
             end
         end
-        local attached, attachError = IgstrelMagazines.attachFromInventory(player, weapon, mag)
+        local attached, attachError = IgstrelMagazines.attachFromInventory(player, weapon, mag, slotType)
         if not attached then
             log("swapMag rejected: attach failed reason=" .. tostring(attachError))
-            -- Try to restore the previous (empty) magazine so the slot is not left empty.
+            -- Try to restore the previous magazine so the slot is not left empty.
             if current then
-                IgstrelMagazines.attachFromInventory(player, weapon, current)
+                IgstrelMagazines.attachFromInventory(player, weapon, current, slotType)
             end
             IgstrelServer.pushState(player, weapon)
             return false, attachError or "attach_failed"
         end
         local newData = IgstrelMagazines.peek(mag)
         log("swapMag weapon=" .. tostring(weapon:getFullType())
+            .. " slot=" .. tostring(slotType)
             .. " mag=" .. tostring(mag:getFullType())
             .. " ammo=" .. tostring(newData and newData.ammo or 0)
             .. "/" .. tostring(newData and newData.capacity or 0)
@@ -223,23 +233,80 @@ function IgstrelServer.dispatchCommand(player, command, args)
             log("removeMag rejected: weapon not found id=" .. tostring(args.weaponId))
             return false, "weapon_not_found"
         end
-        local current = IgstrelMagazines.getAttached(weapon)
+        local state = IgstrelState.normalize(weapon)
+        local slotType = IgstrelMagazines.slotFromName(args.slot)
+        local current = IgstrelMagazines.getSlot(weapon, slotType)
         if not current then
             return false, "no_magazine"
         end
-        local currentData = IgstrelMagazines.peek(current)
-        if currentData and currentData.ammo > 0 then
-            log("removeMag rejected: magazine is not empty ammo=" .. tostring(currentData.ammo))
-            return false, "magazine_not_empty"
+        local canDetach, detachReason = IgstrelMagazines.canDetachFromSlot(weapon, state, slotType)
+        if not canDetach then
+            log("removeMag rejected: slot=" .. tostring(slotType)
+                .. " reason=" .. tostring(detachReason))
+            return false, detachReason or "magazine_not_empty"
         end
-        local detached, detachError = IgstrelMagazines.detachToInventory(player, weapon)
+        local detached, detachError = IgstrelMagazines.detachToInventory(player, weapon, slotType)
         if not detached then
             log("removeMag rejected: detach failed reason=" .. tostring(detachError))
             return false, detachError or "detach_failed"
         end
         log("removeMag weapon=" .. tostring(weapon:getFullType())
+            .. " slot=" .. tostring(slotType)
             .. " mag=" .. tostring(detached:getFullType()))
         IgstrelServer.pushState(player, weapon)
+        return true, "ok"
+    elseif command == "setDualMode" then
+        local weapon = IgstrelServer.findInventoryItem(player, args.weaponId)
+        if not IgstrelState.isWeapon(weapon) then
+            log("setDualMode rejected: weapon not found id=" .. tostring(args.weaponId))
+            return false, "weapon_not_found"
+        end
+        local ok, reason = IgstrelInstall.setDualMode(weapon, args.mode)
+        if not ok then
+            log("setDualMode rejected weapon=" .. tostring(weapon:getFullType())
+                .. " mode=" .. tostring(args.mode) .. " reason=" .. tostring(reason))
+            return false, reason
+        end
+        log("setDualMode weapon=" .. tostring(weapon:getFullType()) .. " mode=" .. tostring(args.mode))
+        IgstrelServer.pushState(player, weapon)
+        return true, "ok"
+    elseif command == "swapBody" then
+        local weapon = IgstrelServer.findInventoryItem(player, args.weaponId)
+        if not IgstrelState.isWeapon(weapon) then
+            log("swapBody rejected: weapon not found id=" .. tostring(args.weaponId))
+            return false, "weapon_not_found"
+        end
+        local bodyItem = IgstrelServer.findInventoryItem(player, args.bodyItemId)
+        local ok, reason, detail = IgstrelInstall.swapBody(player, weapon, bodyItem, args.mode)
+        if not ok then
+            log("swapBody rejected weapon=" .. tostring(weapon:getFullType())
+                .. " bodyItemId=" .. tostring(args.bodyItemId)
+                .. " mode=" .. tostring(args.mode)
+                .. " reason=" .. tostring(reason) .. " detail=" .. tostring(detail))
+            IgstrelServer.pushState(player, weapon)
+            return false, reason
+        end
+        local state = IgstrelState.normalize(weapon)
+        log("swapBody weapon=" .. tostring(weapon:getFullType())
+            .. " body=" .. tostring(state and state.bodyId)
+            .. " caliber=" .. tostring(state and state.caliberId)
+            .. " mode=" .. tostring(args.mode))
+        IgstrelServer.pushState(player, weapon)
+        return true, "ok"
+    elseif command == "debugGiveBody" then
+        if not IgstrelConfig.DEBUG then
+            return false, "debug_disabled"
+        end
+        local body = IgstrelBodies.get(args.bodyId)
+        if not body then
+            return false, "unknown_body"
+        end
+        local item = player:getInventory():AddItem(body.itemType)
+        if not item then
+            return false, "add_failed"
+        end
+        IgstrelInstall.normalizeBodyItem(item, body.id)
+        log("debugGiveBody type=" .. tostring(body.itemType) .. " id=" .. tostring(item:getID()))
         return true, "ok"
     elseif command == "loadMag" then
         local mag = IgstrelServer.findInventoryItem(player, args.magId)

@@ -16,6 +16,7 @@ require "Igstrel/IgstrelBodies"
 require "Igstrel/IgstrelCalibers"
 require "Igstrel/IgstrelState"
 require "Igstrel/IgstrelEnergy"
+require "Igstrel/IgstrelMagazines"
 
 IgstrelInstall = IgstrelInstall or {}
 
@@ -258,6 +259,25 @@ function IgstrelInstall.canInstall(weapon, modId, mode, player)
     return true, "ok"
 end
 
+-- Change the weapon caliber and return magazines of other calibers to the inventory
+-- (RULES 3: old-caliber magazines stay in the inventory but no longer fit).
+function IgstrelInstall.applyCaliber(weapon, state, newCaliberId, player)
+    state.caliberId = newCaliberId
+    weapon:getModData().Igstrel = state
+    if player and IgstrelMagazines and IgstrelMagazines.detachToInventory then
+        for _, slotType in ipairs({ IgstrelMagazines.SLOT_PRIMARY, IgstrelMagazines.SLOT_SECONDARY }) do
+            local mag = IgstrelMagazines.getSlot(weapon, slotType)
+            if mag then
+                local data = IgstrelMagazines.peek(mag)
+                if data and data.caliberId ~= newCaliberId then
+                    IgstrelMagazines.detachToInventory(player, weapon, slotType)
+                end
+            end
+        end
+    end
+    weapon:getModData().Igstrel = state
+end
+
 function IgstrelInstall.install(weapon, modId, mode, player)
     local ok, reason, detail = IgstrelInstall.canInstall(weapon, modId, mode, player)
     if not ok then
@@ -272,6 +292,10 @@ function IgstrelInstall.install(weapon, modId, mode, player)
     end
     state.mods[modId] = true
     weapon:getModData().Igstrel = state
+    local mod = IgstrelMods.LIST[modId]
+    if mod and mod.caliberId then
+        IgstrelInstall.applyCaliber(weapon, state, mod.caliberId, player)
+    end
     return true, "ok"
 end
 
@@ -522,6 +546,14 @@ function IgstrelInstall.remove(weapon, modId, mode, player)
     end
     state.mods[modId] = nil
     weapon:getModData().Igstrel = state
+    if mod and mod.caliberId and state.caliberId == mod.caliberId then
+        local body = IgstrelBodies.get(state.bodyId)
+        local platform = IgstrelConfig.PLATFORMS[state.platform]
+        local baseCaliber = (body and body.calibers and body.calibers[1])
+            or (platform and platform.defaultCaliber)
+            or IgstrelCalibers.DEFAULT_RIFLE
+        IgstrelInstall.applyCaliber(weapon, state, baseCaliber, player)
+    end
     return true, "ok"
 end
 
@@ -541,6 +573,9 @@ function IgstrelInstall.canSwapBody(weapon, newBodyId, mode, player)
     if body.platform ~= state.platform then
         return false, "wrong_platform"
     end
+    if newBodyId == state.bodyId then
+        return false, "already_installed"
+    end
     if mode ~= "station" and mode ~= "electrical" then
         return false, "not_station"
     end
@@ -552,6 +587,12 @@ function IgstrelInstall.canSwapBody(weapon, newBodyId, mode, player)
             return false, "electrical_disabled"
         end
         return false, "need_electrical_skill"
+    end
+    if not body.dualMagazine then
+        local secondary = IgstrelMagazines.getSlot(weapon, IgstrelMagazines.SLOT_SECONDARY)
+        if secondary ~= nil then
+            return false, "secondary_magazine_installed", "IgstrelMag2"
+        end
     end
     local caliberId = state.caliberId
     if body.calibers and not listContains(body.calibers, caliberId) then
@@ -570,6 +611,146 @@ function IgstrelInstall.canSwapBody(weapon, newBodyId, mode, player)
             end
         end
     end
+    return true, "ok"
+end
+
+function IgstrelInstall.getBodyPart(weapon)
+    if not weapon or type(weapon.getWeaponPart) ~= "function" then
+        return nil
+    end
+    local ok, part = pcall(function()
+        return weapon:getWeaponPart(IgstrelConfig.PART_TYPE_BODY)
+    end)
+    if ok then
+        return part
+    end
+    return nil
+end
+
+function IgstrelInstall.normalizeBodyItem(item, bodyId)
+    if not item or type(item.getModData) ~= "function" then
+        return
+    end
+    local modData = item:getModData()
+    if not modData then
+        return
+    end
+    local data = modData.Igstrel
+    if type(data) ~= "table" or data.bodyId ~= bodyId then
+        modData.Igstrel = { version = 1, bodyId = bodyId }
+    end
+end
+
+function IgstrelInstall.getBodyIdFromItem(item)
+    local fullType = itemFullType(item)
+    if not fullType then
+        return nil
+    end
+    for bodyId, body in pairs(IgstrelBodies.LIST) do
+        if body.itemType == fullType then
+            return bodyId
+        end
+    end
+    return nil
+end
+
+-- Server-side body swap: the old body goes to the inventory (as a physical item),
+-- the new body item is attached in the IgstrelBody slot and removed from the inventory.
+function IgstrelInstall.swapBody(player, weapon, bodyItem, mode)
+    if not player or not weapon or not bodyItem then
+        return false, "bad_args"
+    end
+    local state = IgstrelState.normalize(weapon)
+    if not state then
+        return false, "no_state"
+    end
+    local newBodyId = IgstrelInstall.getBodyIdFromItem(bodyItem)
+    if not newBodyId then
+        return false, "unknown_body"
+    end
+    local ok, reason, detail = IgstrelInstall.canSwapBody(weapon, newBodyId, mode, player)
+    if not ok then
+        return false, reason, detail
+    end
+    local newBody = IgstrelBodies.get(newBodyId)
+    if not newBody then
+        return false, "unknown_body"
+    end
+    local container = nil
+    if type(bodyItem.getContainer) == "function" then
+        local okContainer, value = pcall(function()
+            return bodyItem:getContainer()
+        end)
+        if okContainer then
+            container = value
+        end
+    end
+    if container == nil then
+        return false, "body_not_in_inventory"
+    end
+
+    local oldBodyId = state.bodyId
+    local oldPart = IgstrelInstall.getBodyPart(weapon)
+    if oldPart then
+        weapon:detachWeaponPart(player, oldPart)
+        setPartType(oldPart, IgstrelConfig.PART_TYPE_BODY)
+        player:getInventory():AddItem(oldPart)
+    else
+        -- Starting body was implicit: return a physical item for it.
+        local oldBody = IgstrelBodies.get(oldBodyId)
+        if oldBody and oldBody.itemType then
+            local oldItem = player:getInventory():AddItem(oldBody.itemType)
+            if oldItem then
+                IgstrelInstall.normalizeBodyItem(oldItem, oldBodyId)
+            end
+        end
+    end
+
+    IgstrelInstall.normalizeBodyItem(bodyItem, newBodyId)
+    setPartType(bodyItem, IgstrelConfig.PART_TYPE_BODY)
+    weapon:attachWeaponPart(player, bodyItem)
+    local attached = IgstrelInstall.getBodyPart(weapon)
+    if attached ~= bodyItem then
+        setPartType(bodyItem, IgstrelConfig.PART_TYPE_BODY)
+        return false, "attach_failed"
+    end
+    container:Remove(bodyItem)
+
+    state.bodyId = newBodyId
+    if not newBody.dualMagazine then
+        state.dualMode = "first"
+        state.dualNext = "primary"
+    end
+    weapon:getModData().Igstrel = state
+    return true, "ok"
+end
+
+function IgstrelInstall.canSetDualMode(weapon, mode)
+    if not IgstrelState.isWeapon(weapon) then
+        return false, "not_weapon"
+    end
+    local state = IgstrelState.normalize(weapon)
+    if not state then
+        return false, "no_state"
+    end
+    if not IgstrelMagazines.isDualBody(state) then
+        return false, "dual_not_supported"
+    end
+    if mode ~= "first" and mode ~= "second" and mode ~= "alternate" then
+        return false, "bad_mode"
+    end
+    return true, "ok"
+end
+
+function IgstrelInstall.setDualMode(weapon, mode)
+    local ok, reason = IgstrelInstall.canSetDualMode(weapon, mode)
+    if not ok then
+        return false, reason
+    end
+    local state = IgstrelState.normalize(weapon)
+    state.dualMode = mode
+    state.dualNext = "primary"
+    weapon:getModData().Igstrel = state
     return true, "ok"
 end
 

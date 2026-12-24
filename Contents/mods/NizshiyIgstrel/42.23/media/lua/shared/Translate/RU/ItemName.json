@@ -26,5 +26,17 @@
     "NizshiyIgstrel.IgstrelModBatteryHolder": "Мод игстрела: батарейный держатель",
     "NizshiyIgstrel.IgstrelModBatteryHolderII": "Мод игстрела: батарейный держатель II",
     "NizshiyIgstrel.IgstrelModBatteryHotSwap": "Мод игстрела: быстрая замена АКБ",
-    "NizshiyIgstrel.IgstrelModStabilizer": "Мод игстрела: стабилизатор"
+    "NizshiyIgstrel.IgstrelModStabilizer": "Мод игстрела: стабилизатор",
+    "NizshiyIgstrel.IgstrelMagRifleB": "Магазин игстрела (винтовка B)",
+    "NizshiyIgstrel.IgstrelMagRifleC": "Магазин игстрела (винтовка C)",
+    "NizshiyIgstrel.IgstrelAmmoRifleBSimple": "Иглы игстрела (винтовка B, простые)",
+    "NizshiyIgstrel.IgstrelAmmoRifleBExplosive": "Иглы игстрела (винтовка B, разрывные)",
+    "NizshiyIgstrel.IgstrelAmmoRifleBIncendiary": "Иглы игстрела (винтовка B, зажигательные)",
+    "NizshiyIgstrel.IgstrelAmmoRifleBArmorPiercing": "Иглы игстрела (винтовка B, бронебойные)",
+    "NizshiyIgstrel.IgstrelAmmoRifleCSimple": "Иглы игстрела (винтовка C, простые)",
+    "NizshiyIgstrel.IgstrelAmmoRifleCExplosive": "Иглы игстрела (винтовка C, разрывные)",
+    "NizshiyIgstrel.IgstrelAmmoRifleCIncendiary": "Иглы игстрела (винтовка C, зажигательные)",
+    "NizshiyIgstrel.IgstrelAmmoRifleCArmorPiercing": "Иглы игстрела (винтовка C, бронебойные)",
+    "NizshiyIgstrel.IgstrelModCaliberRifleB": "Мод игстрела: калибр винтовки B",
+    "NizshiyIgstrel.IgstrelModCaliberRifleC": "Мод игстрела: калибр винтовки C"
 }

@@ -479,4 +479,136 @@ module NizshiyIgstrel
         MetalValue = 5.0,
         Tags = base:hasmetal,
     }
+
+    /**************************** Mod-3: магазины и патроны калибров RifleB / RifleC ****************************/
+
+    item IgstrelMagRifleB
+    {
+        DisplayName = Igstrel Magazine (Rifle B),
+        DisplayCategory = WeaponPart,
+        ItemType = base:weaponpart,
+        Weight = 0.4,
+        Icon = IgstrelMag,
+        MetalValue = 6.0,
+        PartType = IgstrelMag,
+        MountOn = NizshiyIgstrel.IgstrelMk2,
+        Tags = base:hasmetal;base:riflemagazine,
+    }
+
+    item IgstrelMagRifleC
+    {
+        DisplayName = Igstrel Magazine (Rifle C),
+        DisplayCategory = WeaponPart,
+        ItemType = base:weaponpart,
+        Weight = 0.4,
+        Icon = IgstrelMag,
+        MetalValue = 6.0,
+        PartType = IgstrelMag,
+        MountOn = NizshiyIgstrel.IgstrelMk2,
+        Tags = base:hasmetal;base:riflemagazine,
+    }
+
+    item IgstrelAmmoRifleBSimple
+    {
+        DisplayCategory = Ammo,
+        ItemType = base:normal,
+        Weight = 0.03,
+        Icon = IgstrelAmmoSimple,
+        MetalValue = 1.5,
+        Tags = base:ammo;base:hasmetal,
+    }
+
+    item IgstrelAmmoRifleBExplosive
+    {
+        DisplayCategory = Ammo,
+        ItemType = base:normal,
+        Weight = 0.03,
+        Icon = IgstrelAmmoExplosive,
+        MetalValue = 2.0,
+        Tags = base:ammo;base:hasmetal,
+    }
+
+    item IgstrelAmmoRifleBIncendiary
+    {
+        DisplayCategory = Ammo,
+        ItemType = base:normal,
+        Weight = 0.03,
+        Icon = IgstrelAmmoIncendiary,
+        MetalValue = 2.0,
+        Tags = base:ammo;base:hasmetal,
+    }
+
+    item IgstrelAmmoRifleBArmorPiercing
+    {
+        DisplayCategory = Ammo,
+        ItemType = base:normal,
+        Weight = 0.03,
+        Icon = IgstrelAmmoArmorPiercing,
+        MetalValue = 2.5,
+        Tags = base:ammo;base:hasmetal,
+    }
+
+    item IgstrelAmmoRifleCSimple
+    {
+        DisplayCategory = Ammo,
+        ItemType = base:normal,
+        Weight = 0.03,
+        Icon = IgstrelAmmoSimple,
+        MetalValue = 1.5,
+        Tags = base:ammo;base:hasmetal,
+    }
+
+    item IgstrelAmmoRifleCExplosive
+    {
+        DisplayCategory = Ammo,
+        ItemType = base:normal,
+        Weight = 0.03,
+        Icon = IgstrelAmmoExplosive,
+        MetalValue = 2.0,
+        Tags = base:ammo;base:hasmetal,
+    }
+
+    item IgstrelAmmoRifleCIncendiary
+    {
+        DisplayCategory = Ammo,
+        ItemType = base:normal,
+        Weight = 0.03,
+        Icon = IgstrelAmmoIncendiary,
+        MetalValue = 2.0,
+        Tags = base:ammo;base:hasmetal,
+    }
+
+    item IgstrelAmmoRifleCArmorPiercing
+    {
+        DisplayCategory = Ammo,
+        ItemType = base:normal,
+        Weight = 0.03,
+        Icon = IgstrelAmmoArmorPiercing,
+        MetalValue = 2.5,
+        Tags = base:ammo;base:hasmetal,
+    }
+
+    /**************************** Mod-3: ветка калибров винтовки ****************************/
+
+    item IgstrelModCaliberRifleB
+    {
+        DisplayName = Igstrel Mod: Caliber Rifle B,
+        DisplayCategory = WeaponPart,
+        ItemType = base:normal,
+        Weight = 0.15,
+        Icon = IgstrelModCaliberRifleB,
+        MetalValue = 6.0,
+        Tags = base:hasmetal,
+    }
+
+    item IgstrelModCaliberRifleC
+    {
+        DisplayName = Igstrel Mod: Caliber Rifle C,
+        DisplayCategory = WeaponPart,
+        ItemType = base:normal,
+        Weight = 0.15,
+        Icon = IgstrelModCaliberRifleC,
+        MetalValue = 6.0,
+        Tags = base:hasmetal,
+    }
 }

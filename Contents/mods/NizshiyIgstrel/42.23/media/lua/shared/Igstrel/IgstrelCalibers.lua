@@ -1,4 +1,4 @@
--- Nizshiy: Igstrel - calibers (M1/Mod-1 data skeleton).
+-- Nizshiy: Igstrel - calibers (Mod-1 data + Mod-3 RifleB/RifleC draft).
 
 IgstrelCalibers = IgstrelCalibers or {}
 
@@ -22,11 +22,29 @@ IgstrelCalibers.LIST = {
         capacity = 3,
         ammoPrefix = "RifleA",
     },
+    RifleB = {
+        id = "RifleB",
+        nameKey = "IGUI_Igstrel_Caliber_RifleB",
+        piercingN = 3,
+        magazineType = "NizshiyIgstrel.IgstrelMagRifleB",
+        capacity = 3,
+        ammoPrefix = "RifleB",
+    },
+    RifleC = {
+        id = "RifleC",
+        nameKey = "IGUI_Igstrel_Caliber_RifleC",
+        piercingN = 4,
+        magazineType = "NizshiyIgstrel.IgstrelMagRifleC",
+        capacity = 3,
+        ammoPrefix = "RifleC",
+    },
 }
 
 IgstrelCalibers.MAG_TO_CALIBER = {
     ["NizshiyIgstrel.IgstrelMagPistol"] = "Pistol",
     ["NizshiyIgstrel.IgstrelMagRifleA"] = "RifleA",
+    ["NizshiyIgstrel.IgstrelMagRifleB"] = "RifleB",
+    ["NizshiyIgstrel.IgstrelMagRifleC"] = "RifleC",
 }
 
 function IgstrelCalibers.get(caliberId)

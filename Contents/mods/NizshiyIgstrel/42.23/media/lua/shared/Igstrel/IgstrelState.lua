@@ -5,6 +5,7 @@
 require "Igstrel/IgstrelConfig"
 require "Igstrel/IgstrelCalibers"
 require "Igstrel/IgstrelBodies"
+require "Igstrel/IgstrelMods"
 
 IgstrelState = IgstrelState or {}
 
@@ -62,6 +63,7 @@ local function newState(platform)
         caliberId = defaultCaliber,
         mods = {},
         dualMode = "first",
+        dualNext = "primary",
         builtInBattery = {
             capacity = IgstrelConfig.BUILTIN_BATTERY_CAPACITY,
             charge = IgstrelConfig.BUILTIN_BATTERY_CAPACITY,
@@ -86,14 +88,27 @@ local function fillDefaults(data, platform)
         body = IgstrelBodies.get(data.bodyId)
     end
 
+    local bodyCalibers = (body and body.calibers) or {}
+    local function bodySupportsCaliber(id)
+        if not IgstrelCalibers.isValid(id) then
+            return false
+        end
+        for _, supported in ipairs(bodyCalibers) do
+            if supported == id then
+                return true
+            end
+        end
+        return false
+    end
+
     local caliberId = data.caliberId
     if platform.fixedCaliber then
         caliberId = platform.fixedCaliber
     end
-    if not IgstrelCalibers.isValid(caliberId) then
+    if not bodySupportsCaliber(caliberId) then
         caliberId = platform.defaultCaliber
-        if body and body.calibers and body.calibers[1] then
-            caliberId = body.calibers[1]
+        if bodyCalibers[1] then
+            caliberId = bodyCalibers[1]
         end
     end
     if data.caliberId ~= caliberId then
@@ -106,6 +121,25 @@ local function fillDefaults(data, platform)
         changed = true
     end
 
+    -- Caliber branch mods define the current caliber; drop them if the body
+    -- does not support that caliber.
+    for modId, installed in pairs(data.mods) do
+        if installed then
+            local mod = IgstrelMods and IgstrelMods.LIST and IgstrelMods.LIST[modId] or nil
+            if mod and mod.caliberId then
+                if bodySupportsCaliber(mod.caliberId) then
+                    if data.caliberId ~= mod.caliberId then
+                        data.caliberId = mod.caliberId
+                        changed = true
+                    end
+                else
+                    data.mods[modId] = nil
+                    changed = true
+                end
+            end
+        end
+    end
+
     local validDualMode = false
     for _, mode in ipairs({ "first", "second", "alternate" }) do
         if data.dualMode == mode then
@@ -115,6 +149,18 @@ local function fillDefaults(data, platform)
     end
     if not validDualMode then
         data.dualMode = "first"
+        changed = true
+    end
+    if not (body and body.dualMagazine) and data.dualMode ~= "first" then
+        data.dualMode = "first"
+        changed = true
+    end
+    if data.dualNext ~= "primary" and data.dualNext ~= "secondary" then
+        data.dualNext = "primary"
+        changed = true
+    end
+    if data.dualMode ~= "alternate" and data.dualNext ~= "primary" then
+        data.dualNext = "primary"
         changed = true
     end
 

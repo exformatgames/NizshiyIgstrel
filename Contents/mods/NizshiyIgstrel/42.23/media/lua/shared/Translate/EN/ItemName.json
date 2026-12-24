@@ -26,5 +26,17 @@
     "NizshiyIgstrel.IgstrelModBatteryHolder": "Igstrel Mod: Battery Holder",
     "NizshiyIgstrel.IgstrelModBatteryHolderII": "Igstrel Mod: Battery Holder II",
     "NizshiyIgstrel.IgstrelModBatteryHotSwap": "Igstrel Mod: Battery Hot-Swap",
-    "NizshiyIgstrel.IgstrelModStabilizer": "Igstrel Mod: Stabilizer"
+    "NizshiyIgstrel.IgstrelModStabilizer": "Igstrel Mod: Stabilizer",
+    "NizshiyIgstrel.IgstrelMagRifleB": "Igstrel Magazine (Rifle B)",
+    "NizshiyIgstrel.IgstrelMagRifleC": "Igstrel Magazine (Rifle C)",
+    "NizshiyIgstrel.IgstrelAmmoRifleBSimple": "Igstrel Needles (Rifle B, Simple)",
+    "NizshiyIgstrel.IgstrelAmmoRifleBExplosive": "Igstrel Needles (Rifle B, Explosive)",
+    "NizshiyIgstrel.IgstrelAmmoRifleBIncendiary": "Igstrel Needles (Rifle B, Incendiary)",
+    "NizshiyIgstrel.IgstrelAmmoRifleBArmorPiercing": "Igstrel Needles (Rifle B, Armor-Piercing)",
+    "NizshiyIgstrel.IgstrelAmmoRifleCSimple": "Igstrel Needles (Rifle C, Simple)",
+    "NizshiyIgstrel.IgstrelAmmoRifleCExplosive": "Igstrel Needles (Rifle C, Explosive)",
+    "NizshiyIgstrel.IgstrelAmmoRifleCIncendiary": "Igstrel Needles (Rifle C, Incendiary)",
+    "NizshiyIgstrel.IgstrelAmmoRifleCArmorPiercing": "Igstrel Needles (Rifle C, Armor-Piercing)",
+    "NizshiyIgstrel.IgstrelModCaliberRifleB": "Igstrel Mod: Caliber Rifle B",
+    "NizshiyIgstrel.IgstrelModCaliberRifleC": "Igstrel Mod: Caliber Rifle C"
 }

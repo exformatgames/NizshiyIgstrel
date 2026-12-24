@@ -6,6 +6,8 @@
 require "Igstrel/IgstrelConfig"
 require "Igstrel/IgstrelState"
 require "Igstrel/IgstrelEnergy"
+require "Igstrel/IgstrelBodies"
+require "Igstrel/IgstrelCalibers"
 require "Igstrel/IgstrelMods"
 require "Igstrel/IgstrelInstall"
 require "Igstrel/IgstrelActions"
@@ -319,6 +321,19 @@ function IgstrelModsWindow:refreshPreview()
             T("IGUI_Igstrel_Tip_ShotCost") .. ": "
                 .. IgstrelConfig.formatUnits(cost) .. " -> " .. IgstrelConfig.formatUnits(newCost)
         }
+    end
+    if mod.caliberId then
+        local oldCaliber = IgstrelCalibers.get(state.caliberId)
+        local newCaliberId = mod.caliberId
+        if installed then
+            local body = IgstrelBodies.get(state.bodyId)
+            newCaliberId = (body and body.calibers and body.calibers[1]) or "RifleA"
+        end
+        local newCaliber = IgstrelCalibers.get(newCaliberId)
+        table.insert(effectParts, T("IGUI_Igstrel_Tip_Caliber") .. ": "
+            .. T(oldCaliber and oldCaliber.nameKey or tostring(state.caliberId))
+            .. " -> "
+            .. T(newCaliber and newCaliber.nameKey or tostring(newCaliberId)))
     end
     if mod.batterySlot then
         table.insert(effectParts, T("IGUI_Igstrel_UI_EffectBatterySlot"))

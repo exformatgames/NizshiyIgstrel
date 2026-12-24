@@ -5,6 +5,7 @@ IgstrelBodies = IgstrelBodies or {}
 IgstrelBodies.LIST = {
     IgstrelBodyPistolStd = {
         id = "IgstrelBodyPistolStd",
+        nameKey = "IGUI_Igstrel_Body_PistolStd",
         itemType = "NizshiyIgstrel.IgstrelBodyPistolStd",
         platform = "pistol",
         calibers = { "Pistol" },
@@ -14,6 +15,7 @@ IgstrelBodies.LIST = {
     },
     IgstrelBodyPistolDual = {
         id = "IgstrelBodyPistolDual",
+        nameKey = "IGUI_Igstrel_Body_PistolDual",
         itemType = "NizshiyIgstrel.IgstrelBodyPistolDual",
         platform = "pistol",
         calibers = { "Pistol" },
@@ -23,6 +25,7 @@ IgstrelBodies.LIST = {
     },
     IgstrelBodyRifleStd = {
         id = "IgstrelBodyRifleStd",
+        nameKey = "IGUI_Igstrel_Body_RifleStd",
         itemType = "NizshiyIgstrel.IgstrelBodyRifleStd",
         platform = "rifle",
         calibers = { "RifleA", "RifleB" },
@@ -32,6 +35,7 @@ IgstrelBodies.LIST = {
     },
     IgstrelBodyRifleDual = {
         id = "IgstrelBodyRifleDual",
+        nameKey = "IGUI_Igstrel_Body_RifleDual",
         itemType = "NizshiyIgstrel.IgstrelBodyRifleDual",
         platform = "rifle",
         calibers = { "RifleA", "RifleB", "RifleC" },

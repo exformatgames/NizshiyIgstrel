@@ -140,9 +140,13 @@ function IgstrelClient.onServerState(snapshot)
     if type(snapshot.state) == "table" then
         weapon:getModData().Igstrel = snapshot.state
     end
-    local mag = IgstrelMagazines.getAttached(weapon)
+    local mag = IgstrelMagazines.getSlot(weapon, IgstrelMagazines.SLOT_PRIMARY)
     if mag and type(snapshot.mag) == "table" then
         mag:getModData().Igstrel = snapshot.mag
+    end
+    local mag2 = IgstrelMagazines.getSlot(weapon, IgstrelMagazines.SLOT_SECONDARY)
+    if mag2 and type(snapshot.mag2) == "table" then
+        mag2:getModData().Igstrel = snapshot.mag2
     end
     if type(snapshot.batteries) == "table" then
         for slot, info in pairs(snapshot.batteries) do
@@ -278,36 +282,58 @@ local function weaponTooltipLines(weapon)
         })
     end
 
-    local mag = IgstrelMagazines.getAttached(weapon)
-    local magData = nil
-    if mag then
-        magData = IgstrelMagazines.peek(mag)
-    else
-        local snapshot = IgstrelClient.getSnapshot(weapon)
-        if snapshot and type(snapshot.mag) == "table" then
-            magData = snapshot.mag
+    local dual = IgstrelMagazines.isDualBody(state)
+    local snapshot = IgstrelClient.getSnapshot(weapon)
+    local mag = IgstrelMagazines.getSlot(weapon, IgstrelMagazines.SLOT_PRIMARY)
+    local magData = mag and IgstrelMagazines.peek(mag) or nil
+    if not magData and snapshot and type(snapshot.mag) == "table" then
+        magData = snapshot.mag
+    end
+    local mag2Data = nil
+    if dual then
+        local mag2 = IgstrelMagazines.getSlot(weapon, IgstrelMagazines.SLOT_SECONDARY)
+        mag2Data = mag2 and IgstrelMagazines.peek(mag2) or nil
+        if not mag2Data and snapshot and type(snapshot.mag2) == "table" then
+            mag2Data = snapshot.mag2
         end
     end
-    if magData then
-        local ammoText = tostring(magData.ammo) .. "/" .. tostring(magData.capacity)
-        if magData.ammo <= 0 then
-            ammoText = ammoText .. " (" .. T("IGUI_Igstrel_Tip_Empty") .. ")"
-        else
-            ammoText = ammoText .. " " .. T(IgstrelAmmo.getNameKey(magData.ammoType))
+
+    local function magAmmoText(data)
+        if not data then
+            return T("IGUI_Igstrel_Tip_NoMagazine")
         end
+        local text = tostring(data.ammo) .. "/" .. tostring(data.capacity)
+        if data.ammo <= 0 then
+            text = text .. " (" .. T("IGUI_Igstrel_Tip_Empty") .. ")"
+        else
+            text = text .. " " .. T(IgstrelAmmo.getNameKey(data.ammoType))
+        end
+        return text
+    end
+
+    if dual then
         table.insert(lines, {
-            label = T("IGUI_Igstrel_Tip_Magazine"),
-            value = ammoText,
+            label = T("IGUI_Igstrel_Tip_MagPrimary"),
+            value = magAmmoText(magData),
+        })
+        table.insert(lines, {
+            label = T("IGUI_Igstrel_Tip_MagSecondary"),
+            value = magAmmoText(mag2Data),
+        })
+        table.insert(lines, {
+            label = T("IGUI_Igstrel_Tip_DualMode"),
+            value = T("IGUI_Igstrel_DualMode_" .. tostring(state.dualMode)),
         })
     else
         table.insert(lines, {
             label = T("IGUI_Igstrel_Tip_Magazine"),
-            value = T("IGUI_Igstrel_Tip_NoMagazine"),
+            value = magAmmoText(magData),
         })
     end
 
     local plan = IgstrelEnergy.planShot(weapon)
-    local canFire = plan.ok and magData ~= nil and magData.ammo > 0
+    local magOk, activeSlot, activeMag, activeData, activeReason = IgstrelMagazines.getActive(weapon, state)
+    local canFire = plan.ok and magOk
     if canFire then
         table.insert(lines, {
             label = T("IGUI_Igstrel_Tip_Ready"),
@@ -317,14 +343,12 @@ local function weaponTooltipLines(weapon)
         })
     else
         local reason = nil
-        if not magData then
-            reason = "no_magazine"
-        elseif magData.ammo <= 0 then
-            reason = "empty_magazine"
+        if not magOk then
+            reason = activeReason or "no_magazine"
         elseif not plan.ok then
             reason = plan.reason
         else
-            reason = "wrong_caliber"
+            reason = "unknown"
         end
         table.insert(lines, {
             label = T("IGUI_Igstrel_Tip_NotReady") .. ": " .. reasonText(reason),
@@ -556,12 +580,35 @@ local function magOptionLabel(mag)
     return tostring(name) .. " (" .. ammoText .. " " .. T(IgstrelAmmo.getNameKey(data.ammoType)) .. ")"
 end
 
-function IgstrelClient.onSwapMag(playerObj, weaponId, magId)
-    IgstrelClient.sendCommand(playerObj, "swapMag", { weaponId = weaponId, magId = magId })
+function IgstrelClient.onSwapMag(playerObj, weaponId, magId, slotType)
+    IgstrelClient.sendCommand(playerObj, "swapMag", {
+        weaponId = weaponId,
+        magId = magId,
+        slot = slotType,
+    })
 end
 
-function IgstrelClient.onRemoveMag(playerObj, weaponId)
-    IgstrelClient.sendCommand(playerObj, "removeMag", { weaponId = weaponId })
+function IgstrelClient.onRemoveMag(playerObj, weaponId, slotType)
+    IgstrelClient.sendCommand(playerObj, "removeMag", {
+        weaponId = weaponId,
+        slot = slotType,
+    })
+end
+
+function IgstrelClient.onSetDualMode(playerObj, weaponId, mode)
+    IgstrelClient.sendCommand(playerObj, "setDualMode", { weaponId = weaponId, mode = mode })
+end
+
+function IgstrelClient.onSwapBody(playerObj, weaponId, bodyItemId, mode)
+    IgstrelClient.sendCommand(playerObj, "swapBody", {
+        weaponId = weaponId,
+        bodyItemId = bodyItemId,
+        mode = mode,
+    })
+end
+
+function IgstrelClient.onDebugGiveBody(playerObj, bodyId)
+    IgstrelClient.sendCommand(playerObj, "debugGiveBody", { bodyId = bodyId })
 end
 
 function IgstrelClient.onLoadMag(playerObj, magId, ammoType)
@@ -677,17 +724,15 @@ local function addBatteryMenu(playerObj, context, weapon)
     end
 end
 
-local function addMagazineMenu(playerObj, context, weapon)
+local function addSlotMagazineMenu(playerObj, context, weapon, state, slotType, labelText)
     local weaponId = weapon:getID()
-    local state = IgstrelState.normalize(weapon)
-    if not state then
-        return
+    local current = IgstrelMagazines.getSlot(weapon, slotType)
+    local canDetach, detachReason = true, "ok"
+    if current then
+        canDetach, detachReason = IgstrelMagazines.canDetachFromSlot(weapon, state, slotType)
     end
-    local weaponName = weapon:getName()
-    local current = IgstrelMagazines.getAttached(weapon)
-    local currentData = current and IgstrelMagazines.peek(current) or nil
 
-    local swapOption = context:addOption(T("IGUI_Igstrel_Context_SwapMag") .. " (" .. tostring(weaponName) .. ")", playerObj, nil)
+    local swapOption = context:addOption(labelText, playerObj, nil)
     local subMenu = ISContextMenu:getNew(context)
     context:addSubMenu(swapOption, subMenu)
 
@@ -698,8 +743,8 @@ local function addMagazineMenu(playerObj, context, weapon)
     else
         for _, mag in ipairs(magazines) do
             local option = subMenu:addOption(magOptionLabel(mag), playerObj, IgstrelClient.onSwapMag,
-                weaponId, mag:getID())
-            if currentData and currentData.ammo > 0 then
+                weaponId, mag:getID(), slotType)
+            if current and not canDetach then
                 option.notAvailable = true
             end
         end
@@ -707,14 +752,92 @@ local function addMagazineMenu(playerObj, context, weapon)
 
     if current then
         local removeText = T("IGUI_Igstrel_Context_RemoveMag")
-        if currentData and currentData.ammo > 0 then
-            removeText = T("IGUI_Igstrel_Context_RemoveMagNotEmpty")
+        if not canDetach then
+            removeText = T("IGUI_Igstrel_Context_RemoveMagBlocked") .. " [" .. reasonText(detachReason) .. "]"
         end
-        local removeOption = context:addOption(removeText, playerObj, IgstrelClient.onRemoveMag, weaponId)
-        if currentData and currentData.ammo > 0 then
+        local removeOption = subMenu:addOption(removeText, playerObj, IgstrelClient.onRemoveMag,
+            weaponId, slotType)
+        if not canDetach then
             removeOption.notAvailable = true
         end
     end
+end
+
+local function addBodyMenu(playerObj, context, weapon, state)
+    local weaponId = weapon:getID()
+    local option = context:addOption(T("IGUI_Igstrel_Context_SwapBody"), playerObj, nil)
+    local subMenu = ISContextMenu:getNew(context)
+    context:addSubMenu(option, subMenu)
+
+    local mode = "station"
+    if IgstrelInstall.isStationModeAvailable(playerObj) then
+        mode = "station"
+    elseif IgstrelInstall.isElectricalAvailable(playerObj) then
+        mode = "electrical"
+    end
+
+    local found = 0
+    forEachInventoryItem(playerObj:getInventory(), function(item)
+        local bodyId = IgstrelInstall.getBodyIdFromItem(item)
+        if bodyId then
+            local body = IgstrelBodies.get(bodyId)
+            if body and body.platform == state.platform and bodyId ~= state.bodyId then
+                found = found + 1
+                local canSwap, reason = IgstrelInstall.canSwapBody(weapon, bodyId, mode, playerObj)
+                local label = tostring(item:getName())
+                if not canSwap then
+                    label = label .. " [" .. reasonText(reason) .. "]"
+                end
+                local bodyOption = subMenu:addOption(label, playerObj, IgstrelClient.onSwapBody,
+                    weaponId, item:getID(), mode)
+                if not canSwap then
+                    bodyOption.notAvailable = true
+                end
+            end
+        end
+    end)
+    if found == 0 then
+        local noneOption = subMenu:addOption(T("IGUI_Igstrel_Context_NoBodies"), playerObj, nil)
+        noneOption.notAvailable = true
+    end
+end
+
+local function addDualModeMenu(playerObj, context, weapon, state)
+    if not IgstrelMagazines.isDualBody(state) then
+        return
+    end
+    local weaponId = weapon:getID()
+    local option = context:addOption(T("IGUI_Igstrel_Context_DualMode"), playerObj, nil)
+    local subMenu = ISContextMenu:getNew(context)
+    context:addSubMenu(option, subMenu)
+    for _, mode in ipairs({ "first", "second", "alternate" }) do
+        local label = T("IGUI_Igstrel_DualMode_" .. mode)
+        if state.dualMode == mode then
+            label = "> " .. label
+        end
+        subMenu:addOption(label, playerObj, IgstrelClient.onSetDualMode, weaponId, mode)
+    end
+end
+
+local function addMagazineMenu(playerObj, context, weapon)
+    local weaponId = weapon:getID()
+    local state = IgstrelState.normalize(weapon)
+    if not state then
+        return
+    end
+    local weaponName = weapon:getName()
+    local dual = IgstrelMagazines.isDualBody(state)
+    if dual then
+        addSlotMagazineMenu(playerObj, context, weapon, state, IgstrelMagazines.SLOT_PRIMARY,
+            T("IGUI_Igstrel_Context_MagPrimary") .. " (" .. tostring(weaponName) .. ")")
+        addSlotMagazineMenu(playerObj, context, weapon, state, IgstrelMagazines.SLOT_SECONDARY,
+            T("IGUI_Igstrel_Context_MagSecondary"))
+        addDualModeMenu(playerObj, context, weapon, state)
+    else
+        addSlotMagazineMenu(playerObj, context, weapon, state, IgstrelMagazines.SLOT_PRIMARY,
+            T("IGUI_Igstrel_Context_SwapMag") .. " (" .. tostring(weaponName) .. ")")
+    end
+    addBodyMenu(playerObj, context, weapon, state)
 
     context:addOption(T("IGUI_Igstrel_Context_Mods") .. " (" .. tostring(weaponName) .. ")",
         playerObj, IgstrelClient.onOpenModsWindow, weaponId)
@@ -722,6 +845,15 @@ local function addMagazineMenu(playerObj, context, weapon)
 
     if IgstrelConfig.DEBUG then
         context:addOption(T("IGUI_Igstrel_Debug_GiveMag"), playerObj, IgstrelClient.onDebugGiveMag, weaponId)
+        local bodyOption = context:addOption(T("IGUI_Igstrel_Debug_GiveBody"), playerObj, nil)
+        local bodyMenu = ISContextMenu:getNew(context)
+        context:addSubMenu(bodyOption, bodyMenu)
+        for _, bodyId in ipairs({ "IgstrelBodyPistolStd", "IgstrelBodyPistolDual", "IgstrelBodyRifleStd", "IgstrelBodyRifleDual" }) do
+            local body = IgstrelBodies.get(bodyId)
+            if body and body.platform == state.platform then
+                bodyMenu:addOption(T(body.nameKey), playerObj, IgstrelClient.onDebugGiveBody, bodyId)
+            end
+        end
         local batteryOption = context:addOption(T("IGUI_Igstrel_Debug_GiveBattery"), playerObj, nil)
         local batteryMenu = ISContextMenu:getNew(context)
         context:addSubMenu(batteryOption, batteryMenu)
