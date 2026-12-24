@@ -289,8 +289,10 @@ function IgstrelStationWindow:buildMagRows(player)
                             {
                                 T("IGUI_Igstrel_Station_MagLoad") .. ": " .. tostring(name) .. " (" .. tostring(data.ammo) .. "/" .. tostring(data.capacity) .. ")",
                                 T("IGUI_Igstrel_Tip_AmmoType") .. ": " .. typeName,
-                                T("IGUI_Igstrel_Station_FromInventory") .. ": " .. tostring(plan.fromInventory),
-                                T("IGUI_Igstrel_Station_Created") .. ": " .. tostring(plan.created),
+                                T("IGUI_Igstrel_Station_FromInventory") .. ": " .. tostring(plan.fromInventory)
+                                    .. " × " .. formatCredits(IgstrelEconomy.PRICE_PER_ROUND_INVENTORY) .. " " .. T("IGUI_Igstrel_Station_CreditsShort"),
+                                T("IGUI_Igstrel_Station_Created") .. ": " .. tostring(plan.created)
+                                    .. " × " .. formatCredits(IgstrelEconomy.PRICE_PER_ROUND_STATION) .. " " .. T("IGUI_Igstrel_Station_CreditsShort"),
                                 T("IGUI_Igstrel_Station_Price") .. ": " .. formatCredits(plan.cost) .. " " .. T("IGUI_Igstrel_Station_CreditsShort"),
                             }))
                     end

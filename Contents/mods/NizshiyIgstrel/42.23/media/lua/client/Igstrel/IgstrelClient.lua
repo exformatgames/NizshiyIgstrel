@@ -647,10 +647,6 @@ function IgstrelClient.onDebugGiveCredits(playerObj)
     IgstrelClient.sendCommand(playerObj, "debugGiveCredits", { amount = 1000 })
 end
 
-function IgstrelClient.onLoadMag(playerObj, magId, ammoType)
-    IgstrelClient.sendCommand(playerObj, "loadMag", { magId = magId, ammoType = ammoType })
-end
-
 function IgstrelClient.onSync(playerObj, weaponId)
     IgstrelClient.sendCommand(playerObj, "sync", { weaponId = weaponId })
 end
@@ -904,46 +900,23 @@ local function addMagazineMenu(playerObj, context, weapon)
     end
 end
 
+-- Manual magazine loading from the inventory is disabled (RULES 3): magazines are
+-- loaded only at a station. Only the DEBUG test action remains.
 local function addMagazineItemMenu(playerObj, context, mag)
     local data = IgstrelMagazines.peek(mag)
     if not data then
         return
     end
+    if not IgstrelConfig.DEBUG then
+        return
+    end
     local magId = mag:getID()
-    local loadOption = context:addOption(T("IGUI_Igstrel_Context_LoadMag") .. " (" .. tostring(mag:getName()) .. ")", playerObj, nil)
-    local subMenu = ISContextMenu:getNew(context)
-    context:addSubMenu(loadOption, subMenu)
-
-    local anyOption = false
+    local fillOption = context:addOption(T("IGUI_Igstrel_Debug_FillMag") .. " (" .. tostring(mag:getName()) .. ")", playerObj, nil)
+    local fillMenu = ISContextMenu:getNew(context)
+    context:addSubMenu(fillOption, fillMenu)
     for _, ammoType in ipairs(IgstrelAmmo.ORDER) do
-        local allowed = true
-        if data.ammo >= data.capacity then
-            allowed = false
-        elseif data.ammo > 0 and data.ammoType ~= ammoType then
-            allowed = false
-        end
-        if allowed then
-            local count = IgstrelMagazines.countAmmoInInventory(playerObj, data.caliberId, ammoType)
-            if count > 0 then
-                anyOption = true
-                local label = T(IgstrelAmmo.getNameKey(ammoType)) .. " (" .. tostring(count) .. ")"
-                subMenu:addOption(label, playerObj, IgstrelClient.onLoadMag, magId, ammoType)
-            end
-        end
-    end
-    if not anyOption then
-        local noneOption = subMenu:addOption(T("IGUI_Igstrel_Context_NoAmmo"), playerObj, nil)
-        noneOption.notAvailable = true
-    end
-
-    if IgstrelConfig.DEBUG then
-        local fillOption = context:addOption(T("IGUI_Igstrel_Debug_FillMag") .. " (" .. tostring(mag:getName()) .. ")", playerObj, nil)
-        local fillMenu = ISContextMenu:getNew(context)
-        context:addSubMenu(fillOption, fillMenu)
-        for _, ammoType in ipairs(IgstrelAmmo.ORDER) do
-            fillMenu:addOption(T(IgstrelAmmo.getNameKey(ammoType)), playerObj, IgstrelClient.onDebugFillMag,
-                magId, ammoType)
-        end
+        fillMenu:addOption(T(IgstrelAmmo.getNameKey(ammoType)), playerObj, IgstrelClient.onDebugFillMag,
+            magId, ammoType)
     end
 end
 

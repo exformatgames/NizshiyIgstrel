@@ -229,7 +229,9 @@ function IgstrelStation.planMagazineLoad(player, mag, ammoType)
     local available = IgstrelMagazines.countAmmoInInventory(player, data.caliberId, ammoType)
     local fromInventory = math.min(need, available)
     local created = need - fromInventory
-    local cost = created * IgstrelEconomy.PRICE_PER_ROUND_STATION
+    -- Using the player's own ammo stock is cheaper than station-created rounds.
+    local cost = fromInventory * IgstrelEconomy.PRICE_PER_ROUND_INVENTORY
+        + created * IgstrelEconomy.PRICE_PER_ROUND_STATION
     return {
         need = need,
         fromInventory = fromInventory,
@@ -241,8 +243,9 @@ function IgstrelStation.planMagazineLoad(player, mag, ammoType)
 end
 
 -- Station magazine loading (RULES 3): empty mag - any type; partially filled -
--- only the current type; uses the player's ammo first, the station creates the
--- missing rounds for credits.
+-- only the current type; only at a station. The player's own ammo stock is
+-- consumed first (cheaper per round), the station creates the missing rounds
+-- for a higher per-round price.
 function IgstrelStation.loadMagazine(player, mag, ammoType)
     local plan, planReason = IgstrelStation.planMagazineLoad(player, mag, ammoType)
     if not plan then
@@ -260,13 +263,13 @@ function IgstrelStation.loadMagazine(player, mag, ammoType)
     if not data then
         return 0, "no_data", 0, 0
     end
-    local stillNeeded = data.capacity - data.ammo
-    local created = math.max(0, stillNeeded)
+    local created = math.max(0, data.capacity - data.ammo)
+    local totalCost = loadedFromInventory * IgstrelEconomy.PRICE_PER_ROUND_INVENTORY
+        + created * IgstrelEconomy.PRICE_PER_ROUND_STATION
+    if totalCost > 0 and not IgstrelEconomy.spendCredits(player, totalCost) then
+        return loadedFromInventory, "not_enough_credits", totalCost, 0
+    end
     if created > 0 then
-        local cost = created * IgstrelEconomy.PRICE_PER_ROUND_STATION
-        if not IgstrelEconomy.spendCredits(player, cost) then
-            return loadedFromInventory, "not_enough_credits", cost, 0
-        end
         data.ammo = data.ammo + created
         data.ammoType = ammoType
         mag:getModData().Igstrel = data
@@ -274,7 +277,6 @@ function IgstrelStation.loadMagazine(player, mag, ammoType)
         data.ammoType = ammoType
         mag:getModData().Igstrel = data
     end
-    local totalCost = created * IgstrelEconomy.PRICE_PER_ROUND_STATION
     return loadedFromInventory + created, "ok", totalCost, created
 end
 

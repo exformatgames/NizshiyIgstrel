@@ -25,7 +25,7 @@
 
 - Магазин — физический предмет `base:weaponpart` (`NizshiyIgstrel.IgstrelMagPistol`, `IgstrelMagRifleA`) с `PartType = IgstrelMag`, `MountOn` на стволах. Установленный магазин — `weapon:getWeaponPart("IgstrelMag")`, из инвентаря изымается; при снятии возвращается в инвентарь.
 - Состояние магазина в `mag:getModData().Igstrel`: `version = 1`, `caliberId`, `ammoType` (nil, если пусто), `ammo`, `capacity` (5 / 3). `normalize` / `peek` (без записи, для тултипа).
-- `loadFromInventory(player, mag, ammoType)` — простое снаряжение из предметов патронов в инвентаре (1 предмет = 1 патрон): пустой магазин — любым типом, частично заполненный — только текущим типом (RULES §3). В Mod-4 это дополнит станция; для Mod-1 достаточно для проверки.
+- `loadFromInventory(player, mag, ammoType)` — служебная функция снаряжения из предметов патронов (1 предмет = 1 патрон): пустой магазин — любым типом, частично заполненный — только текущим типом (RULES §3). Временное ручное снаряжение из контекстного меню инвентаря (Mod-1) **удалено в Mod-4**: магазины снаряжаются только на станции (`stationLoadMag`, `IgstrelStation.loadMagazine`).
 - `attachFromInventory` / `detachToInventory` / `consumeRound`.
 
 ### Выстрел (`shared/Igstrel/IgstrelShoot.lua`, `IgstrelHooks.lua`, `server/Igstrel/IgstrelServer.lua`)

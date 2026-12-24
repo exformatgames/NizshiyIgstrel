@@ -8,6 +8,7 @@ IgstrelEconomy = IgstrelEconomy or {}
 
 IgstrelEconomy.STARTING_CREDITS = 500
 IgstrelEconomy.PRICE_PER_ENERGY_UNIT = 2      -- credits per 1.0 unit (100 centi) missing, rounded up
+IgstrelEconomy.PRICE_PER_ROUND_INVENTORY = 1  -- per round loaded at the station from the player's own ammo stock
 IgstrelEconomy.PRICE_PER_ROUND_STATION = 5    -- per round created by the station when the player has none
 IgstrelEconomy.MOD_INSTALL_PRICE = 20
 IgstrelEconomy.MOD_REMOVE_PRICE = 0

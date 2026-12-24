@@ -332,26 +332,6 @@ function IgstrelServer.dispatchCommand(player, command, args)
         IgstrelInstall.normalizeBodyItem(item, body.id)
         log("debugGiveBody type=" .. tostring(body.itemType) .. " id=" .. tostring(item:getID()))
         return true, "ok"
-    elseif command == "loadMag" then
-        local mag = IgstrelServer.findInventoryItem(player, args.magId)
-        if not IgstrelMagazines.isMagazine(mag) then
-            log("loadMag rejected: magazine not found id=" .. tostring(args.magId))
-            return false, "magazine_not_found"
-        end
-        local count = tonumber(args.count)
-        local loaded, loadError = IgstrelMagazines.loadFromInventory(player, mag, args.ammoType, count)
-        if loaded <= 0 then
-            log("loadMag rejected: mag=" .. tostring(mag:getFullType())
-                .. " type=" .. tostring(args.ammoType)
-                .. " reason=" .. tostring(loadError))
-            return false, loadError or "not_loaded"
-        end
-        local data = IgstrelMagazines.peek(mag)
-        log("loadMag mag=" .. tostring(mag:getFullType())
-            .. " loaded=" .. tostring(loaded)
-            .. " ammo=" .. tostring(data and data.ammo or 0) .. "/" .. tostring(data and data.capacity or 0)
-            .. " ammoType=" .. tostring(data and data.ammoType))
-        return true, "ok"
     elseif command == "sync" then
         local weapon = IgstrelServer.findInventoryItem(player, args.weaponId)
         if IgstrelState.isWeapon(weapon) then
