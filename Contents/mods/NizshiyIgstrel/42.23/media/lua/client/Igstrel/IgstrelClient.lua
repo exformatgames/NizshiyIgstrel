@@ -9,7 +9,9 @@ require "Igstrel/IgstrelEnergy"
 require "Igstrel/IgstrelMagazines"
 require "Igstrel/IgstrelAmmo"
 require "Igstrel/IgstrelMods"
+require "Igstrel/IgstrelEconomy"
 require "Igstrel/IgstrelInstall"
+require "Igstrel/IgstrelStation"
 require "Igstrel/IgstrelShoot"
 require "Igstrel/IgstrelHooks"
 
@@ -120,6 +122,20 @@ end
 
 IgstrelClient.findInventoryItem = findInventoryItem
 
+IgstrelClient.credits = nil
+
+function IgstrelClient.onStationState(payload)
+    if type(payload) ~= "table" then
+        return
+    end
+    if payload.credits ~= nil then
+        IgstrelClient.credits = tonumber(payload.credits) or 0
+    end
+    if IgstrelStationUI ~= nil and type(IgstrelStationUI.onStateUpdated) == "function" then
+        IgstrelStationUI.onStateUpdated()
+    end
+end
+
 function IgstrelClient.onServerState(snapshot)
     if type(snapshot) ~= "table" then
         return
@@ -186,6 +202,8 @@ if Events and Events.OnServerCommand then
         end
         if command == "state" then
             IgstrelClient.onServerState(args)
+        elseif command == "stationState" then
+            IgstrelClient.onStationState(args)
         end
     end)
 end
@@ -611,6 +629,24 @@ function IgstrelClient.onDebugGiveBody(playerObj, bodyId)
     IgstrelClient.sendCommand(playerObj, "debugGiveBody", { bodyId = bodyId })
 end
 
+function IgstrelClient.onPlaceStation(playerObj, itemId)
+    IgstrelClient.sendCommand(playerObj, "placeStation", { itemId = itemId })
+end
+
+function IgstrelClient.onOpenStation(playerObj, x, y, z)
+    if IgstrelStationUI ~= nil and type(IgstrelStationUI.open) == "function" then
+        IgstrelStationUI.open(playerObj, x, y, z)
+    end
+end
+
+function IgstrelClient.onDebugGiveStation(playerObj)
+    IgstrelClient.sendCommand(playerObj, "debugGiveStation", {})
+end
+
+function IgstrelClient.onDebugGiveCredits(playerObj)
+    IgstrelClient.sendCommand(playerObj, "debugGiveCredits", { amount = 1000 })
+end
+
 function IgstrelClient.onLoadMag(playerObj, magId, ammoType)
     IgstrelClient.sendCommand(playerObj, "loadMag", { magId = magId, ammoType = ammoType })
 end
@@ -861,6 +897,8 @@ local function addMagazineMenu(playerObj, context, weapon)
             batteryMenu:addOption(tostring(capacity) .. " " .. T("IGUI_Igstrel_Unit"), playerObj,
                 IgstrelClient.onDebugGiveBattery, capacity)
         end
+        context:addOption(T("IGUI_Igstrel_Debug_GiveStation"), playerObj, IgstrelClient.onDebugGiveStation)
+        context:addOption(T("IGUI_Igstrel_Debug_GiveCredits"), playerObj, IgstrelClient.onDebugGiveCredits)
         context:addOption(T("IGUI_Igstrel_Context_Sync"), playerObj, IgstrelClient.onSync, weaponId)
         context:addOption(T("IGUI_Igstrel_Debug_SelfTest"), playerObj, IgstrelClient.onSelfTest)
     end
@@ -926,6 +964,7 @@ local function onFillInventoryObjectContextMenu(playerNum, context, items)
 
     local weapon = nil
     local mag = nil
+    local stationItem = nil
     for _, item in ipairs(actualItems or {}) do
         if not weapon and IgstrelState.isWeapon(item) then
             weapon = item
@@ -933,8 +972,13 @@ local function onFillInventoryObjectContextMenu(playerNum, context, items)
         if not mag and IgstrelMagazines.isMagazine(item) then
             mag = item
         end
-        if weapon and mag then
-            break
+        if not stationItem and item and type(item.getFullType) == "function" then
+            local ok, fullType = pcall(function()
+                return item:getFullType()
+            end)
+            if ok and fullType == IgstrelConfig.STATION_ITEM_TYPE then
+                stationItem = item
+            end
         end
     end
 
@@ -944,7 +988,48 @@ local function onFillInventoryObjectContextMenu(playerNum, context, items)
     if mag then
         addMagazineItemMenu(playerObj, context, mag)
     end
+    if stationItem then
+        context:addOption(T("IGUI_Igstrel_Context_PlaceStation"), playerObj,
+            IgstrelClient.onPlaceStation, stationItem:getID())
+    end
 end
+
+local function onFillWorldObjectContextMenu(playerNum, context, worldobjects, test)
+    if test then
+        return
+    end
+    local playerObj = getSpecificPlayer(playerNum)
+    if not playerObj then
+        return
+    end
+    local seen = {}
+    for _, obj in ipairs(worldobjects or {}) do
+        if IgstrelStation.isStationObject(obj) then
+            local square = nil
+            if type(obj.getSquare) == "function" then
+                local ok, value = pcall(function()
+                    return obj:getSquare()
+                end)
+                if ok then
+                    square = value
+                end
+            end
+            if square then
+                local x = square:getX()
+                local y = square:getY()
+                local z = square:getZ()
+                local key = tostring(x) .. ":" .. tostring(y) .. ":" .. tostring(z)
+                if not seen[key] then
+                    seen[key] = true
+                    context:addOption(T("IGUI_Igstrel_Station_Open"), playerObj,
+                        IgstrelClient.onOpenStation, x, y, z)
+                end
+            end
+        end
+    end
+end
+
+Events.OnFillWorldObjectContextMenu.Add(onFillWorldObjectContextMenu)
 
 local function installMenuWrappers()
     if IgstrelClient.menuWrappersInstalled then
@@ -1010,6 +1095,7 @@ Events.OnFillInventoryObjectContextMenu.Add(onFillInventoryObjectContextMenu)
 Events.OnGameStart.Add(onGameStart)
 
 require "Igstrel/IgstrelModsUI"
+require "Igstrel/IgstrelStationUI"
 
 -- Install hooks early if the UI modules are already available at load time.
 installTooltipHook()

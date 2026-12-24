@@ -119,7 +119,7 @@ function IgstrelModsWindow:updateModeButtons()
         { mode = "electrical", btn = self.elecBtn },
     }
     if self.stationBtn then
-        self.stationBtn.enable = IgstrelInstall.isStationModeAvailable(self.player)
+        self.stationBtn.enable = self.station ~= nil or IgstrelInstall.isStationModeAvailable(self.player)
     end
     if self.elecBtn then
         self.elecBtn.enable = IgstrelInstall.isElectricalAvailable(self.player)
@@ -176,7 +176,7 @@ function IgstrelModsWindow:refresh()
             statusText = T("IGUI_Igstrel_UI_StatusInstalled")
             r, g, b = 0.55, 1.0, 0.55
         else
-            local ok, reason = IgstrelInstall.canInstall(weapon, mod.id, self.mode, player)
+            local ok, reason = IgstrelInstall.canInstall(weapon, mod.id, self.mode, player, self.station ~= nil)
             if ok then
                 statusText = T("IGUI_Igstrel_UI_StatusAvailable")
             else
@@ -358,8 +358,9 @@ function IgstrelModsWindow:refreshPreview()
         addLine(reasonText(compatReason), 1, 0.55, 0.55)
     end
 
-    local canInstallOk, installReason = IgstrelInstall.canInstall(weapon, modId, self.mode, player)
-    local canRemoveOk, removeReason = IgstrelInstall.canRemove(weapon, modId, self.mode, player)
+    local allowStation = self.station ~= nil
+    local canInstallOk, installReason = IgstrelInstall.canInstall(weapon, modId, self.mode, player, allowStation)
+    local canRemoveOk, removeReason = IgstrelInstall.canRemove(weapon, modId, self.mode, player, allowStation)
     if installed then
         if canRemoveOk then
             addLine(T("IGUI_Igstrel_UI_StatusInstalled"), 0.55, 1, 0.55)
@@ -413,6 +414,16 @@ function IgstrelModsWindow:doAction(command)
     local player = self.player
     if self.mode == "field" then
         ISTimedActionQueue.add(ISIgstrelModAction:new(player, weapon, command, modId, self.mode))
+    elseif self.station ~= nil and self.mode == "station" then
+        IgstrelClient.sendCommand(player, "stationModAction", {
+            weaponId = self.weaponId,
+            modId = modId,
+            action = (command == "installMod") and "install" or "remove",
+            x = self.station.x,
+            y = self.station.y,
+            z = self.station.z,
+        })
+        self:refresh()
     else
         IgstrelClient.sendCommand(player, command, {
             weaponId = self.weaponId,
@@ -447,7 +458,7 @@ function IgstrelModsWindow:close()
     self:removeFromUIManager()
 end
 
-function IgstrelModsWindow:new(x, y, width, height, player, weapon)
+function IgstrelModsWindow:new(x, y, width, height, player, weapon, station)
     local o = ISCollapsableWindow:new(x, y, width, height)
     setmetatable(o, self)
     self.__index = self
@@ -456,9 +467,10 @@ function IgstrelModsWindow:new(x, y, width, height, player, weapon)
     o.player = player
     o.weaponId = weapon:getID()
     o.weapon = weapon
+    o.station = station
     o.backgroundColor = { r = 0.0, g = 0.0, b = 0.0, a = 0.88 }
     o.selectedModId = IgstrelMods.ORDER[1]
-    if IgstrelInstall.isStationModeAvailable(player) then
+    if station ~= nil or IgstrelInstall.isStationModeAvailable(player) then
         o.mode = "station"
     elseif IgstrelInstall.isElectricalAvailable(player) then
         o.mode = "electrical"
@@ -468,7 +480,7 @@ function IgstrelModsWindow:new(x, y, width, height, player, weapon)
     return o
 end
 
-function IgstrelModsUI.open(playerObj, weapon)
+function IgstrelModsUI.open(playerObj, weapon, station)
     if not playerObj or not weapon or not IgstrelState.isWeapon(weapon) then
         return nil
     end
@@ -490,7 +502,7 @@ function IgstrelModsUI.open(playerObj, weapon)
     local x = math.max(0, (screenWidth - width) / 2)
     local y = math.max(0, (screenHeight - height) / 2)
 
-    local window = IgstrelModsWindow:new(x, y, width, height, playerObj, weapon)
+    local window = IgstrelModsWindow:new(x, y, width, height, playerObj, weapon, station)
     window:initialise()
     window:addToUIManager()
     window:refresh()

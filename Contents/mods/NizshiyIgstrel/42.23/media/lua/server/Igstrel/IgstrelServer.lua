@@ -15,7 +15,9 @@ require "Igstrel/IgstrelEnergy"
 require "Igstrel/IgstrelMagazines"
 require "Igstrel/IgstrelAmmo"
 require "Igstrel/IgstrelMods"
+require "Igstrel/IgstrelEconomy"
 require "Igstrel/IgstrelInstall"
+require "Igstrel/IgstrelStation"
 require "Igstrel/IgstrelShoot"
 require "Igstrel/IgstrelHooks"
 
@@ -147,6 +149,28 @@ function IgstrelServer.pushState(player, weapon)
     elseif type(sendServerCommand) == "function" then
         sendServerCommand(player, MOD_ID, "state", snapshot)
     end
+end
+
+function IgstrelServer.pushStationState(player)
+    if not player then
+        return
+    end
+    local payload = {
+        credits = IgstrelEconomy.getCredits(player),
+    }
+    if IgstrelClient ~= nil and type(IgstrelClient) == "table"
+        and type(IgstrelClient.onStationState) == "function" then
+        IgstrelClient.onStationState(payload)
+    elseif type(sendServerCommand) == "function" then
+        sendServerCommand(player, MOD_ID, "stationState", payload)
+    end
+end
+
+local function checkStationArgs(player, args)
+    if not args then
+        return false
+    end
+    return IgstrelStation.isNearbyStation(player, args.x, args.y, args.z)
 end
 
 -- Authoritative command handler. Invoked from OnClientCommand in MP and
@@ -408,6 +432,191 @@ function IgstrelServer.dispatchCommand(player, command, args)
             .. " battery=" .. tostring(part:getFullType())
             .. " inCombat=" .. tostring(inCombat))
         IgstrelServer.pushState(player, weapon)
+        return true, "ok"
+    elseif command == "placeStation" then
+        local item = IgstrelServer.findInventoryItem(player, args.itemId)
+        if not item then
+            log("placeStation rejected: item not found id=" .. tostring(args.itemId))
+            return false, "item_not_found"
+        end
+        local ok, reason, obj = IgstrelStation.placeStation(player, item)
+        if not ok then
+            log("placeStation rejected: reason=" .. tostring(reason))
+            return false, reason
+        end
+        local square = obj and obj:getSquare() or nil
+        log("placeStation x=" .. tostring(square and square:getX() or "?")
+            .. " y=" .. tostring(square and square:getY() or "?")
+            .. " z=" .. tostring(square and square:getZ() or "?"))
+        return true, "ok"
+    elseif command == "stationSync" then
+        IgstrelServer.pushStationState(player)
+        return true, "ok"
+    elseif command == "stationChargeBuiltin" then
+        if not checkStationArgs(player, args) then
+            log("stationChargeBuiltin rejected: station not found or too far")
+            return false, "station_required"
+        end
+        local weapon = IgstrelServer.findInventoryItem(player, args.weaponId)
+        if not IgstrelState.isWeapon(weapon) then
+            return false, "weapon_not_found"
+        end
+        local ok, reason, cost, charged = IgstrelStation.chargeBuiltin(player, weapon)
+        log("stationChargeBuiltin weapon=" .. tostring(weapon:getFullType())
+            .. " ok=" .. tostring(ok) .. " reason=" .. tostring(reason)
+            .. " charged=" .. tostring(charged) .. " cost=" .. tostring(cost)
+            .. " credits=" .. tostring(IgstrelEconomy.getCredits(player)))
+        IgstrelServer.pushState(player, weapon)
+        IgstrelServer.pushStationState(player)
+        return ok, reason
+    elseif command == "stationChargeBattery" then
+        if not checkStationArgs(player, args) then
+            log("stationChargeBattery rejected: station not found or too far")
+            return false, "station_required"
+        end
+        local battery = IgstrelServer.findInventoryItem(player, args.batteryId)
+        local ok, reason, cost, charged = IgstrelStation.chargeBattery(player, battery)
+        log("stationChargeBattery ok=" .. tostring(ok) .. " reason=" .. tostring(reason)
+            .. " charged=" .. tostring(charged) .. " cost=" .. tostring(cost)
+            .. " credits=" .. tostring(IgstrelEconomy.getCredits(player)))
+        IgstrelServer.pushStationState(player)
+        return ok, reason
+    elseif command == "stationLoadMag" then
+        if not checkStationArgs(player, args) then
+            log("stationLoadMag rejected: station not found or too far")
+            return false, "station_required"
+        end
+        local mag = IgstrelServer.findInventoryItem(player, args.magId)
+        if not IgstrelMagazines.isMagazine(mag) then
+            return false, "magazine_not_found"
+        end
+        local loaded, reason, cost, created = IgstrelStation.loadMagazine(player, mag, args.ammoType)
+        log("stationLoadMag mag=" .. tostring(mag:getFullType())
+            .. " type=" .. tostring(args.ammoType)
+            .. " loaded=" .. tostring(loaded) .. " created=" .. tostring(created)
+            .. " cost=" .. tostring(cost) .. " reason=" .. tostring(reason)
+            .. " credits=" .. tostring(IgstrelEconomy.getCredits(player)))
+        IgstrelServer.pushStationState(player)
+        return (loaded or 0) > 0, reason
+    elseif command == "stationBuy" then
+        if not checkStationArgs(player, args) then
+            log("stationBuy rejected: station not found or too far")
+            return false, "station_required"
+        end
+        local ok, reason, price = IgstrelStation.buyItem(player, args.itemType)
+        log("stationBuy item=" .. tostring(args.itemType)
+            .. " ok=" .. tostring(ok) .. " reason=" .. tostring(reason)
+            .. " price=" .. tostring(price)
+            .. " credits=" .. tostring(IgstrelEconomy.getCredits(player)))
+        IgstrelServer.pushStationState(player)
+        return ok, reason
+    elseif command == "stationSell" then
+        if not checkStationArgs(player, args) then
+            log("stationSell rejected: station not found or too far")
+            return false, "station_required"
+        end
+        local item = IgstrelServer.findInventoryItem(player, args.itemId)
+        local ok, reason, price = IgstrelStation.sellItem(player, item)
+        log("stationSell ok=" .. tostring(ok) .. " reason=" .. tostring(reason)
+            .. " price=" .. tostring(price)
+            .. " credits=" .. tostring(IgstrelEconomy.getCredits(player)))
+        IgstrelServer.pushStationState(player)
+        return ok, reason
+    elseif command == "stationModAction" then
+        if not checkStationArgs(player, args) then
+            log("stationModAction rejected: station not found or too far")
+            return false, "station_required"
+        end
+        local weapon = IgstrelServer.findInventoryItem(player, args.weaponId)
+        if not IgstrelState.isWeapon(weapon) then
+            return false, "weapon_not_found"
+        end
+        local ok, reason, detail
+        local cost = 0
+        if args.action == "remove" then
+            ok, reason, detail = IgstrelInstall.canRemove(weapon, args.modId, "station", player, true)
+            if ok then
+                cost = IgstrelEconomy.MOD_REMOVE_PRICE
+                if not IgstrelEconomy.canAfford(player, cost) then
+                    ok, reason = false, "not_enough_credits"
+                else
+                    IgstrelEconomy.spendCredits(player, cost)
+                    ok, reason, detail = IgstrelInstall.remove(weapon, args.modId, "station", player, true)
+                end
+            end
+        else
+            ok, reason, detail = IgstrelInstall.canInstall(weapon, args.modId, "station", player, true)
+            if ok then
+                local mod = IgstrelMods.LIST[args.modId]
+                cost = (mod and tonumber(mod.stationPrice) or 0)
+                if cost <= 0 then
+                    cost = IgstrelEconomy.MOD_INSTALL_PRICE
+                end
+                if not IgstrelEconomy.canAfford(player, cost) then
+                    ok, reason = false, "not_enough_credits"
+                else
+                    IgstrelEconomy.spendCredits(player, cost)
+                    ok, reason, detail = IgstrelInstall.install(weapon, args.modId, "station", player, true)
+                end
+            end
+        end
+        log("stationModAction weapon=" .. tostring(weapon:getFullType())
+            .. " mod=" .. tostring(args.modId) .. " action=" .. tostring(args.action)
+            .. " ok=" .. tostring(ok) .. " reason=" .. tostring(reason)
+            .. " detail=" .. tostring(detail) .. " cost=" .. tostring(cost)
+            .. " credits=" .. tostring(IgstrelEconomy.getCredits(player)))
+        IgstrelServer.pushState(player, weapon)
+        IgstrelServer.pushStationState(player)
+        return ok, reason
+    elseif command == "stationSwapBody" then
+        if not checkStationArgs(player, args) then
+            log("stationSwapBody rejected: station not found or too far")
+            return false, "station_required"
+        end
+        local weapon = IgstrelServer.findInventoryItem(player, args.weaponId)
+        if not IgstrelState.isWeapon(weapon) then
+            return false, "weapon_not_found"
+        end
+        local bodyItem = IgstrelServer.findInventoryItem(player, args.bodyItemId)
+        local newBodyId = IgstrelInstall.getBodyIdFromItem(bodyItem)
+        local ok, reason, detail = IgstrelInstall.canSwapBody(weapon, newBodyId, "station", player, true)
+        local cost = 0
+        if ok then
+            cost = IgstrelEconomy.BODY_SWAP_PRICE
+            if not IgstrelEconomy.canAfford(player, cost) then
+                ok, reason = false, "not_enough_credits"
+            else
+                IgstrelEconomy.spendCredits(player, cost)
+                ok, reason, detail = IgstrelInstall.swapBody(player, weapon, bodyItem, "station", true)
+            end
+        end
+        log("stationSwapBody weapon=" .. tostring(weapon:getFullType())
+            .. " body=" .. tostring(newBodyId) .. " ok=" .. tostring(ok)
+            .. " reason=" .. tostring(reason) .. " detail=" .. tostring(detail)
+            .. " cost=" .. tostring(cost)
+            .. " credits=" .. tostring(IgstrelEconomy.getCredits(player)))
+        IgstrelServer.pushState(player, weapon)
+        IgstrelServer.pushStationState(player)
+        return ok, reason
+    elseif command == "debugGiveCredits" then
+        if not IgstrelConfig.DEBUG then
+            return false, "debug_disabled"
+        end
+        local amount = math.floor(tonumber(args.amount) or 1000)
+        IgstrelEconomy.addCredits(player, amount)
+        log("debugGiveCredits amount=" .. tostring(amount)
+            .. " credits=" .. tostring(IgstrelEconomy.getCredits(player)))
+        IgstrelServer.pushStationState(player)
+        return true, "ok"
+    elseif command == "debugGiveStation" then
+        if not IgstrelConfig.DEBUG then
+            return false, "debug_disabled"
+        end
+        local item = player:getInventory():AddItem(IgstrelConfig.STATION_ITEM_TYPE)
+        if not item then
+            return false, "add_failed"
+        end
+        log("debugGiveStation type=" .. tostring(item:getFullType()) .. " id=" .. tostring(item:getID()))
         return true, "ok"
     elseif command == "debugGiveBattery" then
         if not IgstrelConfig.DEBUG then

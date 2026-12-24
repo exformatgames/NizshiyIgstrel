@@ -124,9 +124,9 @@ function IgstrelInstall.isInCombat(player)
 end
 
 -- Mode rules shared by install and remove.
-function IgstrelInstall.canUseMode(mod, mode, player)
+function IgstrelInstall.canUseMode(mod, mode, player, allowStation)
     if mode == "station" then
-        if not IgstrelInstall.isStationModeAvailable(player) then
+        if not allowStation and not IgstrelInstall.isStationModeAvailable(player) then
             return false, "station_required"
         end
         return true, "ok"
@@ -217,7 +217,7 @@ local function findConflict(mod, mods)
     return nil
 end
 
-function IgstrelInstall.canInstall(weapon, modId, mode, player)
+function IgstrelInstall.canInstall(weapon, modId, mode, player, allowStation)
     if not IgstrelState.isWeapon(weapon) then
         return false, "not_weapon"
     end
@@ -241,7 +241,7 @@ function IgstrelInstall.canInstall(weapon, modId, mode, player)
         return false, compatReason, modId
     end
 
-    local modeOk, modeReason = IgstrelInstall.canUseMode(mod, mode, player)
+    local modeOk, modeReason = IgstrelInstall.canUseMode(mod, mode, player, allowStation)
     if not modeOk then
         return false, modeReason, modId
     end
@@ -278,8 +278,8 @@ function IgstrelInstall.applyCaliber(weapon, state, newCaliberId, player)
     weapon:getModData().Igstrel = state
 end
 
-function IgstrelInstall.install(weapon, modId, mode, player)
-    local ok, reason, detail = IgstrelInstall.canInstall(weapon, modId, mode, player)
+function IgstrelInstall.install(weapon, modId, mode, player, allowStation)
+    local ok, reason, detail = IgstrelInstall.canInstall(weapon, modId, mode, player, allowStation)
     if not ok then
         return false, reason, detail
     end
@@ -325,7 +325,7 @@ local function findDependent(modId, mods)
     return nil
 end
 
-function IgstrelInstall.canRemove(weapon, modId, mode, player)
+function IgstrelInstall.canRemove(weapon, modId, mode, player, allowStation)
     if not IgstrelState.isWeapon(weapon) then
         return false, "not_weapon"
     end
@@ -341,7 +341,7 @@ function IgstrelInstall.canRemove(weapon, modId, mode, player)
         return false, "not_installed"
     end
 
-    local modeOk, modeReason = IgstrelInstall.canUseMode(mod, mode, player)
+    local modeOk, modeReason = IgstrelInstall.canUseMode(mod, mode, player, allowStation)
     if not modeOk then
         return false, modeReason, modId
     end
@@ -531,8 +531,8 @@ local function detachBatteryForHolderRemoval(player, weapon, slot)
     return part
 end
 
-function IgstrelInstall.remove(weapon, modId, mode, player)
-    local ok, reason, detail = IgstrelInstall.canRemove(weapon, modId, mode, player)
+function IgstrelInstall.remove(weapon, modId, mode, player, allowStation)
+    local ok, reason, detail = IgstrelInstall.canRemove(weapon, modId, mode, player, allowStation)
     if not ok then
         return false, reason, detail
     end
@@ -558,7 +558,7 @@ function IgstrelInstall.remove(weapon, modId, mode, player)
 end
 
 -- Body swap validation (execution and the physical body item are Mod-3).
-function IgstrelInstall.canSwapBody(weapon, newBodyId, mode, player)
+function IgstrelInstall.canSwapBody(weapon, newBodyId, mode, player, allowStation)
     if not IgstrelState.isWeapon(weapon) then
         return false, "not_weapon"
     end
@@ -579,7 +579,7 @@ function IgstrelInstall.canSwapBody(weapon, newBodyId, mode, player)
     if mode ~= "station" and mode ~= "electrical" then
         return false, "not_station"
     end
-    if mode == "station" and not IgstrelInstall.isStationModeAvailable(player) then
+    if mode == "station" and not allowStation and not IgstrelInstall.isStationModeAvailable(player) then
         return false, "station_required"
     end
     if mode == "electrical" and not IgstrelInstall.isElectricalAvailable(player) then
@@ -656,7 +656,7 @@ end
 
 -- Server-side body swap: the old body goes to the inventory (as a physical item),
 -- the new body item is attached in the IgstrelBody slot and removed from the inventory.
-function IgstrelInstall.swapBody(player, weapon, bodyItem, mode)
+function IgstrelInstall.swapBody(player, weapon, bodyItem, mode, allowStation)
     if not player or not weapon or not bodyItem then
         return false, "bad_args"
     end
@@ -668,7 +668,7 @@ function IgstrelInstall.swapBody(player, weapon, bodyItem, mode)
     if not newBodyId then
         return false, "unknown_body"
     end
-    local ok, reason, detail = IgstrelInstall.canSwapBody(weapon, newBodyId, mode, player)
+    local ok, reason, detail = IgstrelInstall.canSwapBody(weapon, newBodyId, mode, player, allowStation)
     if not ok then
         return false, reason, detail
     end

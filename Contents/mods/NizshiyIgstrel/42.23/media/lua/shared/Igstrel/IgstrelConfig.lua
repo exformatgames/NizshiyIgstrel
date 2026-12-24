@@ -75,6 +75,13 @@ IgstrelConfig.ELECTRICAL_LEVEL_THRESHOLD = 5  -- Perks.Electricity level
 IgstrelConfig.STATION_ACCESS_DEBUG = true
 IgstrelConfig.IN_COMBAT_MOD_ID = "IgstrelModBatteryHotSwap"
 
+-- Mod-4 stations: one separate station item based on the vending machine model
+-- (Java tile objects cannot be subclassed from Lua; the vending machine sprite
+-- is reused and the object is marked via IsoObject modData).
+IgstrelConfig.STATION_ITEM_TYPE = "NizshiyIgstrel.IgstrelStation"
+IgstrelConfig.STATION_SPRITE = "location_shop_accessories_01_19"
+IgstrelConfig.STATION_MAX_DISTANCE = 3
+
 function IgstrelConfig.log(message)
     print("[Igstrel] " .. tostring(message))
 end

@@ -611,4 +611,17 @@ module NizshiyIgstrel
         MetalValue = 6.0,
         Tags = base:hasmetal,
     }
+
+    /**************************** Mod-4: станция ****************************/
+
+    item IgstrelStation
+    {
+        DisplayName = Igstrel Station,
+        DisplayCategory = Furniture,
+        ItemType = base:normal,
+        Weight = 8.0,
+        Icon = IgstrelStation,
+        MetalValue = 40.0,
+        Tags = base:hasmetal,
+    }
 }
