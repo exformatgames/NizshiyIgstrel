@@ -1,4 +1,5 @@
 -- Nizshiy: Igstrel - mod tree data (Mod-2; draft catalog from MODIFICATIONS 4.3).
+-- How to add a new mod (script, icon, translations, prices, loot): docs/CONTENT_GUIDE.md.
 -- Fields:
 --   id, nameKey, descriptionKey, branch, branchKey
 --   requiresAll, requiresAny, conflicts, exclusiveGroup

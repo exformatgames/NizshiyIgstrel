@@ -1,4 +1,5 @@
 -- Nizshiy: Igstrel - calibers (Mod-1 data + Mod-3 RifleB/RifleC draft).
+-- How to add a new caliber, magazine and ammo items: docs/CONTENT_GUIDE.md.
 
 IgstrelCalibers = IgstrelCalibers or {}
 

@@ -1,4 +1,5 @@
 -- Nizshiy: Igstrel - ammo types and ammo item mapping (Mod-1 data skeleton).
+-- How to add a new ammo type / ammo items for a caliber: docs/CONTENT_GUIDE.md.
 
 require "Igstrel/IgstrelCalibers"
 

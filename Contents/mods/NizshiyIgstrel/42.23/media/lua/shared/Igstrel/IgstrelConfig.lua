@@ -1,5 +1,6 @@
 -- Nizshiy: Igstrel - shared configuration constants and platform definitions.
 -- Values are working constants; balance numbers live in data/config.
+-- Batteries/capacities/slots and new weapon platforms: see docs/CONTENT_GUIDE.md.
 
 IgstrelConfig = IgstrelConfig or {}
 

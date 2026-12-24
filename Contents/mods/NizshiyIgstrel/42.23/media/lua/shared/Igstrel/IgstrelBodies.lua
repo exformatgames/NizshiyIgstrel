@@ -1,4 +1,5 @@
 -- Nizshiy: Igstrel - bodies (M1 data skeleton; draft catalog from MODIFICATIONS 4.1).
+-- How to add a new body (entry, script, icon, translations, catalog/loot): docs/CONTENT_GUIDE.md.
 
 IgstrelBodies = IgstrelBodies or {}
 
