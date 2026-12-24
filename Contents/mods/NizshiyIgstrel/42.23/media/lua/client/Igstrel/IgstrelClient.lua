@@ -1,7 +1,20 @@
--- Nizshiy: Igstrel - client-side entry point (M1 skeleton).
--- UI / client requests are added in Mod-1..Mod-4; no gameplay logic here yet.
+-- Nizshiy: Igstrel - client-side entry point (Mod-1).
+-- UI: inventory tooltips (charge, C, magazine), context menus for magazine
+-- swap/removal and simple magazine loading. All state changes go through
+-- server commands (direct call in SP, sendClientCommand in MP).
 
 require "Igstrel/IgstrelConfig"
+require "Igstrel/IgstrelState"
+require "Igstrel/IgstrelEnergy"
+require "Igstrel/IgstrelMagazines"
+require "Igstrel/IgstrelAmmo"
+require "Igstrel/IgstrelShoot"
+require "Igstrel/IgstrelHooks"
+
+require "ISUI/ISToolTipInv"
+require "ISUI/ISInventoryPane"
+require "ISUI/ISInventoryPaneContextMenu"
+require "ISUI/ISFirearmRadialMenu"
 
 IgstrelClient = IgstrelClient or {}
 
@@ -10,13 +23,727 @@ if IgstrelClient.booted then
 end
 IgstrelClient.booted = true
 
-local PREFIX = "[Igstrel] "
+local MOD_ID = IgstrelConfig.MOD_ID
 
 local function log(message)
-    print(PREFIX .. tostring(message))
+    IgstrelConfig.log(message)
 end
 
 IgstrelClient.log = log
+IgstrelClient.snapshots = IgstrelClient.snapshots or {}
+
+local function T(key)
+    if not key then
+        return ""
+    end
+    local text = getText(key)
+    if text == nil or text == "" then
+        return key
+    end
+    return text
+end
+
+local function formatEnergy(charge, capacity)
+    return IgstrelConfig.formatUnits(charge) .. " / " .. IgstrelConfig.formatUnits(capacity)
+        .. " " .. T("IGUI_Igstrel_Unit")
+end
+
+local function formatCost(centi)
+    return IgstrelConfig.formatUnits(centi) .. " " .. T("IGUI_Igstrel_Unit")
+end
+
+local function reasonText(reason)
+    local key = "IGUI_Igstrel_Reason_" .. tostring(reason or "unknown")
+    local text = getText(key)
+    if text == key then
+        return T("IGUI_Igstrel_Reason_unknown")
+    end
+    return text
+end
+
+local function fullTypeOf(item)
+    if not item or type(item.getFullType) ~= "function" then
+        return nil
+    end
+    local ok, fullType = pcall(function()
+        return item:getFullType()
+    end)
+    if ok then
+        return fullType
+    end
+    return nil
+end
+
+-- Snapshot cache (server -> client "state" payload, also used directly in SP).
+function IgstrelClient.getSnapshot(weapon)
+    if not IgstrelClient.snapshots or not weapon or type(weapon.getID) ~= "function" then
+        return nil
+    end
+    local ok, weaponId = pcall(function()
+        return weapon:getID()
+    end)
+    if not ok or weaponId == nil then
+        return nil
+    end
+    return IgstrelClient.snapshots[weaponId]
+end
+
+local function findInventoryItem(player, itemId)
+    if not player or itemId == nil then
+        return nil
+    end
+    local inventory = player:getInventory()
+    if not inventory then
+        return nil
+    end
+    local item = nil
+    if type(inventory.getItemById) == "function" then
+        local ok, value = pcall(function()
+            return inventory:getItemById(itemId)
+        end)
+        if ok then
+            item = value
+        end
+    end
+    if not item and type(inventory.getItemWithIDRecursiv) == "function" then
+        local ok, value = pcall(function()
+            return inventory:getItemWithIDRecursiv(itemId)
+        end)
+        if ok then
+            item = value
+        end
+    end
+    return item
+end
+
+function IgstrelClient.onServerState(snapshot)
+    if type(snapshot) ~= "table" then
+        return
+    end
+    IgstrelClient.snapshots = IgstrelClient.snapshots or {}
+    if snapshot.weaponId ~= nil then
+        IgstrelClient.snapshots[snapshot.weaponId] = snapshot
+    end
+
+    local player = getPlayer()
+    if not player or snapshot.weaponId == nil then
+        return
+    end
+    local weapon = findInventoryItem(player, snapshot.weaponId)
+    if not weapon or not IgstrelState.isWeapon(weapon) then
+        return
+    end
+    if type(snapshot.state) == "table" then
+        weapon:getModData().Igstrel = snapshot.state
+    end
+    local mag = IgstrelMagazines.getAttached(weapon)
+    if mag and type(snapshot.mag) == "table" then
+        mag:getModData().Igstrel = snapshot.mag
+    end
+end
+
+-- Server command channel.
+function IgstrelClient.sendCommand(playerObj, command, args)
+    if not playerObj then
+        return
+    end
+    if isClient() then
+        sendClientCommand(playerObj, MOD_ID, command, args)
+    elseif IgstrelServer ~= nil and type(IgstrelServer) == "table"
+        and type(IgstrelServer.handleClientCommand) == "function" then
+        IgstrelServer.handleClientCommand(playerObj, command, args)
+    end
+end
+
+-- Server -> client network command (MP). In SP onServerState is called directly.
+if Events and Events.OnServerCommand then
+    Events.OnServerCommand.Add(function(module, command, args)
+        if module ~= MOD_ID then
+            return
+        end
+        if command == "state" then
+            IgstrelClient.onServerState(args)
+        end
+    end)
+end
+
+-- ============================ Tooltips ============================
+
+local function addLayoutLine(layout, label, value, r, g, b, a, vr, vg, vb)
+    local item = layout:addItem()
+    r = r or 1
+    g = g or 1
+    b = b or 1
+    a = a or 1
+    if value ~= nil then
+        item:setLabel(tostring(label), r, g, b, a)
+        item:setValue(tostring(value), vr or r, vg or g, vb or b, a)
+    else
+        item:setLabel(tostring(label), r, g, b, a)
+    end
+end
+
+local function appendTooltipLayout(tooltip, lines)
+    if type(lines) ~= "table" or #lines == 0 then
+        return
+    end
+    local padLeft = 5
+    local y0 = math.floor(tonumber(tooltip:getHeight()) or 0)
+    if y0 < 0 then
+        y0 = 0
+    end
+
+    local layout = tooltip:beginLayout()
+    for _, line in ipairs(lines) do
+        addLayoutLine(layout, line.label, line.value, line.r, line.g, line.b, line.a,
+            line.vr, line.vg, line.vb)
+    end
+    local y = layout:render(padLeft, y0, tooltip)
+    tooltip:setHeight(y)
+    tooltip:endLayout(layout)
+end
+
+local function weaponTooltipLines(weapon)
+    local lines = {}
+    local state = IgstrelState.normalize(weapon)
+    if not state then
+        return lines
+    end
+
+    local builtin = state.builtInBattery or {}
+    table.insert(lines, {
+        label = T("IGUI_Igstrel_Tip_BuiltinBattery"),
+        value = formatEnergy(builtin.charge or 0, builtin.capacity or 0),
+    })
+
+    local sources = IgstrelEnergy.getSources(weapon)
+    local totalCharge = 0
+    local totalCapacity = 0
+    local extraCount = 0
+    for _, source in ipairs(sources) do
+        totalCharge = totalCharge + source.charge
+        totalCapacity = totalCapacity + source.capacity
+        if source.kind ~= "builtin" then
+            extraCount = extraCount + 1
+            table.insert(lines, {
+                label = T("IGUI_Igstrel_Tip_ModBattery"),
+                value = formatEnergy(source.charge, source.capacity),
+            })
+        end
+    end
+    if extraCount > 0 then
+        table.insert(lines, {
+            label = T("IGUI_Igstrel_Tip_TotalEnergy"),
+            value = formatEnergy(totalCharge, totalCapacity),
+        })
+    end
+
+    local cost = IgstrelEnergy.getShotCost(weapon)
+    table.insert(lines, {
+        label = T("IGUI_Igstrel_Tip_ShotCost"),
+        value = formatCost(cost),
+    })
+
+    local mag = IgstrelMagazines.getAttached(weapon)
+    local magData = nil
+    if mag then
+        magData = IgstrelMagazines.peek(mag)
+    else
+        local snapshot = IgstrelClient.getSnapshot(weapon)
+        if snapshot and type(snapshot.mag) == "table" then
+            magData = snapshot.mag
+        end
+    end
+    if magData then
+        local ammoText = tostring(magData.ammo) .. "/" .. tostring(magData.capacity)
+        if magData.ammo <= 0 then
+            ammoText = ammoText .. " (" .. T("IGUI_Igstrel_Tip_Empty") .. ")"
+        else
+            ammoText = ammoText .. " " .. T(IgstrelAmmo.getNameKey(magData.ammoType))
+        end
+        table.insert(lines, {
+            label = T("IGUI_Igstrel_Tip_Magazine"),
+            value = ammoText,
+        })
+    else
+        table.insert(lines, {
+            label = T("IGUI_Igstrel_Tip_Magazine"),
+            value = T("IGUI_Igstrel_Tip_NoMagazine"),
+        })
+    end
+
+    local plan = IgstrelEnergy.planShot(weapon)
+    local canFire = plan.ok and magData ~= nil and magData.ammo > 0
+    if canFire then
+        table.insert(lines, {
+            label = T("IGUI_Igstrel_Tip_Ready"),
+            r = 0.55,
+            g = 1.0,
+            b = 0.55,
+        })
+    else
+        local reason = nil
+        if not magData then
+            reason = "no_magazine"
+        elseif magData.ammo <= 0 then
+            reason = "empty_magazine"
+        elseif not plan.ok then
+            reason = plan.reason
+        else
+            reason = "wrong_caliber"
+        end
+        table.insert(lines, {
+            label = T("IGUI_Igstrel_Tip_NotReady") .. ": " .. reasonText(reason),
+            r = 1.0,
+            g = 0.5,
+            b = 0.5,
+        })
+    end
+
+    return lines
+end
+
+local function magazineTooltipLines(mag)
+    local lines = {}
+    local data = IgstrelMagazines.peek(mag)
+    if not data then
+        return lines
+    end
+    local caliber = IgstrelCalibers.get(data.caliberId)
+    if caliber then
+        table.insert(lines, {
+            label = T("IGUI_Igstrel_Tip_Caliber"),
+            value = T(caliber.nameKey),
+        })
+    end
+    local ammoText = tostring(data.ammo) .. "/" .. tostring(data.capacity)
+    if data.ammo <= 0 then
+        ammoText = ammoText .. " (" .. T("IGUI_Igstrel_Tip_Empty") .. ")"
+    else
+        ammoText = ammoText .. " " .. T(IgstrelAmmo.getNameKey(data.ammoType))
+    end
+    table.insert(lines, {
+        label = T("IGUI_Igstrel_Tip_Ammo"),
+        value = ammoText,
+    })
+    return lines
+end
+
+local function ammoTooltipLines(item)
+    local lines = {}
+    local fullType = fullTypeOf(item)
+    if not fullType then
+        return lines
+    end
+    for _, caliber in pairs(IgstrelCalibers.LIST) do
+        for _, ammoType in ipairs(IgstrelAmmo.ORDER) do
+            if IgstrelAmmo.getItemType(caliber.id, ammoType) == fullType then
+                table.insert(lines, {
+                    label = T("IGUI_Igstrel_Tip_Caliber"),
+                    value = T(caliber.nameKey),
+                })
+                table.insert(lines, {
+                    label = T("IGUI_Igstrel_Tip_AmmoType"),
+                    value = T(IgstrelAmmo.getNameKey(ammoType)),
+                })
+                return lines
+            end
+        end
+    end
+    return lines
+end
+
+local function batteryTooltipLines(item)
+    local lines = {}
+    local fullType = fullTypeOf(item)
+    if not fullType or not IgstrelConfig.BATTERY_CAPACITIES[fullType] then
+        return lines
+    end
+    local info = IgstrelEnergy.readBattery(item)
+    if info then
+        table.insert(lines, {
+            label = T("IGUI_Igstrel_Tip_Charge"),
+            value = formatEnergy(info.charge, info.capacity),
+        })
+    end
+    return lines
+end
+
+function IgstrelClient.buildTooltipLines(item)
+    if not item then
+        return nil
+    end
+    if IgstrelState.isWeapon(item) then
+        return weaponTooltipLines(item)
+    elseif IgstrelMagazines.isMagazine(item) then
+        return magazineTooltipLines(item)
+    end
+    local batteryLines = batteryTooltipLines(item)
+    if #batteryLines > 0 then
+        return batteryLines
+    end
+    local ammoLines = ammoTooltipLines(item)
+    if #ammoLines > 0 then
+        return ammoLines
+    end
+    return nil
+end
+
+-- Vanilla ISToolTipInv:render (42.23) plus our extra layout lines after item:DoTooltip.
+local function installTooltipHook()
+    if IgstrelClient.tooltipHookInstalled then
+        return
+    end
+    IgstrelClient.tooltipHookInstalled = true
+
+    function ISToolTipInv:render()
+        if not ISContextMenu.instance or not ISContextMenu.instance.visibleCheck then
+            local mx = getMouseX() + 24
+            local my = getMouseY() + 24
+            if not self.followMouse then
+                mx = self:getX()
+                my = self:getY()
+                if self.anchorBottomLeft then
+                    mx = self.anchorBottomLeft.x
+                    my = self.anchorBottomLeft.y
+                end
+            end
+
+            local PADX = 0
+            self.tooltip:setX(mx + PADX)
+            self.tooltip:setY(my)
+
+            self.tooltip:setWidth(50)
+            self.tooltip:setMeasureOnly(true)
+            local extraLines = nil
+            if self.item then
+                self.item:DoTooltip(self.tooltip)
+                extraLines = IgstrelClient.buildTooltipLines(self.item)
+                appendTooltipLayout(self.tooltip, extraLines)
+            end
+            self.tooltip:setMeasureOnly(false)
+
+            local myCore = getCore()
+            local maxX = myCore:getScreenWidth()
+            local maxY = myCore:getScreenHeight()
+            local tw = self.tooltip:getWidth()
+            local th = self.tooltip:getHeight()
+
+            self.tooltip:setX(math.max(0, math.min(mx + PADX, maxX - tw - 1)))
+            if not self.followMouse and self.anchorBottomLeft then
+                self.tooltip:setY(math.max(0, math.min(my - th, maxY - th - 1)))
+            else
+                self.tooltip:setY(math.max(0, math.min(my, maxY - th - 1)))
+            end
+
+            if self.contextMenu and self.contextMenu.joyfocus then
+                local playerNum = self.contextMenu.player
+                self.tooltip:setX(getPlayerScreenLeft(playerNum) + 60)
+                self.tooltip:setY(getPlayerScreenTop(playerNum) + 60)
+            elseif self.contextMenu and self.contextMenu.currentOptionRect then
+                if self.contextMenu.currentOptionRect.height > 32 then
+                    self:setY(my + self.contextMenu.currentOptionRect.height)
+                end
+                self:adjustPositionToAvoidOverlap(self.contextMenu.currentOptionRect)
+            end
+
+            self:setX(self.tooltip:getX() - PADX)
+            self:setY(self.tooltip:getY())
+            self:setWidth(tw + PADX)
+            self:setHeight(th)
+
+            if self.followMouse and (self.contextMenu == nil) then
+                self:adjustPositionToAvoidOverlap({ x = mx - 24 * 2, y = my - 24 * 2, width = 24 * 2, height = 24 * 2 })
+            end
+
+            self:drawRect(0, 0, self.width, self.height, self.backgroundColor.a, self.backgroundColor.r, self.backgroundColor.g, self.backgroundColor.b)
+            self:drawRectBorder(0, 0, self.width, self.height, self.borderColor.a, self.borderColor.r, self.borderColor.g, self.borderColor.b)
+            if self.item then
+                self.item:DoTooltip(self.tooltip)
+                appendTooltipLayout(self.tooltip, extraLines)
+            end
+        end
+    end
+end
+
+-- ============================ Context menus ============================
+
+local function forEachInventoryItem(container, callback, depth)
+    if not container then
+        return
+    end
+    depth = depth or 0
+    if depth > 4 then
+        return
+    end
+    local okItems, items = pcall(function()
+        return container:getItems()
+    end)
+    if not okItems or not items then
+        return
+    end
+    local size = items:size()
+    for i = 0, size - 1 do
+        local item = items:get(i)
+        if item then
+            callback(item)
+            if type(item.getItemContainer) == "function" then
+                local okContainer, subContainer = pcall(function()
+                    return item:getItemContainer()
+                end)
+                if okContainer and subContainer ~= nil then
+                    forEachInventoryItem(subContainer, callback, depth + 1)
+                end
+            end
+        end
+    end
+end
+
+local function collectMagazines(playerObj, caliberId)
+    local list = {}
+    forEachInventoryItem(playerObj:getInventory(), function(item)
+        if IgstrelMagazines.isMagazine(item) and IgstrelMagazines.getCaliber(item) == caliberId then
+            table.insert(list, item)
+        end
+    end)
+    return list
+end
+
+local function magOptionLabel(mag)
+    local name = mag:getName()
+    local data = IgstrelMagazines.peek(mag)
+    if not data then
+        return tostring(name)
+    end
+    local ammoText = tostring(data.ammo) .. "/" .. tostring(data.capacity)
+    if data.ammo <= 0 then
+        return tostring(name) .. " (" .. ammoText .. ")"
+    end
+    return tostring(name) .. " (" .. ammoText .. " " .. T(IgstrelAmmo.getNameKey(data.ammoType)) .. ")"
+end
+
+function IgstrelClient.onSwapMag(playerObj, weaponId, magId)
+    IgstrelClient.sendCommand(playerObj, "swapMag", { weaponId = weaponId, magId = magId })
+end
+
+function IgstrelClient.onRemoveMag(playerObj, weaponId)
+    IgstrelClient.sendCommand(playerObj, "removeMag", { weaponId = weaponId })
+end
+
+function IgstrelClient.onLoadMag(playerObj, magId, ammoType)
+    IgstrelClient.sendCommand(playerObj, "loadMag", { magId = magId, ammoType = ammoType })
+end
+
+function IgstrelClient.onSync(playerObj, weaponId)
+    IgstrelClient.sendCommand(playerObj, "sync", { weaponId = weaponId })
+end
+
+function IgstrelClient.onSelfTest(playerObj)
+    IgstrelClient.sendCommand(playerObj, "selfTest", {})
+end
+
+function IgstrelClient.onDebugGiveMag(playerObj, weaponId)
+    IgstrelClient.sendCommand(playerObj, "debugGiveMag", { weaponId = weaponId })
+end
+
+function IgstrelClient.onDebugFillMag(playerObj, magId, ammoType)
+    IgstrelClient.sendCommand(playerObj, "debugFillMag", { magId = magId, ammoType = ammoType })
+end
+
+local function addMagazineMenu(playerObj, context, weapon)
+    local weaponId = weapon:getID()
+    local state = IgstrelState.normalize(weapon)
+    if not state then
+        return
+    end
+    local weaponName = weapon:getName()
+    local current = IgstrelMagazines.getAttached(weapon)
+    local currentData = current and IgstrelMagazines.peek(current) or nil
+
+    local swapOption = context:addOption(T("IGUI_Igstrel_Context_SwapMag") .. " (" .. tostring(weaponName) .. ")", playerObj, nil)
+    local subMenu = ISContextMenu:getNew(context)
+    context:addSubMenu(swapOption, subMenu)
+
+    local magazines = collectMagazines(playerObj, state.caliberId)
+    if #magazines == 0 then
+        local noneOption = subMenu:addOption(T("IGUI_Igstrel_Context_NoMags"), playerObj, nil)
+        noneOption.notAvailable = true
+    else
+        for _, mag in ipairs(magazines) do
+            local option = subMenu:addOption(magOptionLabel(mag), playerObj, IgstrelClient.onSwapMag,
+                weaponId, mag:getID())
+            if currentData and currentData.ammo > 0 then
+                option.notAvailable = true
+            end
+        end
+    end
+
+    if current then
+        local removeText = T("IGUI_Igstrel_Context_RemoveMag")
+        if currentData and currentData.ammo > 0 then
+            removeText = T("IGUI_Igstrel_Context_RemoveMagNotEmpty")
+        end
+        local removeOption = context:addOption(removeText, playerObj, IgstrelClient.onRemoveMag, weaponId)
+        if currentData and currentData.ammo > 0 then
+            removeOption.notAvailable = true
+        end
+    end
+
+    if IgstrelConfig.DEBUG then
+        context:addOption(T("IGUI_Igstrel_Debug_GiveMag"), playerObj, IgstrelClient.onDebugGiveMag, weaponId)
+        context:addOption(T("IGUI_Igstrel_Context_Sync"), playerObj, IgstrelClient.onSync, weaponId)
+        context:addOption(T("IGUI_Igstrel_Debug_SelfTest"), playerObj, IgstrelClient.onSelfTest)
+    end
+end
+
+local function addMagazineItemMenu(playerObj, context, mag)
+    local data = IgstrelMagazines.peek(mag)
+    if not data then
+        return
+    end
+    local magId = mag:getID()
+    local loadOption = context:addOption(T("IGUI_Igstrel_Context_LoadMag") .. " (" .. tostring(mag:getName()) .. ")", playerObj, nil)
+    local subMenu = ISContextMenu:getNew(context)
+    context:addSubMenu(loadOption, subMenu)
+
+    local anyOption = false
+    for _, ammoType in ipairs(IgstrelAmmo.ORDER) do
+        local allowed = true
+        if data.ammo >= data.capacity then
+            allowed = false
+        elseif data.ammo > 0 and data.ammoType ~= ammoType then
+            allowed = false
+        end
+        if allowed then
+            local count = IgstrelMagazines.countAmmoInInventory(playerObj, data.caliberId, ammoType)
+            if count > 0 then
+                anyOption = true
+                local label = T(IgstrelAmmo.getNameKey(ammoType)) .. " (" .. tostring(count) .. ")"
+                subMenu:addOption(label, playerObj, IgstrelClient.onLoadMag, magId, ammoType)
+            end
+        end
+    end
+    if not anyOption then
+        local noneOption = subMenu:addOption(T("IGUI_Igstrel_Context_NoAmmo"), playerObj, nil)
+        noneOption.notAvailable = true
+    end
+
+    if IgstrelConfig.DEBUG then
+        local fillOption = context:addOption(T("IGUI_Igstrel_Debug_FillMag") .. " (" .. tostring(mag:getName()) .. ")", playerObj, nil)
+        local fillMenu = ISContextMenu:getNew(context)
+        context:addSubMenu(fillOption, fillMenu)
+        for _, ammoType in ipairs(IgstrelAmmo.ORDER) do
+            fillMenu:addOption(T(IgstrelAmmo.getNameKey(ammoType)), playerObj, IgstrelClient.onDebugFillMag,
+                magId, ammoType)
+        end
+    end
+end
+
+local function onFillInventoryObjectContextMenu(playerNum, context, items)
+    local playerObj = getSpecificPlayer(playerNum)
+    if not playerObj then
+        return
+    end
+    local actualItems = items
+    if ISInventoryPane and type(ISInventoryPane.getActualItems) == "function" then
+        local ok, value = pcall(function()
+            return ISInventoryPane.getActualItems(items)
+        end)
+        if ok and value then
+            actualItems = value
+        end
+    end
+
+    local weapon = nil
+    local mag = nil
+    for _, item in ipairs(actualItems or {}) do
+        if not weapon and IgstrelState.isWeapon(item) then
+            weapon = item
+        end
+        if not mag and IgstrelMagazines.isMagazine(item) then
+            mag = item
+        end
+        if weapon and mag then
+            break
+        end
+    end
+
+    if weapon then
+        addMagazineMenu(playerObj, context, weapon)
+    end
+    if mag then
+        addMagazineItemMenu(playerObj, context, mag)
+    end
+end
+
+local function installMenuWrappers()
+    if IgstrelClient.menuWrappersInstalled then
+        return
+    end
+    IgstrelClient.menuWrappersInstalled = true
+
+    if ISInventoryPaneContextMenu and type(ISInventoryPaneContextMenu.doReloadMenuForWeapon) == "function" then
+        local vanillaReloadMenu = ISInventoryPaneContextMenu.doReloadMenuForWeapon
+        ISInventoryPaneContextMenu.doReloadMenuForWeapon = function(playerObj, weapon, context)
+            if IgstrelState.isWeapon(weapon) then
+                return
+            end
+            return vanillaReloadMenu(playerObj, weapon, context)
+        end
+    end
+
+    if ISFirearmRadialMenu and type(ISFirearmRadialMenu.fillMenu) == "function" then
+        local vanillaFillMenu = ISFirearmRadialMenu.fillMenu
+        ISFirearmRadialMenu.fillMenu = function(self)
+            local weapon = nil
+            if type(self.getWeapon) == "function" then
+                local ok, value = pcall(function()
+                    return self:getWeapon()
+                end)
+                if ok then
+                    weapon = value
+                end
+            end
+            if IgstrelState.isWeapon(weapon) then
+                local menu = getPlayerRadialMenu(self.playerNum)
+                if menu then
+                    menu:clear()
+                end
+                return
+            end
+            return vanillaFillMenu(self)
+        end
+    end
+end
+
+local function requestSyncForInventory(playerObj)
+    if not playerObj then
+        return
+    end
+    forEachInventoryItem(playerObj:getInventory(), function(item)
+        if IgstrelState.isWeapon(item) then
+            IgstrelClient.onSync(playerObj, item:getID())
+        end
+    end)
+end
+
+local function onGameStart()
+    installTooltipHook()
+    installMenuWrappers()
+    local player = getPlayer()
+    if player then
+        requestSyncForInventory(player)
+    end
+end
+
+Events.OnFillInventoryObjectContextMenu.Add(onFillInventoryObjectContextMenu)
+Events.OnGameStart.Add(onGameStart)
+
+-- Install hooks early if the UI modules are already available at load time.
+installTooltipHook()
+installMenuWrappers()
+
+IgstrelHooks.install()
 
 log("client lua-load ok mod=" .. tostring(IgstrelConfig.MOD_ID)
     .. " version=" .. tostring(IgstrelConfig.VERSION)

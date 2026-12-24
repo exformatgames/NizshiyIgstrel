@@ -210,7 +210,6 @@ module NizshiyIgstrel
         ItemType = base:normal,
         Weight = 0.02,
         Icon = IgstrelAmmoSimple,
-        count = 5,
         MetalValue = 1.0,
         Tags = base:ammo;base:hasmetal,
     }
@@ -221,7 +220,6 @@ module NizshiyIgstrel
         ItemType = base:normal,
         Weight = 0.02,
         Icon = IgstrelAmmoExplosive,
-        count = 5,
         MetalValue = 1.5,
         Tags = base:ammo;base:hasmetal,
     }
@@ -232,7 +230,6 @@ module NizshiyIgstrel
         ItemType = base:normal,
         Weight = 0.02,
         Icon = IgstrelAmmoIncendiary,
-        count = 5,
         MetalValue = 1.5,
         Tags = base:ammo;base:hasmetal,
     }
@@ -243,7 +240,6 @@ module NizshiyIgstrel
         ItemType = base:normal,
         Weight = 0.02,
         Icon = IgstrelAmmoArmorPiercing,
-        count = 5,
         MetalValue = 2.0,
         Tags = base:ammo;base:hasmetal,
     }
@@ -254,7 +250,6 @@ module NizshiyIgstrel
         ItemType = base:normal,
         Weight = 0.03,
         Icon = IgstrelAmmoSimple,
-        count = 5,
         MetalValue = 1.5,
         Tags = base:ammo;base:hasmetal,
     }
@@ -265,7 +260,6 @@ module NizshiyIgstrel
         ItemType = base:normal,
         Weight = 0.03,
         Icon = IgstrelAmmoExplosive,
-        count = 5,
         MetalValue = 2.0,
         Tags = base:ammo;base:hasmetal,
     }
@@ -276,7 +270,6 @@ module NizshiyIgstrel
         ItemType = base:normal,
         Weight = 0.03,
         Icon = IgstrelAmmoIncendiary,
-        count = 5,
         MetalValue = 2.0,
         Tags = base:ammo;base:hasmetal,
     }
@@ -287,7 +280,6 @@ module NizshiyIgstrel
         ItemType = base:normal,
         Weight = 0.03,
         Icon = IgstrelAmmoArmorPiercing,
-        count = 5,
         MetalValue = 2.5,
         Tags = base:ammo;base:hasmetal,
     }

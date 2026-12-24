@@ -2,7 +2,7 @@
 
 Мод оружия для **Project Zomboid Build 42** (целевая версия — **42.23+**) по мотивам цикла Дема Михайлова «Низший».
 
-> **Статус:** `Mod-0` (проверка API на 42.23.0) закрыт: критические проверки пройдены — выстрел/запрет/списание (D1), хранение `modData` + `WeaponPart` с двумя `PartType` и save/load (D2, A+C), сеть/roundtrip в кооп-хосте (D3), инструменты/электрика, UI и мировое меню, станционный прототип. Go/No-go — **GO**. `M1` (каркас мода) создан в ветке `m1-mod-skeleton`: `Contents\mods\NizshiyIgstrel\...`, `workshop.txt`, `preview.png`, скрипты-заглушки, скелеты Lua и переводы RU/EN; следующий шаг — проверить загрузку мода в игре и переходить к `Mod-1` (ядро состояния и энергии). Мелочи, перенесённые в `Mod-1`/`Mod-4`: второй MP-клиент, синхронизация `modData` сервер→клиент, отвёртка в сумке, `detach`/`clear parts`, показ служебных частей в ванильном UI. См. [`docs/PLAN.md`](docs/PLAN.md), [`docs/MOD0_CHECKLIST.md`](docs/MOD0_CHECKLIST.md), [`docs/COMPLEXITY.md`](docs/COMPLEXITY.md), [`docs/IGSTREL_RULES.md`](docs/IGSTREL_RULES.md) (v1.1), [`docs/MODIFICATIONS.md`](docs/MODIFICATIONS.md).
+> **Статус:** `Mod-0` (проверка API на 42.23.0) закрыт: критические проверки пройдены — выстрел/запрет/списание (D1), хранение `modData` + `WeaponPart` с двумя `PartType` и save/load (D2, A+C), сеть/roundtrip в кооп-хосте (D3), инструменты/электрика, UI и мировое меню, станционный прототип. Go/No-go — **GO**. `M1` (каркас мода) проверен в игре 24.12.2026 (мод загружается без ошибок, предметы и переводы видны в debug-спавне). `Mod-1` (ядро состояния и энергии) реализован в ветке `m1-mod-skeleton` и ждёт проверки в игре: `IgstrelState` v1, встроенная АКБ 30 ед., магазины/патроны как предметы, `IgstrelEnergy` с детерминированным распределением `C` (16/16 тестов офлайн), гейт `canShoot` + диспетчер `OnWeaponSwingHitPoint`, тултипы и контекстные меню смены/снаряжения магазина, серверные команды D3. Сценарии проверки — [`docs/MOD1_CHECKLIST.md`](docs/MOD1_CHECKLIST.md). Мелочи, перенесённые в `Mod-1`/`Mod-4`: второй MP-клиент, синхронизация `modData` сервер→клиент, отвёртка в сумке, `detach`/`clear parts`, показ служебных частей в ванильном UI. См. [`docs/PLAN.md`](docs/PLAN.md), [`docs/MOD0_CHECKLIST.md`](docs/MOD0_CHECKLIST.md), [`docs/COMPLEXITY.md`](docs/COMPLEXITY.md), [`docs/IGSTREL_RULES.md`](docs/IGSTREL_RULES.md) (v1.1), [`docs/MODIFICATIONS.md`](docs/MODIFICATIONS.md).
 
 ## Идея
 
@@ -47,7 +47,8 @@ NizshiyIgstrel/
 │  ├─ IGSTREL_RULES.md                 # диздок: правила работы игстрела (v1.1, источник истины)
 │  ├─ MODIFICATIONS.md                 # черновик плана системы модификаций и техреализации
 │  ├─ COMPLEXITY.md                    # оценка сложности и сроков реализации
-│  └─ MOD0_CHECKLIST.md                # чек-лист проверки API и прототипа Mod-0
+│  ├─ MOD0_CHECKLIST.md                # чек-лист проверки API и прототипа Mod-0
+│  └─ MOD1_CHECKLIST.md                # чек-лист Mod-1: реализация, сценарии проверки, ограничения
 ├─ .gitignore
 ├─ workshop.txt                        # описание для Steam Workshop (появится на этапе публикации)
 ├─ preview.png                         # превью 512×512, 8-бит (появится к публикации)
@@ -73,7 +74,7 @@ NizshiyIgstrel/
                   └─ client/Igstrel/          # клиент, UI модов и станций
 ```
 
-Шаг `M1` (каркас мода) выполнен: структура `Contents\...` и `workshop.txt`/`preview.png` созданы (заглушки), мод `NizshiyIgstrel` готов к включению в игре и проверке загрузки.
+Шаг `M1` (каркас мода) выполнен и проверен в игре: структура `Contents\...`, `workshop.txt`, `preview.png` и заглушки ассетов созданы, мод `NizshiyIgstrel` загружается без ошибок. В `Mod-1` добавлены `shared/Igstrel/IgstrelShoot.lua`, `IgstrelHooks.lua`, `docs/MOD1_CHECKLIST.md`; `server/Igstrel/IgstrelServer.lua` и `client/Igstrel/IgstrelClient.lua` содержат серверную логику и UI Mod-1.
 
 ## Как проверять в игре
 
@@ -90,6 +91,7 @@ NizshiyIgstrel/
 - [`docs/MODIFICATIONS.md`](docs/MODIFICATIONS.md) — черновой план системы модификаций игстрела по правилам v1.1: модель данных, режимы установки (станция/поле/электрика), корпуса и дерево модов, энергия, магазины/калибры, станции, техническая реализация, этапы `Mod-0–Mod-4` и открытые вопросы.
 - [`docs/COMPLEXITY.md`](docs/COMPLEXITY.md) — оценка сложности и сроков реализации: разбивка по этапам и подсистемам, риски, сценарии объёма, зацепки из исходников 42.23.0.
 - [`docs/MOD0_CHECKLIST.md`](docs/MOD0_CHECKLIST.md) — пошаговый чек-лист этапа Mod-0 на 42.23.0: проверка хуков выстрела, хранения состояния, сохранения и сети, отвёртки и электрики, UI и станционного взаимодействия; журнал решений и Go/No-go.
+- [`docs/MOD1_CHECKLIST.md`](docs/MOD1_CHECKLIST.md) — чек-лист Mod-1: что реализовано (состояние v1, энергия и `C`, магазины/патроны, выстрел, тултипы, команды), сценарии проверки в игре и известные ограничения.
 
 ## Благодарности и дисклеймер
 
