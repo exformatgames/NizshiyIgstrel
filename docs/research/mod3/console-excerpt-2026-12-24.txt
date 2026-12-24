@@ -1,0 +1,56 @@
+[Igstrel] selfTest passed 16/16
+[Igstrel] debugGiveMag type=NizshiyIgstrel.IgstrelMagPistol id=1184721607
+[Igstrel] debugGiveMag type=NizshiyIgstrel.IgstrelMagPistol id=1665613800
+[Igstrel] selfTest passed 16/16
+[Igstrel] selfTest passed 16/16
+[Igstrel] debugGiveMag type=NizshiyIgstrel.IgstrelMagRifleA id=1811053721
+[Igstrel] selfTest passed 16/16
+[Igstrel] debugGiveBody type=NizshiyIgstrel.IgstrelBodyPistolStd id=1063646208
+[Igstrel] debugGiveBody type=NizshiyIgstrel.IgstrelBodyPistolDual id=43265312
+[Igstrel] swapBody weapon=NizshiyIgstrel.Igstrel body=IgstrelBodyPistolDual caliber=Pistol mode=station
+[Igstrel] removeMag weapon=NizshiyIgstrel.Igstrel slot=IgstrelMag mag=NizshiyIgstrel.IgstrelMagPistol
+[Igstrel] setDualMode weapon=NizshiyIgstrel.Igstrel mode=alternate
+[Igstrel] shot weapon=NizshiyIgstrel.Igstrel slot=IgstrelMag ammoType=Incendiary ammoLeft=4/5 cost=100 alloc={builtin:0,IgstrelBattery:100} builtin=0/3000 dualMode=alternate dualNext=secondary
+[Igstrel] shot weapon=NizshiyIgstrel.Igstrel slot=IgstrelMag2 ammoType=Explosive ammoLeft=4/5 cost=100 alloc={builtin:0,IgstrelBattery:100} builtin=0/3000 dualMode=alternate dualNext=primary
+[Igstrel] shot weapon=NizshiyIgstrel.Igstrel slot=IgstrelMag ammoType=Incendiary ammoLeft=3/5 cost=100 alloc={builtin:0,IgstrelBattery:100} builtin=0/3000 dualMode=alternate dualNext=secondary
+[Igstrel] shot weapon=NizshiyIgstrel.Igstrel slot=IgstrelMag2 ammoType=Explosive ammoLeft=3/5 cost=100 alloc={builtin:0,IgstrelBattery:100} builtin=0/3000 dualMode=alternate dualNext=primary
+[Igstrel] setDualMode weapon=NizshiyIgstrel.Igstrel mode=first
+[Igstrel] shot weapon=NizshiyIgstrel.Igstrel slot=IgstrelMag ammoType=Incendiary ammoLeft=2/5 cost=100 alloc={builtin:0,IgstrelBattery:100} builtin=0/3000 dualMode=first dualNext=primary
+[Igstrel] shot weapon=NizshiyIgstrel.Igstrel slot=IgstrelMag ammoType=Incendiary ammoLeft=1/5 cost=100 alloc={builtin:0,IgstrelBattery:100} builtin=0/3000 dualMode=first dualNext=primary
+[Igstrel] setDualMode weapon=NizshiyIgstrel.Igstrel mode=alternate
+[Igstrel] shot weapon=NizshiyIgstrel.Igstrel slot=IgstrelMag ammoType=Incendiary ammoLeft=0/5 cost=100 alloc={builtin:0,IgstrelBattery:100} builtin=0/3000 dualMode=alternate dualNext=secondary
+[Igstrel] shot weapon=NizshiyIgstrel.Igstrel slot=IgstrelMag2 ammoType=Explosive ammoLeft=2/5 cost=100 alloc={builtin:0,IgstrelBattery:100} builtin=0/3000 dualMode=alternate dualNext=primary
+[Igstrel] shot weapon=NizshiyIgstrel.Igstrel slot=IgstrelMag2 ammoType=Explosive ammoLeft=1/5 cost=100 alloc={builtin:0,IgstrelBattery:100} builtin=0/3000 dualMode=alternate dualNext=primary
+[Igstrel] shot weapon=NizshiyIgstrel.Igstrel slot=IgstrelMag2 ammoType=Explosive ammoLeft=0/5 cost=100 alloc={builtin:0,IgstrelBattery:100} builtin=0/3000 dualMode=alternate dualNext=primary
+[Igstrel] debugGiveBody type=NizshiyIgstrel.IgstrelBodyRifleDual id=2080839439
+[Igstrel] swapBody weapon=NizshiyIgstrel.IgstrelMk2 body=IgstrelBodyRifleDual caliber=RifleA mode=station
+[Igstrel] debugGiveMag type=NizshiyIgstrel.IgstrelMagRifleA id=1702524137
+[Igstrel] removeMag weapon=NizshiyIgstrel.IgstrelMk2 slot=IgstrelMag mag=NizshiyIgstrel.IgstrelMagRifleA
+[Igstrel] setDualMode weapon=NizshiyIgstrel.IgstrelMk2 mode=alternate
+[Igstrel] shot weapon=NizshiyIgstrel.IgstrelMk2 slot=IgstrelMag ammoType=ArmorPiercing ammoLeft=2/3 cost=185 alloc={builtin:93,IgstrelBattery:92} builtin=2421/3000 dualMode=alternate dualNext=secondary
+[Igstrel] shot weapon=NizshiyIgstrel.IgstrelMk2 slot=IgstrelMag2 ammoType=Simple ammoLeft=2/3 cost=185 alloc={builtin:93,IgstrelBattery:92} builtin=2328/3000 dualMode=alternate dualNext=primary
+[Igstrel] shot weapon=NizshiyIgstrel.IgstrelMk2 slot=IgstrelMag ammoType=ArmorPiercing ammoLeft=1/3 cost=185 alloc={builtin:93,IgstrelBattery:92} builtin=2235/3000 dualMode=alternate dualNext=secondary
+[Igstrel] shot weapon=NizshiyIgstrel.IgstrelMk2 slot=IgstrelMag2 ammoType=Simple ammoLeft=1/3 cost=185 alloc={builtin:93,IgstrelBattery:92} builtin=2142/3000 dualMode=alternate dualNext=primary
+[Igstrel] shot weapon=NizshiyIgstrel.IgstrelMk2 slot=IgstrelMag ammoType=ArmorPiercing ammoLeft=0/3 cost=185 alloc={builtin:93,IgstrelBattery:92} builtin=2049/3000 dualMode=alternate dualNext=secondary
+[Igstrel] shot weapon=NizshiyIgstrel.IgstrelMk2 slot=IgstrelMag2 ammoType=Simple ammoLeft=0/3 cost=185 alloc={builtin:93,IgstrelBattery:92} builtin=1956/3000 dualMode=alternate dualNext=primary
+[Igstrel] removeMag weapon=NizshiyIgstrel.IgstrelMk2 slot=IgstrelMag mag=NizshiyIgstrel.IgstrelMagRifleA
+[Igstrel] removeMag weapon=NizshiyIgstrel.IgstrelMk2 slot=IgstrelMag2 mag=NizshiyIgstrel.IgstrelMagRifleA
+[Igstrel] installMod weapon=NizshiyIgstrel.IgstrelMk2 mod=IgstrelModCaliberRifleB mode=station cost=185 installed=true
+[Igstrel] removeMod weapon=NizshiyIgstrel.IgstrelMk2 mod=IgstrelModCaliberRifleB mode=station cost=185 installed=false
+[Igstrel] installMod weapon=NizshiyIgstrel.IgstrelMk2 mod=IgstrelModCaliberRifleC mode=station cost=185 installed=true
+[Igstrel] debugGiveMag type=NizshiyIgstrel.IgstrelMagRifleC id=283026234
+[Igstrel] removeMod weapon=NizshiyIgstrel.IgstrelMk2 mod=IgstrelModCaliberRifleC mode=station cost=185 installed=false
+[Igstrel] installMod weapon=NizshiyIgstrel.IgstrelMk2 mod=IgstrelModCaliberRifleB mode=station cost=185 installed=true
+[Igstrel] debugGiveMag type=NizshiyIgstrel.IgstrelMagRifleB id=1060777482
+[Igstrel] swapMag weapon=NizshiyIgstrel.IgstrelMk2 slot=IgstrelMag mag=NizshiyIgstrel.IgstrelMagRifleB ammo=3/3 ammoType=Simple
+[Igstrel] shot weapon=NizshiyIgstrel.IgstrelMk2 slot=IgstrelMag ammoType=Simple ammoLeft=2/3 cost=185 alloc={builtin:93,IgstrelBattery:92} builtin=1863/3000 dualMode=alternate dualNext=secondary
+[Igstrel] shot weapon=NizshiyIgstrel.IgstrelMk2 slot=IgstrelMag ammoType=Simple ammoLeft=1/3 cost=185 alloc={builtin:93,IgstrelBattery:92} builtin=1770/3000 dualMode=alternate dualNext=secondary
+[Igstrel] shot weapon=NizshiyIgstrel.IgstrelMk2 slot=IgstrelMag ammoType=Simple ammoLeft=0/3 cost=185 alloc={builtin:93,IgstrelBattery:92} builtin=1677/3000 dualMode=alternate dualNext=secondary
+[Igstrel] removeMag weapon=NizshiyIgstrel.IgstrelMk2 slot=IgstrelMag mag=NizshiyIgstrel.IgstrelMagRifleB
+[Igstrel] swapMag weapon=NizshiyIgstrel.IgstrelMk2 slot=IgstrelMag mag=NizshiyIgstrel.IgstrelMagRifleB ammo=0/3 ammoType=nil
+[Igstrel] removeMod weapon=NizshiyIgstrel.IgstrelMk2 mod=IgstrelModCaliberRifleB mode=station cost=185 installed=false
+[Igstrel] installMod weapon=NizshiyIgstrel.IgstrelMk2 mod=IgstrelModCaliberRifleC mode=station cost=185 installed=true
+[Igstrel] swapMag weapon=NizshiyIgstrel.IgstrelMk2 slot=IgstrelMag mag=NizshiyIgstrel.IgstrelMagRifleC ammo=3/3 ammoType=Simple
+[Igstrel] removeMod weapon=NizshiyIgstrel.IgstrelMk2 mod=IgstrelModCaliberRifleC mode=station cost=185 installed=false
+[Igstrel] selfTest passed 16/16
+[Igstrel] selfTest passed 16/16

@@ -1,6 +1,6 @@
 # Чек-лист Mod-3: корпуса, калибры, сдвоенный магазин
 
-Статус: **реализовано в ветке `m1-mod-skeleton`, ждёт проверки в игре** (24.12.2026).
+Статус: **проверено в игре 24.12.2026** (выдержка лога — `docs/research/mod3/console-excerpt-2026-12-24.txt`).
 Границы этапа — [`PLAN.md`](PLAN.md) §8, [`MODIFICATIONS.md`](MODIFICATIONS.md) §4, §6, §9, RULES §1–§5.
 
 ## 1. Что реализовано
@@ -58,7 +58,17 @@
 10. **Сдвоенный магазин + калибр (винтовка).** На `RifleDual` два магазина `IgstrelMagRifleC` (разные типы патронов), режим «Поочерёдно» → выстрелы чередуются по слотам, `C` и расход энергии прежние (с учётом модов).
 11. **Сохранение/загрузка.** Сдвоенный корпус, два магазина, `dualMode`/`dualNext`, калибр и моды после save/load на месте; `selfTest passed 16/16`.
 
-## 3. Известные ограничения Mod-3
+## 3. Результаты проверки (24.12.2026)
+
+Подтверждено по `console.txt` (см. `docs/research/mod3/console-excerpt-2026-12-24.txt`), ошибок Lua/скриптов по моду нет:
+
+- корпуса: `debugGiveBody` (`PistolDual`, `RifleDual`), `swapBody weapon=... body=IgstrelBodyPistolDual caliber=Pistol mode=station` и `... body=IgstrelBodyRifleDual caliber=RifleA`; старые корпуса возвращаются в инвентарь;
+- сдвоенный магазин: `swapMag ... slot=IgstrelMag` и `slot=IgstrelMag2` (разные типы патронов), `removeMag ... slot=...`; `setDualMode ... mode=alternate|first`;
+- выстрелы: в `alternate` чередуются `slot=IgstrelMag` ↔ `slot=IgstrelMag2` и `dualNext=secondary ↔ primary`; при пустом основном магазине выстрелы продолжаются из `IgstrelMag2` (fallback), затем `canShoot=false reason=empty_magazine`; на винтовке с двумя магазинами и модом `C=185` списание `alloc={builtin:93,IgstrelBattery:92}`;
+- калибры: `installMod ... CaliberRifleB ... cost=185`, `removeMod ... CaliberRifleB ... cost=185`, `installMod ... CaliberRifleC ...`, `debugGiveMag type=NizshiyIgstrel.IgstrelMagRifleB/C`, выстрелы с `IgstrelMagRifleB`; после снятия мода магазины старого калибра возвращаются в инвентарь;
+- `selfTest passed 16/16` после всех операции.
+
+## 4. Известные ограничения Mod-3
 
 - Корпуса/калибры/магазины новых калибров пока не добавляются в лут (лут и экономика — Mod-4; предметы доступны через debug-спавн и выдачу).
 - Эффекты типов патронов (застревание, разрывной урон, поджог, пробитие N) по-прежнему не применяются — только расход патрона; значения `piercingN` в `IgstrelCalibers` — заготовка под баланс.
