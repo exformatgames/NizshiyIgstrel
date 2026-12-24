@@ -24,6 +24,9 @@ function IgstrelShoot.checkCanFire(weapon)
     if not IgstrelState.isWeapon(weapon) then
         return false, "not_igstrel"
     end
+    if weapon:isJammed() then
+        return false, "jammed"
+    end
     local state = IgstrelState.normalize(weapon)
     if not state then
         return false, "no_state"

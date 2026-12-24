@@ -19,6 +19,7 @@ require "Igstrel/IgstrelEconomy"
 require "Igstrel/IgstrelInstall"
 require "Igstrel/IgstrelStation"
 require "Igstrel/IgstrelContent"
+require "Igstrel/IgstrelStats"
 require "Igstrel/IgstrelShoot"
 require "Igstrel/IgstrelHooks"
 
@@ -98,7 +99,10 @@ function IgstrelServer.buildSnapshot(weapon)
 
     local canFire = true
     local reason = nil
-    if not state then
+    if weapon:isJammed() then
+        canFire = false
+        reason = "jammed"
+    elseif not state then
         canFire = false
         reason = "no_state"
     elseif not magOk then
@@ -624,6 +628,117 @@ function IgstrelServer.dispatchCommand(player, command, args)
     elseif command == "validateContent" then
         local ok, errors, warnings = IgstrelContent.report(log)
         return ok, "errors=" .. tostring(errors) .. " warnings=" .. tostring(warnings)
+    elseif command == "debugStatsTest" then
+        if not IgstrelConfig.DEBUG then
+            return false, "debug_disabled"
+        end
+        local weapon = IgstrelServer.findInventoryItem(player, args.weaponId)
+        if not IgstrelState.isWeapon(weapon) then
+            return false, "weapon_not_found"
+        end
+        local base = IgstrelStats.readBase(weapon)
+        local testMods = {
+            damagePercent = 10,
+            recoilDelayPercent = -20,
+            aimingTimePercent = -10,
+            durabilityPercent = 20,
+            wearPercent = 10,
+            noisePercent = -10,
+            rangePercent = 10,
+            hitChancePercent = 5,
+            spreadPercent = -10,
+            critChancePercent = 10,
+            critDamagePercent = 10,
+            knockdownPercent = 10,
+        }
+        local effective = IgstrelStats.computeEffective(base, testMods)
+        IgstrelStats.applyEffective(weapon, effective)
+        log("statsTest applied"
+            .. " recoil=" .. tostring(base.recoilDelay) .. "->" .. tostring(weapon:getRecoilDelay())
+            .. " aiming=" .. tostring(base.aimingTime) .. "->" .. tostring(weapon:getAimingTime())
+            .. " dmg=" .. tostring(base.minDamage) .. "/" .. tostring(base.maxDamage)
+            .. "->" .. tostring(weapon:getMinDamage()) .. "/" .. tostring(weapon:getMaxDamage())
+            .. " condMax=" .. tostring(base.conditionMax) .. "->" .. tostring(weapon:getConditionMax())
+            .. " cond=" .. tostring(weapon:getCondition())
+            .. " radius=" .. tostring(base.soundRadius) .. "->" .. tostring(weapon:getSoundRadius())
+            .. " range=" .. tostring(base.maxRange) .. "->" .. tostring(weapon:getMaxRange())
+            .. " hit=" .. tostring(base.hitChance) .. "->" .. tostring(weapon:getHitChance()))
+        IgstrelStats.applyEffective(weapon, base)
+        log("statsTest restored"
+            .. " recoil=" .. tostring(weapon:getRecoilDelay())
+            .. " aiming=" .. tostring(weapon:getAimingTime())
+            .. " dmg=" .. tostring(weapon:getMinDamage()) .. "/" .. tostring(weapon:getMaxDamage())
+            .. " condMax=" .. tostring(weapon:getConditionMax())
+            .. " cond=" .. tostring(weapon:getCondition())
+            .. " radius=" .. tostring(weapon:getSoundRadius())
+            .. " range=" .. tostring(weapon:getMaxRange())
+            .. " hit=" .. tostring(weapon:getHitChance()))
+        -- FireMode probe
+        local fmBefore = weapon:getFireMode()
+        local selectBefore = weapon:isSelectFire()
+        local okSet, setErr = pcall(function()
+            weapon:setFireMode("Auto")
+        end)
+        local fmAfter = weapon:getFireMode()
+        pcall(function()
+            weapon:setFireMode(fmBefore or "Single")
+        end)
+        log("statsTest fireMode before=" .. tostring(fmBefore)
+            .. " selectFire=" .. tostring(selectBefore)
+            .. " setAutoOk=" .. tostring(okSet) .. " err=" .. tostring(setErr)
+            .. " after=" .. tostring(fmAfter)
+            .. " restored=" .. tostring(weapon:getFireMode()))
+        IgstrelServer.pushState(player, weapon)
+        return true, "ok"
+    elseif command == "debugWeightTest" then
+        if not IgstrelConfig.DEBUG then
+            return false, "debug_disabled"
+        end
+        local weapon = IgstrelServer.findInventoryItem(player, args.weaponId)
+        if not IgstrelState.isWeapon(weapon) then
+            return false, "weapon_not_found"
+        end
+        local wBefore = weapon:getWeight()
+        local awBefore = weapon:getActualWeight()
+        weapon:setWeight(wBefore + 1.0)
+        log("weightTest weapon (left +1.0) type=" .. tostring(weapon:getFullType())
+            .. " weight=" .. tostring(wBefore) .. "->" .. tostring(weapon:getWeight())
+            .. " actual=" .. tostring(awBefore) .. "->" .. tostring(weapon:getActualWeight()))
+        local items = player:getInventory():getItems()
+        local tested = 0
+        for i = 0, items:size() - 1 do
+            local item = items:get(i)
+            if item and IgstrelMagazines.isMagazine(item) then
+                local mBefore = item:getWeight()
+                local mActualBefore = item:getActualWeight()
+                item:setWeight(mBefore + 0.15)
+                log("weightTest magazine (left +0.15) id=" .. tostring(item:getID())
+                    .. " weight=" .. tostring(mBefore) .. "->" .. tostring(item:getWeight())
+                    .. " actual=" .. tostring(mActualBefore) .. "->" .. tostring(item:getActualWeight()))
+                tested = tested + 1
+                if tested >= 1 then
+                    break
+                end
+            end
+        end
+        if tested == 0 then
+            log("weightTest magazine: no magazine in inventory")
+        end
+        IgstrelServer.pushState(player, weapon)
+        return true, "ok"
+    elseif command == "debugToggleJam" then
+        if not IgstrelConfig.DEBUG then
+            return false, "debug_disabled"
+        end
+        local weapon = IgstrelServer.findInventoryItem(player, args.weaponId)
+        if not IgstrelState.isWeapon(weapon) then
+            return false, "weapon_not_found"
+        end
+        local newValue = not weapon:isJammed()
+        weapon:setJammed(newValue)
+        log("toggleJam weapon=" .. tostring(weapon:getFullType()) .. " jammed=" .. tostring(weapon:isJammed()))
+        IgstrelServer.pushState(player, weapon)
+        return true, "ok"
     elseif command == "debugGiveMag" then
         if not IgstrelConfig.DEBUG then
             return false, "debug_disabled"

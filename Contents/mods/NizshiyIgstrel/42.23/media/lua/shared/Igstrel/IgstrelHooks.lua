@@ -53,6 +53,40 @@ function IgstrelHooks.install()
         end)
     end
 
+    -- X (rack key): for our weapons only unjam a jammed weapon (vanilla behaviour);
+    -- fire-mode cycling on Shift+X comes with the fireModes feature.
+    if Events and Events.OnPressRackButton and Events.OnPressRackButton.Add then
+        local vanillaRack = ISReloadWeaponAction.OnPressRackButton
+        if Events.OnPressRackButton.Remove then
+            Events.OnPressRackButton.Remove(vanillaRack)
+        end
+        Events.OnPressRackButton.Add(function(player, gun, shift)
+            if not IgstrelState.isWeapon(gun) then
+                vanillaRack(player, gun, shift)
+                return
+            end
+            local jammed = gun:isJammed() and true or false
+            IgstrelShoot.log("rackKey weapon=" .. tostring(gun:getFullType())
+                .. " jammed=" .. tostring(jammed)
+                .. " shift=" .. tostring(shift))
+            if jammed then
+                vanillaRack(player, gun, shift)
+            elseif shift and gun:isSelectFire() then
+                vanillaRack(player, gun, shift)
+            end
+        end)
+    end
+
+    -- R (reload key): probe only for now (magazine swap on R comes later).
+    if Events and Events.OnPressReloadButton and Events.OnPressReloadButton.Add then
+        Events.OnPressReloadButton.Add(function(player, gun)
+            if IgstrelState.isWeapon(gun) then
+                IgstrelShoot.log("reloadKey weapon=" .. tostring(gun:getFullType())
+                    .. " jammed=" .. tostring(gun:isJammed() and true or false))
+            end
+        end)
+    end
+
     IgstrelConfig.log("hooks installed isClient=" .. tostring(isClient())
         .. " isServer=" .. tostring(isServer()))
 end

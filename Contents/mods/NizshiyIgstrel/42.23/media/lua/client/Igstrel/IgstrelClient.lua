@@ -351,7 +351,8 @@ local function weaponTooltipLines(weapon)
 
     local plan = IgstrelEnergy.planShot(weapon)
     local magOk, activeSlot, activeMag, activeData, activeReason = IgstrelMagazines.getActive(weapon, state)
-    local canFire = plan.ok and magOk
+    local jammed = weapon:isJammed() and true or false
+    local canFire = plan.ok and magOk and not jammed
     if canFire then
         table.insert(lines, {
             label = T("IGUI_Igstrel_Tip_Ready"),
@@ -361,7 +362,9 @@ local function weaponTooltipLines(weapon)
         })
     else
         local reason = nil
-        if not magOk then
+        if jammed then
+            reason = "jammed"
+        elseif not magOk then
             reason = activeReason or "no_magazine"
         elseif not plan.ok then
             reason = plan.reason
@@ -659,6 +662,18 @@ function IgstrelClient.onValidateContent(playerObj)
     IgstrelClient.sendCommand(playerObj, "validateContent", {})
 end
 
+function IgstrelClient.onDebugStatsTest(playerObj, weaponId)
+    IgstrelClient.sendCommand(playerObj, "debugStatsTest", { weaponId = weaponId })
+end
+
+function IgstrelClient.onDebugWeightTest(playerObj, weaponId)
+    IgstrelClient.sendCommand(playerObj, "debugWeightTest", { weaponId = weaponId })
+end
+
+function IgstrelClient.onDebugToggleJam(playerObj, weaponId)
+    IgstrelClient.sendCommand(playerObj, "debugToggleJam", { weaponId = weaponId })
+end
+
 function IgstrelClient.onDebugGiveMag(playerObj, weaponId)
     IgstrelClient.sendCommand(playerObj, "debugGiveMag", { weaponId = weaponId })
 end
@@ -902,6 +917,9 @@ local function addMagazineMenu(playerObj, context, weapon)
         context:addOption(T("IGUI_Igstrel_Context_Sync"), playerObj, IgstrelClient.onSync, weaponId)
         context:addOption(T("IGUI_Igstrel_Debug_SelfTest"), playerObj, IgstrelClient.onSelfTest)
         context:addOption(T("IGUI_Igstrel_Debug_ValidateContent"), playerObj, IgstrelClient.onValidateContent)
+        context:addOption(T("IGUI_Igstrel_Debug_StatsTest"), playerObj, IgstrelClient.onDebugStatsTest, weaponId)
+        context:addOption(T("IGUI_Igstrel_Debug_WeightTest"), playerObj, IgstrelClient.onDebugWeightTest, weaponId)
+        context:addOption(T("IGUI_Igstrel_Debug_ToggleJam"), playerObj, IgstrelClient.onDebugToggleJam, weaponId)
     end
 end
 
