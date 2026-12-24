@@ -1,6 +1,6 @@
 # Чек-лист Mod-2: система модификаций
 
-Статус: **реализовано в ветке `m1-mod-skeleton`, ждёт проверки в игре** (24.12.2026).
+Статус: **проверено в игре 24.12.2026** (выдержка лога — `docs/research/mod2/console-excerpt-2026-12-24.txt`).
 Границы этапа — [`PLAN.md`](PLAN.md) §8, [`MODIFICATIONS.md`](MODIFICATIONS.md) §3–§5, §9.
 
 ## 1. Что реализовано
@@ -65,7 +65,17 @@
 11. **Сохранение/загрузка.** После установки модов и АКБ сохранить/выйти/загрузить: установленные моды, `C`, заряд встроенной и доп. АКБ сохранились; окно модов и тултипы показывают то же состояние.
 12. **Повторный самотест энергии.** ПКМ → «Igstrel: самотест энергии» → `selfTest passed 16/16`.
 
-## 3. Известные ограничения Mod-2
+## 3. Результаты проверки (24.12.2026)
+
+Подтверждено по `console.txt` (см. `docs/research/mod2/console-excerpt-2026-12-24.txt`), ошибок Lua/скриптов по моду нет:
+
+- окно модов открывается для `Igstrel` и `IgstrelMk2` (`mods window open ... mode=station width=680 height=560`);
+- установка/снятие меняют `C`: `installMod EmitterTuned ... cost=120`, `removeMod EmitterTuned ... cost=100`, `installMod EmitterEco ... cost=85`, `removeMod EmitterEco ... cost=100`; устанавливаются `BatteryHolder` (100), `BatteryHolderII`, `BatteryHotSwap`, `Stabilizer` (120), `CoilOverdrive` (160), `EmitterAP` (185) — зависимости и конфликты отработали (Eco снят перед Tuned);
+- АКБ: `attachBattery ... IgstrelBattery45 charge=4500/4500 inCombat=false` в слоты `IgstrelBattery` и `IgstrelBattery2`, `detachBattery` возвращает АКБ;
+- выстрел с тремя источниками: `shot ... cost=185 alloc={builtin:62,IgstrelBattery:62,IgstrelBattery2:61}` (детерминированный остаток первому источнику), `builtin` уменьшается на 62 за выстрел; магазин `ammoLeft` 3→0, затем `canShoot=false reason=empty_magazine`;
+- `selfTest passed 16/16` после всех изменений.
+
+## 4. Известные ограничения Mod-2
 
 - `station`-режим доступен только как «Станция (тест)» при `DEBUG` (до Mod-4).
 - Эффекты модов на урон/отдачу/стабилизацию не применяются к ванильным статам — только `C` и слоты АКБ (остальное — после баланса).

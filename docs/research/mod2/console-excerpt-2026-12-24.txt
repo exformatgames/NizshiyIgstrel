@@ -1,0 +1,49 @@
+[Igstrel] selfTest passed 16/16
+[Igstrel] selfTest passed 16/16
+[Igstrel] hooks installed isClient=false isServer=false
+[Igstrel] client lua-load ok mod=NizshiyIgstrel version=1 isClient=false isServer=false
+[Igstrel] server lua-load ok mod=NizshiyIgstrel version=1 isClient=false isServer=false
+[Igstrel] selfTest passed 16/16
+[Igstrel] mods window open weapon=NizshiyIgstrel.IgstrelMk2 mode=station width=680 height=560
+[Igstrel] debugGiveMag type=NizshiyIgstrel.IgstrelMagRifleA id=1811053721
+[Igstrel] debugFillMag mag=NizshiyIgstrel.IgstrelMagRifleA type=Simple ammo=3/3
+[Igstrel] swapMag weapon=NizshiyIgstrel.IgstrelMk2 mag=NizshiyIgstrel.IgstrelMagRifleA ammo=3/3 ammoType=Simple
+[Igstrel] shot weapon=NizshiyIgstrel.IgstrelMk2 ammoType=Simple ammoLeft=2/3 cost=100 alloc={builtin:100} builtin=2900/3000
+[Igstrel] shot weapon=NizshiyIgstrel.IgstrelMk2 ammoType=Simple ammoLeft=1/3 cost=100 alloc={builtin:100} builtin=2800/3000
+[Igstrel] shot weapon=NizshiyIgstrel.IgstrelMk2 ammoType=Simple ammoLeft=0/3 cost=100 alloc={builtin:100} builtin=2700/3000
+[Igstrel] hit attacker=IsoPlayer{  Name:null,  ID:1078 } target=IsoZombie{  Name:null,  ID:1115  StateFlags:zombie.popman.ZombieStateFlags{ { Initialized, CanWalk, CanCrawlUnderVehicle }}} damage=3.866316318511963 weapon=NizshiyIgstrel.IgstrelMk2
+[Igstrel] canShoot=false weapon=NizshiyIgstrel.IgstrelMk2 reason=empty_magazine
+[Igstrel] mods window open weapon=NizshiyIgstrel.Igstrel mode=station width=680 height=560
+[Igstrel] mods window open weapon=NizshiyIgstrel.IgstrelMk2 mode=station width=680 height=560
+[Igstrel] installMod weapon=NizshiyIgstrel.IgstrelMk2 mod=IgstrelModBatteryHolder mode=station cost=100 installed=true
+[Igstrel] attachBattery weapon=NizshiyIgstrel.IgstrelMk2 slot=IgstrelBattery battery=NizshiyIgstrel.IgstrelBattery45 charge=4500/4500 inCombat=false
+[Igstrel] mods window open weapon=NizshiyIgstrel.Igstrel mode=station width=680 height=560
+[Igstrel] installMod weapon=NizshiyIgstrel.Igstrel mod=IgstrelModBatteryHolder mode=station cost=100 installed=true
+[Igstrel] mods window open weapon=NizshiyIgstrel.IgstrelMk2 mode=station width=680 height=560
+[Igstrel] installMod weapon=NizshiyIgstrel.IgstrelMk2 mod=IgstrelModEmitterTuned mode=station cost=120 installed=true
+[Igstrel] mods window open weapon=NizshiyIgstrel.IgstrelMk2 mode=station width=680 height=560
+[Igstrel] removeMod weapon=NizshiyIgstrel.IgstrelMk2 mod=IgstrelModEmitterTuned mode=station cost=100 installed=false
+[Igstrel] installMod weapon=NizshiyIgstrel.IgstrelMk2 mod=IgstrelModEmitterEco mode=station cost=85 installed=true
+[Igstrel] removeMod weapon=NizshiyIgstrel.IgstrelMk2 mod=IgstrelModEmitterEco mode=station cost=100 installed=false
+[Igstrel] installMod weapon=NizshiyIgstrel.IgstrelMk2 mod=IgstrelModEmitterTuned mode=station cost=120 installed=true
+[Igstrel] installMod weapon=NizshiyIgstrel.IgstrelMk2 mod=IgstrelModBatteryHolderII mode=station cost=120 installed=true
+[Igstrel] installMod weapon=NizshiyIgstrel.IgstrelMk2 mod=IgstrelModBatteryHotSwap mode=station cost=120 installed=true
+[Igstrel] installMod weapon=NizshiyIgstrel.IgstrelMk2 mod=IgstrelModStabilizer mode=station cost=120 installed=true
+[Igstrel] installMod weapon=NizshiyIgstrel.IgstrelMk2 mod=IgstrelModCoilOverdrive mode=station cost=160 installed=true
+[Igstrel] installMod weapon=NizshiyIgstrel.IgstrelMk2 mod=IgstrelModEmitterAP mode=station cost=185 installed=true
+[Igstrel] selfTest passed 16/16
+[Igstrel] attachBattery weapon=NizshiyIgstrel.IgstrelMk2 slot=IgstrelBattery2 battery=NizshiyIgstrel.IgstrelBattery45 charge=4500/4500 inCombat=false
+[Igstrel] detachBattery weapon=NizshiyIgstrel.IgstrelMk2 slot=IgstrelBattery battery=NizshiyIgstrel.IgstrelBattery45 inCombat=false
+[Igstrel] detachBattery weapon=NizshiyIgstrel.IgstrelMk2 slot=IgstrelBattery2 battery=NizshiyIgstrel.IgstrelBattery45 inCombat=false
+[Igstrel] attachBattery weapon=NizshiyIgstrel.IgstrelMk2 slot=IgstrelBattery battery=NizshiyIgstrel.IgstrelBattery45 charge=4500/4500 inCombat=false
+[Igstrel] attachBattery weapon=NizshiyIgstrel.IgstrelMk2 slot=IgstrelBattery2 battery=NizshiyIgstrel.IgstrelBattery45 charge=4500/4500 inCombat=false
+[Igstrel] removeMag weapon=NizshiyIgstrel.IgstrelMk2 mag=NizshiyIgstrel.IgstrelMagRifleA
+[Igstrel] debugFillMag mag=NizshiyIgstrel.IgstrelMagRifleA type=Explosive ammo=3/3
+[Igstrel] swapMag weapon=NizshiyIgstrel.IgstrelMk2 mag=NizshiyIgstrel.IgstrelMagRifleA ammo=3/3 ammoType=Explosive
+[Igstrel] shot weapon=NizshiyIgstrel.IgstrelMk2 ammoType=Explosive ammoLeft=2/3 cost=185 alloc={builtin:62,IgstrelBattery:62,IgstrelBattery2:61} builtin=2638/3000
+[Igstrel] hit attacker=IsoPlayer{  Name:null,  ID:1078 } target=IsoZombie{  Name:null,  ID:1113  StateFlags:zombie.popman.ZombieStateFlags{ { Initialized, CanWalk }}} damage=0.08260016143321991 weapon=NizshiyIgstrel.IgstrelMk2
+[Igstrel] shot weapon=NizshiyIgstrel.IgstrelMk2 ammoType=Explosive ammoLeft=1/3 cost=185 alloc={builtin:62,IgstrelBattery:62,IgstrelBattery2:61} builtin=2576/3000
+[Igstrel] hit attacker=IsoPlayer{  Name:null,  ID:1078 } target=IsoZombie{  Name:null,  ID:1113  StateFlags:zombie.popman.ZombieStateFlags{ { Initialized, CanWalk }}} damage=1.8081018924713135 weapon=NizshiyIgstrel.IgstrelMk2
+[Igstrel] shot weapon=NizshiyIgstrel.IgstrelMk2 ammoType=Explosive ammoLeft=0/3 cost=185 alloc={builtin:62,IgstrelBattery:62,IgstrelBattery2:61} builtin=2514/3000
+[Igstrel] hit attacker=IsoPlayer{  Name:null,  ID:1078 } target=IsoZombie{  Name:null,  ID:1117  StateFlags:zombie.popman.ZombieStateFlags{ { Initialized, CanWalk, CanCrawlUnderVehicle }}} damage=1.5828129053115845 weapon=NizshiyIgstrel.IgstrelMk2
+[Igstrel] canShoot=false weapon=NizshiyIgstrel.IgstrelMk2 reason=empty_magazine
