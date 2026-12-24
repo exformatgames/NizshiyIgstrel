@@ -59,6 +59,21 @@ IgstrelConfig.BATTERY_CAPACITIES = {
     ["NizshiyIgstrel.IgstrelBattery30"] = 3000,
     ["NizshiyIgstrel.IgstrelBattery45"] = 4500,
 }
+IgstrelConfig.BATTERY_ITEM_BY_CAPACITY = {
+    [1500] = "NizshiyIgstrel.IgstrelBattery15",
+    [3000] = "NizshiyIgstrel.IgstrelBattery30",
+    [4500] = "NizshiyIgstrel.IgstrelBattery45",
+}
+IgstrelConfig.DEFAULT_BATTERY_PART_TYPE = "IgstrelBattery"
+
+-- Installation modes (MODIFICATIONS 3).
+IgstrelConfig.FIELD_ACTION_TICKS = 25         -- field action duration (~1 second)
+IgstrelConfig.ELECTRICAL_MODE_ENABLED = true  -- optional "workbench anywhere" feature
+IgstrelConfig.ELECTRICAL_LEVEL_THRESHOLD = 5  -- Perks.Electricity level
+-- Temporary until Mod-4 adds physical station objects: allows testing the
+-- "station" mode from the UI while DEBUG is on.
+IgstrelConfig.STATION_ACCESS_DEBUG = true
+IgstrelConfig.IN_COMBAT_MOD_ID = "IgstrelModBatteryHotSwap"
 
 function IgstrelConfig.log(message)
     print("[Igstrel] " .. tostring(message))

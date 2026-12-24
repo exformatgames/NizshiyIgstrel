@@ -13,6 +13,8 @@ require "Igstrel/IgstrelState"
 require "Igstrel/IgstrelEnergy"
 require "Igstrel/IgstrelMagazines"
 require "Igstrel/IgstrelAmmo"
+require "Igstrel/IgstrelMods"
+require "Igstrel/IgstrelInstall"
 require "Igstrel/IgstrelShoot"
 require "Igstrel/IgstrelHooks"
 
@@ -103,10 +105,25 @@ function IgstrelServer.buildSnapshot(weapon)
         reason = plan.reason or "not_enough_energy"
     end
 
+    local batteries = {}
+    for _, slotDef in ipairs(IgstrelConfig.BATTERY_SLOTS) do
+        local part = IgstrelInstall.getBatteryPart(weapon, slotDef.slot)
+        if part then
+            local info = IgstrelEnergy.readBattery(part)
+            if info then
+                batteries[slotDef.slot] = {
+                    capacity = info.capacity,
+                    charge = info.charge,
+                }
+            end
+        end
+    end
+
     local snapshot = {
         weaponId = weapon:getID(),
         state = IgstrelServer.copyValue(state),
         mag = magData and IgstrelServer.copyValue(magData) or nil,
+        batteries = batteries,
         hasMagazine = mag ~= nil,
         cost = cost,
         canFire = canFire,
@@ -251,6 +268,98 @@ function IgstrelServer.dispatchCommand(player, command, args)
             return true, "ok"
         end
         return false, "weapon_not_found"
+    elseif command == "installMod" or command == "removeMod" then
+        local weapon = IgstrelServer.findInventoryItem(player, args.weaponId)
+        if not IgstrelState.isWeapon(weapon) then
+            log(tostring(command) .. " rejected: weapon not found id=" .. tostring(args.weaponId))
+            return false, "weapon_not_found"
+        end
+        local mode = args.mode
+        local ok, reason, detail
+        if command == "installMod" then
+            ok, reason, detail = IgstrelInstall.install(weapon, args.modId, mode, player)
+        else
+            ok, reason, detail = IgstrelInstall.remove(weapon, args.modId, mode, player)
+        end
+        if not ok then
+            log(tostring(command) .. " rejected weapon=" .. tostring(weapon:getFullType())
+                .. " mod=" .. tostring(args.modId) .. " mode=" .. tostring(mode)
+                .. " reason=" .. tostring(reason) .. " detail=" .. tostring(detail))
+            IgstrelServer.pushState(player, weapon)
+            return false, reason
+        end
+        local state = IgstrelState.normalize(weapon)
+        log(tostring(command) .. " weapon=" .. tostring(weapon:getFullType())
+            .. " mod=" .. tostring(args.modId) .. " mode=" .. tostring(mode)
+            .. " cost=" .. tostring(IgstrelEnergy.getShotCost(weapon))
+            .. " installed=" .. tostring(state and state.mods and state.mods[args.modId] == true))
+        IgstrelServer.pushState(player, weapon)
+        return true, "ok"
+    elseif command == "attachBattery" then
+        local weapon = IgstrelServer.findInventoryItem(player, args.weaponId)
+        if not IgstrelState.isWeapon(weapon) then
+            log("attachBattery rejected: weapon not found id=" .. tostring(args.weaponId))
+            return false, "weapon_not_found"
+        end
+        local battery = IgstrelServer.findInventoryItem(player, args.batteryId)
+        local inCombat = IgstrelInstall.isInCombat(player)
+        local ok, reason = IgstrelInstall.attachBattery(player, weapon, args.slot, battery, inCombat)
+        if not ok then
+            log("attachBattery rejected weapon=" .. tostring(weapon:getFullType())
+                .. " slot=" .. tostring(args.slot)
+                .. " reason=" .. tostring(reason)
+                .. " inCombat=" .. tostring(inCombat))
+            IgstrelServer.pushState(player, weapon)
+            return false, reason
+        end
+        local info = IgstrelEnergy.readBattery(battery)
+        log("attachBattery weapon=" .. tostring(weapon:getFullType())
+            .. " slot=" .. tostring(args.slot)
+            .. " battery=" .. tostring(battery:getFullType())
+            .. " charge=" .. tostring(info and info.charge or 0) .. "/" .. tostring(info and info.capacity or 0)
+            .. " inCombat=" .. tostring(inCombat))
+        IgstrelServer.pushState(player, weapon)
+        return true, "ok"
+    elseif command == "detachBattery" then
+        local weapon = IgstrelServer.findInventoryItem(player, args.weaponId)
+        if not IgstrelState.isWeapon(weapon) then
+            log("detachBattery rejected: weapon not found id=" .. tostring(args.weaponId))
+            return false, "weapon_not_found"
+        end
+        local inCombat = IgstrelInstall.isInCombat(player)
+        local part, reason = IgstrelInstall.detachBattery(player, weapon, args.slot, inCombat)
+        if not part then
+            log("detachBattery rejected weapon=" .. tostring(weapon:getFullType())
+                .. " slot=" .. tostring(args.slot)
+                .. " reason=" .. tostring(reason)
+                .. " inCombat=" .. tostring(inCombat))
+            IgstrelServer.pushState(player, weapon)
+            return false, reason
+        end
+        log("detachBattery weapon=" .. tostring(weapon:getFullType())
+            .. " slot=" .. tostring(args.slot)
+            .. " battery=" .. tostring(part:getFullType())
+            .. " inCombat=" .. tostring(inCombat))
+        IgstrelServer.pushState(player, weapon)
+        return true, "ok"
+    elseif command == "debugGiveBattery" then
+        if not IgstrelConfig.DEBUG then
+            return false, "debug_disabled"
+        end
+        local capacity = tonumber(args.capacity)
+        local itemType = capacity and IgstrelConfig.BATTERY_ITEM_BY_CAPACITY[capacity] or nil
+        if not itemType then
+            return false, "bad_capacity"
+        end
+        local item = player:getInventory():AddItem(itemType)
+        if not item then
+            return false, "add_failed"
+        end
+        local data = IgstrelInstall.normalizeBattery(item)
+        log("debugGiveBattery type=" .. tostring(itemType)
+            .. " id=" .. tostring(item:getID())
+            .. " charge=" .. tostring(data and data.charge or 0) .. "/" .. tostring(data and data.capacity or 0))
+        return true, "ok"
     elseif command == "selfTest" then
         local ok, passed, total, message = IgstrelEnergy.selfTest()
         log("selfTest " .. tostring(message))

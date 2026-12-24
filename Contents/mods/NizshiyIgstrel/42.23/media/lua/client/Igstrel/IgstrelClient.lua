@@ -8,6 +8,8 @@ require "Igstrel/IgstrelState"
 require "Igstrel/IgstrelEnergy"
 require "Igstrel/IgstrelMagazines"
 require "Igstrel/IgstrelAmmo"
+require "Igstrel/IgstrelMods"
+require "Igstrel/IgstrelInstall"
 require "Igstrel/IgstrelShoot"
 require "Igstrel/IgstrelHooks"
 
@@ -116,6 +118,8 @@ local function findInventoryItem(player, itemId)
     return item
 end
 
+IgstrelClient.findInventoryItem = findInventoryItem
+
 function IgstrelClient.onServerState(snapshot)
     if type(snapshot) ~= "table" then
         return
@@ -139,6 +143,21 @@ function IgstrelClient.onServerState(snapshot)
     local mag = IgstrelMagazines.getAttached(weapon)
     if mag and type(snapshot.mag) == "table" then
         mag:getModData().Igstrel = snapshot.mag
+    end
+    if type(snapshot.batteries) == "table" then
+        for slot, info in pairs(snapshot.batteries) do
+            local part = IgstrelInstall.getBatteryPart(weapon, slot)
+            if part and type(info) == "table" then
+                part:getModData().Igstrel = {
+                    version = 1,
+                    capacity = info.capacity,
+                    charge = info.charge,
+                }
+            end
+        end
+    end
+    if IgstrelModsUI ~= nil and type(IgstrelModsUI.onStateUpdated) == "function" then
+        IgstrelModsUI.onStateUpdated()
     end
 end
 
@@ -243,6 +262,21 @@ local function weaponTooltipLines(weapon)
         label = T("IGUI_Igstrel_Tip_ShotCost"),
         value = formatCost(cost),
     })
+
+    local installedNames = {}
+    if type(state.mods) == "table" then
+        for _, mod in ipairs(IgstrelMods.list()) do
+            if state.mods[mod.id] then
+                table.insert(installedNames, T(mod.nameKey))
+            end
+        end
+    end
+    if #installedNames > 0 then
+        table.insert(lines, {
+            label = T("IGUI_Igstrel_Tip_Mods"),
+            value = table.concat(installedNames, ", "),
+        })
+    end
 
     local mag = IgstrelMagazines.getAttached(weapon)
     local magData = nil
@@ -550,6 +584,99 @@ function IgstrelClient.onDebugFillMag(playerObj, magId, ammoType)
     IgstrelClient.sendCommand(playerObj, "debugFillMag", { magId = magId, ammoType = ammoType })
 end
 
+function IgstrelClient.onOpenModsWindow(playerObj, weaponId)
+    local weapon = IgstrelClient.findInventoryItem(playerObj, weaponId)
+    if weapon and IgstrelModsUI and type(IgstrelModsUI.open) == "function" then
+        IgstrelModsUI.open(playerObj, weapon)
+    end
+end
+
+function IgstrelClient.onAttachBattery(playerObj, weaponId, slot, batteryId)
+    IgstrelClient.sendCommand(playerObj, "attachBattery", {
+        weaponId = weaponId,
+        slot = slot,
+        batteryId = batteryId,
+    })
+end
+
+function IgstrelClient.onDetachBattery(playerObj, weaponId, slot)
+    IgstrelClient.sendCommand(playerObj, "detachBattery", {
+        weaponId = weaponId,
+        slot = slot,
+    })
+end
+
+function IgstrelClient.onDebugGiveBattery(playerObj, capacity)
+    IgstrelClient.sendCommand(playerObj, "debugGiveBattery", { capacity = capacity })
+end
+
+local function addBatteryMenu(playerObj, context, weapon)
+    local state = IgstrelState.normalize(weapon)
+    if not state or type(state.mods) ~= "table" then
+        return
+    end
+    local inCombat = IgstrelInstall.isInCombat(playerObj)
+    local hasHolder = false
+    for _, slotDef in ipairs(IgstrelConfig.BATTERY_SLOTS) do
+        if state.mods[slotDef.modId] then
+            hasHolder = true
+            break
+        end
+    end
+    if not hasHolder then
+        return
+    end
+
+    local option = context:addOption(T("IGUI_Igstrel_Context_Battery"), playerObj, nil)
+    local subMenu = ISContextMenu:getNew(context)
+    context:addSubMenu(option, subMenu)
+
+    for _, slotDef in ipairs(IgstrelConfig.BATTERY_SLOTS) do
+        if state.mods[slotDef.modId] then
+            local holderMod = IgstrelMods.LIST[slotDef.modId]
+            local slotLabel = holderMod and T(holderMod.nameKey) or slotDef.slot
+            local part = IgstrelInstall.getBatteryPart(weapon, slotDef.slot)
+            local canSwap, swapReason = IgstrelInstall.canSwapBattery(weapon, slotDef.slot, inCombat, playerObj)
+            if part then
+                local info = IgstrelEnergy.readBattery(part)
+                local label = T("IGUI_Igstrel_Context_BatteryRemove") .. " — " .. slotLabel
+                    .. " (" .. formatEnergy(info.charge, info.capacity) .. ")"
+                if not canSwap then
+                    label = label .. " [" .. reasonText(swapReason) .. "]"
+                end
+                local removeOption = subMenu:addOption(label, playerObj, IgstrelClient.onDetachBattery,
+                    weapon:getID(), slotDef.slot)
+                if not canSwap then
+                    removeOption.notAvailable = true
+                end
+            else
+                local insertOption = subMenu:addOption(T("IGUI_Igstrel_Context_BatteryInsert") .. " — " .. slotLabel,
+                    playerObj, nil)
+                local batteryMenu = ISContextMenu:getNew(subMenu)
+                subMenu:addSubMenu(insertOption, batteryMenu)
+                local found = 0
+                forEachInventoryItem(playerObj:getInventory(), function(item)
+                    if IgstrelInstall.isBatteryItem(item) then
+                        found = found + 1
+                        local info = IgstrelEnergy.readBattery(item)
+                        local label = tostring(item:getName()) .. " ("
+                            .. formatEnergy(info.charge, info.capacity) .. ")"
+                        local batteryOption = batteryMenu:addOption(label, playerObj, IgstrelClient.onAttachBattery,
+                            weapon:getID(), slotDef.slot, item:getID())
+                        if not canSwap then
+                            batteryOption.notAvailable = true
+                        end
+                    end
+                end)
+                if found == 0 then
+                    local noneOption = batteryMenu:addOption(T("IGUI_Igstrel_Context_NoBatteries"), playerObj, nil)
+                    noneOption.notAvailable = true
+                end
+            end
+        end
+    end
+end
+
 local function addMagazineMenu(playerObj, context, weapon)
     local weaponId = weapon:getID()
     local state = IgstrelState.normalize(weapon)
@@ -589,8 +716,19 @@ local function addMagazineMenu(playerObj, context, weapon)
         end
     end
 
+    context:addOption(T("IGUI_Igstrel_Context_Mods") .. " (" .. tostring(weaponName) .. ")",
+        playerObj, IgstrelClient.onOpenModsWindow, weaponId)
+    addBatteryMenu(playerObj, context, weapon)
+
     if IgstrelConfig.DEBUG then
         context:addOption(T("IGUI_Igstrel_Debug_GiveMag"), playerObj, IgstrelClient.onDebugGiveMag, weaponId)
+        local batteryOption = context:addOption(T("IGUI_Igstrel_Debug_GiveBattery"), playerObj, nil)
+        local batteryMenu = ISContextMenu:getNew(context)
+        context:addSubMenu(batteryOption, batteryMenu)
+        for _, capacity in ipairs({ 15, 30, 45 }) do
+            batteryMenu:addOption(tostring(capacity) .. " " .. T("IGUI_Igstrel_Unit"), playerObj,
+                IgstrelClient.onDebugGiveBattery, capacity)
+        end
         context:addOption(T("IGUI_Igstrel_Context_Sync"), playerObj, IgstrelClient.onSync, weaponId)
         context:addOption(T("IGUI_Igstrel_Debug_SelfTest"), playerObj, IgstrelClient.onSelfTest)
     end
@@ -738,6 +876,8 @@ end
 
 Events.OnFillInventoryObjectContextMenu.Add(onFillInventoryObjectContextMenu)
 Events.OnGameStart.Add(onGameStart)
+
+require "Igstrel/IgstrelModsUI"
 
 -- Install hooks early if the UI modules are already available at load time.
 installTooltipHook()

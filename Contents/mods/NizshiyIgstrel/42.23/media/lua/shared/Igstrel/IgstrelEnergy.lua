@@ -75,12 +75,12 @@ function IgstrelEnergy.readBattery(item)
     return { capacity = capacity, charge = charge }
 end
 
--- Cost modifiers from installed mods: additive percents and flat centi shifts.
-function IgstrelEnergy.getCostModifiers(state)
+-- Cost modifiers for a mods table: additive percents and flat centi shifts.
+function IgstrelEnergy.getCostModifiersFromMods(mods)
     local percent = 0
     local flat = 0
-    if state and type(state.mods) == "table" then
-        for modId, installed in pairs(state.mods) do
+    if type(mods) == "table" then
+        for modId, installed in pairs(mods) do
             if installed then
                 local mod = IgstrelMods.LIST[modId]
                 if mod then
@@ -93,18 +93,38 @@ function IgstrelEnergy.getCostModifiers(state)
     return percent, flat
 end
 
-function IgstrelEnergy.getShotCost(weapon)
-    local state = IgstrelState.normalize(weapon)
+-- Cost modifiers from installed mods on the weapon state.
+function IgstrelEnergy.getCostModifiers(state)
+    if not state then
+        return 0, 0
+    end
+    return IgstrelEnergy.getCostModifiersFromMods(state.mods)
+end
+
+-- Shot cost based on state with an optional mods override (for UI preview).
+function IgstrelEnergy.getShotCostWithMods(state, modsOverride)
     if not state then
         return IgstrelConfig.BASE_SHOT_COST
     end
-    local percent, flat = IgstrelEnergy.getCostModifiers(state)
+    local mods = modsOverride
+    if mods == nil then
+        mods = state.mods
+    end
+    local percent, flat = IgstrelEnergy.getCostModifiersFromMods(mods)
     local cost = IgstrelConfig.BASE_SHOT_COST * (100 + percent) / 100 + flat
     cost = math.floor(cost + 0.5)
     if cost < IgstrelConfig.MIN_SHOT_COST then
         cost = IgstrelConfig.MIN_SHOT_COST
     end
     return cost
+end
+
+function IgstrelEnergy.getShotCost(weapon)
+    local state = IgstrelState.normalize(weapon)
+    if not state then
+        return IgstrelConfig.BASE_SHOT_COST
+    end
+    return IgstrelEnergy.getShotCostWithMods(state, state.mods)
 end
 
 -- Ordered list of energy sources: built-in battery first, then battery holders.

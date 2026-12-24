@@ -290,10 +290,12 @@ module NizshiyIgstrel
     {
         DisplayName = Igstrel Battery (15),
         DisplayCategory = WeaponPart,
-        ItemType = base:normal,
+        ItemType = base:weaponpart,
         Weight = 0.2,
         Icon = IgstrelBattery,
         MetalValue = 5.0,
+        PartType = IgstrelBattery,
+        MountOn = NizshiyIgstrel.Igstrel;NizshiyIgstrel.IgstrelMk2,
         Tags = base:hasmetal,
     }
 
@@ -301,10 +303,12 @@ module NizshiyIgstrel
     {
         DisplayName = Igstrel Battery (30),
         DisplayCategory = WeaponPart,
-        ItemType = base:normal,
+        ItemType = base:weaponpart,
         Weight = 0.35,
         Icon = IgstrelBattery,
         MetalValue = 8.0,
+        PartType = IgstrelBattery,
+        MountOn = NizshiyIgstrel.Igstrel;NizshiyIgstrel.IgstrelMk2,
         Tags = base:hasmetal,
     }
 
@@ -312,10 +316,12 @@ module NizshiyIgstrel
     {
         DisplayName = Igstrel Battery (45),
         DisplayCategory = WeaponPart,
-        ItemType = base:normal,
+        ItemType = base:weaponpart,
         Weight = 0.5,
         Icon = IgstrelBattery,
         MetalValue = 12.0,
+        PartType = IgstrelBattery,
+        MountOn = NizshiyIgstrel.Igstrel;NizshiyIgstrel.IgstrelMk2,
         Tags = base:hasmetal,
     }
 
@@ -381,7 +387,7 @@ module NizshiyIgstrel
         DisplayCategory = WeaponPart,
         ItemType = base:normal,
         Weight = 0.1,
-        Icon = IgstrelMod,
+        Icon = IgstrelModEmitterTuned,
         MetalValue = 4.0,
         Tags = base:hasmetal,
     }
@@ -392,7 +398,7 @@ module NizshiyIgstrel
         DisplayCategory = WeaponPart,
         ItemType = base:normal,
         Weight = 0.1,
-        Icon = IgstrelMod,
+        Icon = IgstrelModEmitterEco,
         MetalValue = 4.0,
         Tags = base:hasmetal,
     }
@@ -403,7 +409,7 @@ module NizshiyIgstrel
         DisplayCategory = WeaponPart,
         ItemType = base:normal,
         Weight = 0.15,
-        Icon = IgstrelMod,
+        Icon = IgstrelModEmitterAP,
         MetalValue = 6.0,
         Tags = base:hasmetal,
     }
@@ -414,7 +420,7 @@ module NizshiyIgstrel
         DisplayCategory = WeaponPart,
         ItemType = base:normal,
         Weight = 0.15,
-        Icon = IgstrelMod,
+        Icon = IgstrelModCoilEfficient,
         MetalValue = 5.0,
         Tags = base:hasmetal,
     }
@@ -425,7 +431,7 @@ module NizshiyIgstrel
         DisplayCategory = WeaponPart,
         ItemType = base:normal,
         Weight = 0.2,
-        Icon = IgstrelMod,
+        Icon = IgstrelModCoilOverdrive,
         MetalValue = 7.0,
         Tags = base:hasmetal,
     }
@@ -436,7 +442,7 @@ module NizshiyIgstrel
         DisplayCategory = WeaponPart,
         ItemType = base:normal,
         Weight = 0.15,
-        Icon = IgstrelMod,
+        Icon = IgstrelModBatteryHolder,
         MetalValue = 5.0,
         Tags = base:hasmetal,
     }
@@ -447,7 +453,7 @@ module NizshiyIgstrel
         DisplayCategory = WeaponPart,
         ItemType = base:normal,
         Weight = 0.2,
-        Icon = IgstrelMod,
+        Icon = IgstrelModBatteryHolderII,
         MetalValue = 7.0,
         Tags = base:hasmetal,
     }
@@ -458,7 +464,7 @@ module NizshiyIgstrel
         DisplayCategory = WeaponPart,
         ItemType = base:normal,
         Weight = 0.1,
-        Icon = IgstrelMod,
+        Icon = IgstrelModBatteryHotSwap,
         MetalValue = 5.0,
         Tags = base:hasmetal,
     }
@@ -469,7 +475,7 @@ module NizshiyIgstrel
         DisplayCategory = WeaponPart,
         ItemType = base:normal,
         Weight = 0.2,
-        Icon = IgstrelMod,
+        Icon = IgstrelModStabilizer,
         MetalValue = 5.0,
         Tags = base:hasmetal,
     }
