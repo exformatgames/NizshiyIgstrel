@@ -3,6 +3,8 @@
 Практическое руководство по добавлению навесного оборудования и предметов в мод «Низший: Игстрел».
 Все данные лежат в `Contents/mods/NizshiyIgstrel/42.23/` и `common/`, логика — в Lua-модулях `shared/Igstrel/`.
 Правила игры — в [`IGSTREL_RULES.md`](IGSTREL_RULES.md), общая техника — в [`MODIFICATIONS.md`](MODIFICATIONS.md).
+Готовые заготовки для копирования — в [`templates/`](templates/README.md) (`mod_entry.lua`, `caliber_entry.lua`, `body_entry.lua`, `item_scripts.txt`, `translations.txt`).
+Автопроверка контента — debug-пункт «Igstrel: проверить контент» на оружии или строки `[Igstrel] contentCheck ...` в `console.txt` при загрузке (см. §9.1).
 
 ## 0. Общие правила и где что лежит
 
@@ -302,7 +304,26 @@ item IgstrelBodyRifleLight
 
 ## 9. Проверка после добавления
 
-1. Запустить игру с модом и открыть `%UserProfile%\Zomboid\console.txt`: не должно быть ошибок парсинга скриптов/JSON и Lua-ошибок по `NizshiyIgstrel`.
+### 9.1. Автопроверка контента (`IgstrelContent.validate`)
+
+При загрузке серверного Lua (при `DEBUG = true`) и по команде из debug-меню **«Igstrel: проверить контент»** (ПКМ по оружию) запускается `shared/Igstrel/IgstrelContent.lua`:
+
+- в логе: `[Igstrel] contentCheck OK errors=0 warnings=0 checkedItems=...`; при проблемах — `contentCheck FAILED ...` и строки `contentCheck error: ...` / `contentCheck warn: ...`;
+- что проверяется:
+  - `IgstrelMods.ORDER` ↔ `LIST` (дубли, пропуски, `id`), обязательные поля модов, ссылки `requiresAll`/`requiresAny`/`conflicts` на существующие моды, `exclusiveGroup`, `platforms`/`compatibleBodies`/`compatibleCalibers`, `caliberId` (существует и поддерживается хотя бы одним совместимым корпусом), `batterySlot` (зарегистрирован в `IgstrelConfig.BATTERY_SLOTS` для этого мода), `hotSwap`/`fieldTool`/числовые поля/`stationPrice`;
+  - калибры: `nameKey`, `capacity`, `ammoPrefix`, `magazineType` ↔ `MAG_TO_CALIBER`, существование предмета магазина, наличие всех 4 типов патронов по схеме `IgstrelAmmo<ammoPrefix><Type>`;
+  - типы патронов: `TYPES` ↔ `ORDER`, `nameKey`;
+  - корпуса: `nameKey`, `itemType`, платформа, калибры (существуют), `dualMagazine`/`allowRemoveLoadedMag`, предупреждение `allowRemoveLoadedMag` без `dualMagazine`;
+  - платформы: `itemType`, `WEAPON_TO_PLATFORM` ↔ `PLATFORMS`, `defaultBody` (существует, та же платформа), `defaultCaliber` поддерживается корпусом, `fixedCaliber`;
+  - АКБ: `BATTERY_CAPACITIES` ↔ `BATTERY_ITEM_BY_CAPACITY` ↔ скрипты предметов, ёмкость кратна 100 (иначе предупреждение), `BATTERY_SLOTS` ↔ `batterySlot` мода, уникальность слотов;
+  - каталог станции: уникальность, существование предметов, положительная цена;
+  - переводы (если в текущем контексте доступен `getText`): `nameKey`/`descriptionKey`/`branchKey` модов, названия калибров/патронов/корпусов, ключи `ItemName` для всех предметов каталога/модов/калибров/корпусов/АКБ/оружия;
+  - у каждого предмета из проверяемых таблиц есть `Icon` в скрипте (наличие самого PNG-файла проверяется глазами/сверкой `Item_*.png`).
+- Автопроверка не заменяет проверку в игре: она ловит ошибки данных/ссылок/скриптов/переводов, но не тестирует поведение (установку, выстрел, станцию) — см. чек-листы этапов.
+
+### 9.2. Ручная проверка
+
+1. Запустить игру с модом и открыть `%UserProfile%\Zomboid\console.txt`: не должно быть ошибок парсинга скриптов/JSON и Lua-ошибок по `NizshiyIgstrel`, а `contentCheck` должен быть `OK`.
 2. Найти новый предмет в debug-спавне: иконка не «?», название переведено (RU/EN).
 3. Для мода: ПКМ по оружию → «Модификации» — мод в списке, статус/причина корректны, предпросмотр `C` и эффектов; установить/снять (станция/поле/электрика), проверить зависимости/конфликты/цену, лог `installMod`/`stationModAction`.
 4. Для магазина/патронов/калибра: выдать магазин, снарядить **только на станции**, вставить, выстрелить; проверить старые магазины после смены калибра.
@@ -321,3 +342,15 @@ item IgstrelBodyRifleLight
 - Новый корпус/калибр не добавлен в `calibers` корпуса — калибр/мод будут недоступны (`incompatible_caliber`).
 - Новый слот АКБ не добавлен в `IgstrelConfig.BATTERY_SLOTS` — энергия не увидит источник, меню «Доп. АКБ» не покажет слот.
 - Цена/лут добавлены только в один язык/контейнер; лут не проверен на новом мире.
+
+## 11. Шаблоны
+
+В `docs/templates/` лежат готовые заготовки:
+- `mod_entry.lua` — запись мода для `IgstrelMods.LIST` (+ напоминание про `ORDER`);
+- `caliber_entry.lua` — калибр, маг/патроны и мод-калибр;
+- `body_entry.lua` — корпус;
+- `item_scripts.txt` — скрипты предметов (мод, магазин, патроны, АКБ, корпус);
+- `translations.txt` — ключи `ItemName.json` и `IG_UI.json` для RU/EN;
+- `templates/README.md` — порядок работы и список плейсхолдеров.
+
+Скопируйте нужные блоки в файлы мода, замените `<...>`, запустите игру и проверьте `contentCheck`.

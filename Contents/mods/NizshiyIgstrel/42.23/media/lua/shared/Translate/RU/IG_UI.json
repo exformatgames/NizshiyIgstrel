@@ -151,6 +151,7 @@
     "IGUI_Igstrel_Context_PlaceStation": "Установить станцию «Игстрел»",
     "IGUI_Igstrel_Debug_GiveStation": "Igstrel: выдать станцию (тест)",
     "IGUI_Igstrel_Debug_GiveCredits": "Igstrel: +1000 кредитов (тест)",
+    "IGUI_Igstrel_Debug_ValidateContent": "Igstrel: проверить контент",
     "IGUI_Igstrel_Station_Open": "Станция «Игстрел»",
     "IGUI_Igstrel_Station_Title": "Станция «Игстрел»",
     "IGUI_Igstrel_Station_Credits": "Кредиты Системы",

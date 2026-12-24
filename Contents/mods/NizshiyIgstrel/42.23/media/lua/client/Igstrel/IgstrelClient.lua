@@ -655,6 +655,10 @@ function IgstrelClient.onSelfTest(playerObj)
     IgstrelClient.sendCommand(playerObj, "selfTest", {})
 end
 
+function IgstrelClient.onValidateContent(playerObj)
+    IgstrelClient.sendCommand(playerObj, "validateContent", {})
+end
+
 function IgstrelClient.onDebugGiveMag(playerObj, weaponId)
     IgstrelClient.sendCommand(playerObj, "debugGiveMag", { weaponId = weaponId })
 end
@@ -897,6 +901,7 @@ local function addMagazineMenu(playerObj, context, weapon)
         context:addOption(T("IGUI_Igstrel_Debug_GiveCredits"), playerObj, IgstrelClient.onDebugGiveCredits)
         context:addOption(T("IGUI_Igstrel_Context_Sync"), playerObj, IgstrelClient.onSync, weaponId)
         context:addOption(T("IGUI_Igstrel_Debug_SelfTest"), playerObj, IgstrelClient.onSelfTest)
+        context:addOption(T("IGUI_Igstrel_Debug_ValidateContent"), playerObj, IgstrelClient.onValidateContent)
     end
 end
 

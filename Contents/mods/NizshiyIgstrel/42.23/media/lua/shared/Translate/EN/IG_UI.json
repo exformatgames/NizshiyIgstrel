@@ -151,6 +151,7 @@
     "IGUI_Igstrel_Context_PlaceStation": "Place Igstrel Station",
     "IGUI_Igstrel_Debug_GiveStation": "Igstrel: give station (test)",
     "IGUI_Igstrel_Debug_GiveCredits": "Igstrel: +1000 credits (test)",
+    "IGUI_Igstrel_Debug_ValidateContent": "Igstrel: validate content",
     "IGUI_Igstrel_Station_Open": "Igstrel Station",
     "IGUI_Igstrel_Station_Title": "Igstrel Station",
     "IGUI_Igstrel_Station_Credits": "System credits",

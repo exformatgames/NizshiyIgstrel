@@ -18,6 +18,7 @@ require "Igstrel/IgstrelMods"
 require "Igstrel/IgstrelEconomy"
 require "Igstrel/IgstrelInstall"
 require "Igstrel/IgstrelStation"
+require "Igstrel/IgstrelContent"
 require "Igstrel/IgstrelShoot"
 require "Igstrel/IgstrelHooks"
 
@@ -620,6 +621,9 @@ function IgstrelServer.dispatchCommand(player, command, args)
         local ok, passed, total, message = IgstrelEnergy.selfTest()
         log("selfTest " .. tostring(message))
         return ok, message
+    elseif command == "validateContent" then
+        local ok, errors, warnings = IgstrelContent.report(log)
+        return ok, "errors=" .. tostring(errors) .. " warnings=" .. tostring(warnings)
     elseif command == "debugGiveMag" then
         if not IgstrelConfig.DEBUG then
             return false, "debug_disabled"
@@ -675,6 +679,12 @@ log("server lua-load ok mod=" .. tostring(IgstrelConfig.MOD_ID)
     .. " version=" .. tostring(IgstrelConfig.VERSION)
     .. " isClient=" .. tostring(isClient())
     .. " isServer=" .. tostring(isServer()))
+
+-- Content self-check on load (structural + translations); full report is also
+-- available from the debug context menu ("Igstrel: проверить контент").
+if IgstrelConfig.DEBUG then
+    IgstrelContent.report(log)
+end
 
 IgstrelHooks.install()
 

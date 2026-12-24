@@ -1,0 +1,510 @@
+-- Nizshiy: Igstrel - content self-check (Mod-4).
+-- Validates data tables (mods/calibers/ammo/bodies/config/economy) against item
+-- scripts and translations. Runs on server load (summary in log) and on demand
+-- from the debug context menu ("Igstrel: проверить контент").
+-- Content guide: docs/CONTENT_GUIDE.md; templates: docs/templates/.
+
+require "Igstrel/IgstrelConfig"
+require "Igstrel/IgstrelMods"
+require "Igstrel/IgstrelCalibers"
+require "Igstrel/IgstrelAmmo"
+require "Igstrel/IgstrelBodies"
+require "Igstrel/IgstrelEconomy"
+
+IgstrelContent = IgstrelContent or {}
+
+local function addIssue(issues, severity, message)
+    table.insert(issues, { severity = severity, message = message })
+end
+
+local scriptLookupAvailable = nil
+
+local function scriptLookupWorks()
+    if scriptLookupAvailable ~= nil then
+        return scriptLookupAvailable
+    end
+    if getScriptManager == nil then
+        scriptLookupAvailable = false
+        return false
+    end
+    local ok, script = pcall(function()
+        return getScriptManager():getItem("Base.Screwdriver")
+    end)
+    scriptLookupAvailable = ok and script ~= nil
+    return scriptLookupAvailable
+end
+
+local function itemExists(itemType)
+    if type(itemType) ~= "string" or itemType == "" then
+        return false
+    end
+    if not scriptLookupWorks() then
+        return true
+    end
+    local ok, script = pcall(function()
+        return getScriptManager():getItem(itemType)
+    end)
+    return ok and script ~= nil
+end
+
+local function itemIcon(itemType)
+    if not scriptLookupWorks() then
+        return "unknown"
+    end
+    local ok, icon = pcall(function()
+        local script = getScriptManager():getItem(itemType)
+        return script and script:getIcon() or nil
+    end)
+    if ok then
+        return icon
+    end
+    return nil
+end
+
+local function translationLookupWorks()
+    if getText == nil then
+        return false
+    end
+    local ok, text = pcall(function()
+        return getText("IGUI_Igstrel_Caliber_Pistol")
+    end)
+    return ok and text ~= nil and text ~= "" and text ~= "IGUI_Igstrel_Caliber_Pistol"
+end
+
+local function itemNameLookupWorks()
+    if getText == nil then
+        return false
+    end
+    local ok, text = pcall(function()
+        return getText("Base.Screwdriver")
+    end)
+    return ok and text ~= nil and text ~= "" and text ~= "Base.Screwdriver"
+end
+
+local function hasTranslation(key)
+    if type(key) ~= "string" or key == "" then
+        return false
+    end
+    if getText == nil then
+        return true
+    end
+    local ok, text = pcall(function()
+        return getText(key)
+    end)
+    return ok and text ~= nil and text ~= "" and text ~= key
+end
+
+local function checkItem(issues, itemType, context)
+    if type(itemType) ~= "string" or itemType == "" then
+        addIssue(issues, "error", context .. ": missing itemType")
+        return
+    end
+    if not itemExists(itemType) then
+        addIssue(issues, "error", context .. ": item script not found for " .. itemType)
+        return
+    end
+    local icon = itemIcon(itemType)
+    if icon == nil or icon == "" then
+        addIssue(issues, "error", context .. ": item " .. itemType .. " has no Icon")
+    end
+end
+
+local function checkListField(issues, list, valid, context, fieldName)
+    if type(list) ~= "table" then
+        return
+    end
+    for _, value in ipairs(list) do
+        if type(valid) == "table" then
+            if not valid[value] then
+                addIssue(issues, "error", context .. ": unknown " .. fieldName .. " reference " .. tostring(value))
+            end
+        elseif valid == "mods" then
+            if not IgstrelMods.LIST[value] then
+                addIssue(issues, "error", context .. ": unknown " .. fieldName .. " reference " .. tostring(value))
+            end
+        end
+    end
+end
+
+function IgstrelContent.validate()
+    local issues = {}
+    local translationOk = translationLookupWorks()
+    local itemNameOk = itemNameLookupWorks()
+    local checkedItemNames = {}
+
+    local function checkTranslation(key, context)
+        if not translationOk then
+            return
+        end
+        if not hasTranslation(key) then
+            addIssue(issues, "error", context .. ": missing translation key " .. tostring(key))
+        end
+    end
+
+    local function checkItemName(itemType)
+        if not itemNameOk or checkedItemNames[itemType] then
+            return
+        end
+        checkedItemNames[itemType] = true
+        if not hasTranslation(itemType) then
+            addIssue(issues, "warn", "ItemName: missing translation for " .. tostring(itemType))
+        end
+    end
+
+    -- ===================== Mods =====================
+    local orderSeen = {}
+    if type(IgstrelMods.ORDER) ~= "table" or #IgstrelMods.ORDER == 0 then
+        addIssue(issues, "error", "IgstrelMods.ORDER is empty")
+    else
+        for _, modId in ipairs(IgstrelMods.ORDER) do
+            if orderSeen[modId] then
+                addIssue(issues, "error", "IgstrelMods.ORDER: duplicate entry " .. tostring(modId))
+            end
+            orderSeen[modId] = true
+            if not IgstrelMods.LIST[modId] then
+                addIssue(issues, "error", "IgstrelMods.ORDER: " .. tostring(modId) .. " not found in IgstrelMods.LIST")
+            end
+        end
+    end
+
+    for modId, mod in pairs(IgstrelMods.LIST) do
+        local context = "mod " .. tostring(modId)
+        if not orderSeen[modId] then
+            addIssue(issues, "error", context .. ": not listed in IgstrelMods.ORDER (will not appear in the mods window)")
+        end
+        if mod.id ~= modId then
+            addIssue(issues, "error", context .. ": id field mismatch (" .. tostring(mod.id) .. ")")
+        end
+        if type(mod.nameKey) ~= "string" or mod.nameKey == "" then
+            addIssue(issues, "error", context .. ": missing nameKey")
+        else
+            checkTranslation(mod.nameKey, context)
+        end
+        if type(mod.descriptionKey) ~= "string" or mod.descriptionKey == "" then
+            addIssue(issues, "error", context .. ": missing descriptionKey")
+        else
+            checkTranslation(mod.descriptionKey, context)
+        end
+        if type(mod.branchKey) ~= "string" or mod.branchKey == "" then
+            addIssue(issues, "error", context .. ": missing branchKey")
+        else
+            checkTranslation(mod.branchKey, context)
+        end
+        checkItem(issues, mod.itemType, context)
+        checkItemName(mod.itemType)
+
+        if mod.hotSwap == nil then
+            addIssue(issues, "error", context .. ": hotSwap is not set")
+        end
+        if mod.fieldTool ~= nil and mod.fieldTool ~= "none" and mod.fieldTool ~= "screwdriver" then
+            addIssue(issues, "error", context .. ": unknown fieldTool " .. tostring(mod.fieldTool))
+        end
+        if mod.costModifierPercent ~= nil and type(mod.costModifierPercent) ~= "number" then
+            addIssue(issues, "error", context .. ": costModifierPercent must be a number")
+        end
+        if mod.costModifierFlat ~= nil and type(mod.costModifierFlat) ~= "number" then
+            addIssue(issues, "error", context .. ": costModifierFlat must be a number")
+        end
+        if mod.stationPrice ~= nil and (type(mod.stationPrice) ~= "number" or mod.stationPrice < 0) then
+            addIssue(issues, "error", context .. ": stationPrice must be a non-negative number")
+        end
+
+        checkListField(issues, mod.requiresAll, "mods", context, "requiresAll")
+        checkListField(issues, mod.requiresAny, "mods", context, "requiresAny")
+        checkListField(issues, mod.conflicts, "mods", context, "conflicts")
+        for _, listName in ipairs({ "requiresAll", "requiresAny", "conflicts" }) do
+            if type(mod[listName]) == "table" then
+                for _, refId in ipairs(mod[listName]) do
+                    if refId == modId then
+                        addIssue(issues, "error", context .. ": " .. listName .. " references itself")
+                    end
+                end
+            end
+        end
+
+        checkListField(issues, mod.compatibleBodies, IgstrelBodies.LIST, context, "compatibleBodies")
+        checkListField(issues, mod.compatibleCalibers, IgstrelCalibers.LIST, context, "compatibleCalibers")
+        checkListField(issues, mod.platforms, IgstrelConfig.PLATFORMS, context, "platforms")
+
+        if mod.caliberId ~= nil then
+            if not IgstrelCalibers.isValid(mod.caliberId) then
+                addIssue(issues, "error", context .. ": unknown caliberId " .. tostring(mod.caliberId))
+            else
+                local supportedBySomeBody = false
+                for _, body in pairs(IgstrelBodies.LIST) do
+                    if (not mod.compatibleBodies or IgstrelContent.listContains and IgstrelContent.listContains(mod.compatibleBodies, body.id))
+                        and body.calibers then
+                        for _, c in ipairs(body.calibers) do
+                            if c == mod.caliberId then
+                                supportedBySomeBody = true
+                                break
+                            end
+                        end
+                    end
+                    if supportedBySomeBody then
+                        break
+                    end
+                end
+                if not supportedBySomeBody then
+                    addIssue(issues, "error", context .. ": caliberId " .. tostring(mod.caliberId)
+                        .. " is not supported by any compatible body")
+                end
+            end
+        end
+
+        if mod.batterySlot ~= nil then
+            local found = false
+            for _, slotDef in ipairs(IgstrelConfig.BATTERY_SLOTS) do
+                if slotDef.modId == modId and slotDef.slot == mod.batterySlot then
+                    found = true
+                    break
+                end
+            end
+            if not found then
+                addIssue(issues, "error", context .. ": batterySlot " .. tostring(mod.batterySlot)
+                    .. " not registered in IgstrelConfig.BATTERY_SLOTS for this mod")
+            end
+        end
+    end
+
+    -- ===================== Calibers & ammo items =====================
+    for caliberId, caliber in pairs(IgstrelCalibers.LIST) do
+        local context = "caliber " .. tostring(caliberId)
+        if caliber.id ~= caliberId then
+            addIssue(issues, "error", context .. ": id field mismatch")
+        end
+        if type(caliber.nameKey) ~= "string" or caliber.nameKey == "" then
+            addIssue(issues, "error", context .. ": missing nameKey")
+        else
+            checkTranslation(caliber.nameKey, context)
+        end
+        if type(caliber.capacity) ~= "number" or caliber.capacity <= 0 then
+            addIssue(issues, "error", context .. ": capacity must be a positive number")
+        end
+        if type(caliber.ammoPrefix) ~= "string" or caliber.ammoPrefix == "" then
+            addIssue(issues, "error", context .. ": missing ammoPrefix")
+        end
+        checkItem(issues, caliber.magazineType, context .. " magazine")
+        checkItemName(caliber.magazineType)
+        if IgstrelCalibers.MAG_TO_CALIBER[caliber.magazineType] ~= caliberId then
+            addIssue(issues, "error", context .. ": MAG_TO_CALIBER does not map " .. tostring(caliber.magazineType)
+                .. " back to " .. tostring(caliberId))
+        end
+        for _, ammoTypeId in ipairs(IgstrelAmmo.ORDER) do
+            local ammoItem = IgstrelAmmo.getItemType(caliberId, ammoTypeId)
+            if not ammoItem then
+                addIssue(issues, "error", context .. ": cannot build ammo item type for ammo type " .. tostring(ammoTypeId))
+            else
+                checkItem(issues, ammoItem, context .. " ammo " .. tostring(ammoTypeId))
+                checkItemName(ammoItem)
+            end
+        end
+    end
+    for magType, caliberId in pairs(IgstrelCalibers.MAG_TO_CALIBER) do
+        local caliber = IgstrelCalibers.LIST[caliberId]
+        if not caliber then
+            addIssue(issues, "error", "MAG_TO_CALIBER: " .. tostring(magType) .. " references unknown caliber " .. tostring(caliberId))
+        elseif caliber.magazineType ~= magType then
+            addIssue(issues, "error", "MAG_TO_CALIBER: " .. tostring(magType) .. " differs from caliber.magazineType")
+        end
+        checkItem(issues, magType, "magazine item " .. tostring(magType))
+    end
+
+    -- ===================== Ammo types =====================
+    local ammoOrderSeen = {}
+    for _, typeId in ipairs(IgstrelAmmo.ORDER) do
+        ammoOrderSeen[typeId] = true
+        if not IgstrelAmmo.TYPES[typeId] then
+            addIssue(issues, "error", "IgstrelAmmo.ORDER: unknown ammo type " .. tostring(typeId))
+        end
+    end
+    for typeId, ammo in pairs(IgstrelAmmo.TYPES) do
+        local context = "ammo type " .. tostring(typeId)
+        if ammo.id ~= typeId then
+            addIssue(issues, "error", context .. ": id field mismatch")
+        end
+        if not ammoOrderSeen[typeId] then
+            addIssue(issues, "error", context .. ": not listed in IgstrelAmmo.ORDER")
+        end
+        if type(ammo.nameKey) ~= "string" or ammo.nameKey == "" then
+            addIssue(issues, "error", context .. ": missing nameKey")
+        else
+            checkTranslation(ammo.nameKey, context)
+        end
+    end
+
+    -- ===================== Bodies =====================
+    for bodyId, body in pairs(IgstrelBodies.LIST) do
+        local context = "body " .. tostring(bodyId)
+        if body.id ~= bodyId then
+            addIssue(issues, "error", context .. ": id field mismatch")
+        end
+        if type(body.nameKey) ~= "string" or body.nameKey == "" then
+            addIssue(issues, "error", context .. ": missing nameKey")
+        else
+            checkTranslation(body.nameKey, context)
+        end
+        checkItem(issues, body.itemType, context)
+        checkItemName(body.itemType)
+        if not IgstrelConfig.PLATFORMS[body.platform] then
+            addIssue(issues, "error", context .. ": unknown platform " .. tostring(body.platform))
+        end
+        if type(body.calibers) ~= "table" or #body.calibers == 0 then
+            addIssue(issues, "error", context .. ": calibers list is empty")
+        else
+            for _, caliberId in ipairs(body.calibers) do
+                if not IgstrelCalibers.isValid(caliberId) then
+                    addIssue(issues, "error", context .. ": unknown caliber " .. tostring(caliberId))
+                end
+            end
+        end
+        if body.dualMagazine == nil then
+            addIssue(issues, "error", context .. ": dualMagazine is not set")
+        end
+        if body.allowRemoveLoadedMag == nil then
+            addIssue(issues, "error", context .. ": allowRemoveLoadedMag is not set")
+        end
+        if body.allowRemoveLoadedMag and not body.dualMagazine then
+            addIssue(issues, "warn", context .. ": allowRemoveLoadedMag has no effect without dualMagazine")
+        end
+    end
+
+    -- ===================== Config: platforms, batteries =====================
+    for platformId, platform in pairs(IgstrelConfig.PLATFORMS) do
+        local context = "platform " .. tostring(platformId)
+        if platform.id ~= platformId then
+            addIssue(issues, "error", context .. ": id field mismatch")
+        end
+        checkItem(issues, platform.itemType, context)
+        checkItemName(platform.itemType)
+        if IgstrelConfig.WEAPON_TO_PLATFORM[platform.itemType] ~= platformId then
+            addIssue(issues, "error", context .. ": WEAPON_TO_PLATFORM does not map " .. tostring(platform.itemType)
+                .. " back to " .. tostring(platformId))
+        end
+        local defaultBody = IgstrelBodies.get(platform.defaultBody)
+        if not defaultBody then
+            addIssue(issues, "error", context .. ": defaultBody " .. tostring(platform.defaultBody) .. " not found")
+        else
+            if defaultBody.platform ~= platformId then
+                addIssue(issues, "error", context .. ": defaultBody platform mismatch")
+            end
+            local caliberOk = false
+            for _, c in ipairs(defaultBody.calibers or {}) do
+                if c == platform.defaultCaliber then
+                    caliberOk = true
+                    break
+                end
+            end
+            if not caliberOk then
+                addIssue(issues, "error", context .. ": defaultCaliber " .. tostring(platform.defaultCaliber)
+                    .. " is not supported by defaultBody")
+            end
+        end
+        if platform.fixedCaliber and not IgstrelCalibers.isValid(platform.fixedCaliber) then
+            addIssue(issues, "error", context .. ": unknown fixedCaliber " .. tostring(platform.fixedCaliber))
+        end
+    end
+    for itemType, platformId in pairs(IgstrelConfig.WEAPON_TO_PLATFORM) do
+        if not IgstrelConfig.PLATFORMS[platformId] then
+            addIssue(issues, "error", "WEAPON_TO_PLATFORM: " .. tostring(itemType) .. " references unknown platform " .. tostring(platformId))
+        elseif IgstrelConfig.PLATFORMS[platformId].itemType ~= itemType then
+            addIssue(issues, "error", "WEAPON_TO_PLATFORM: " .. tostring(itemType) .. " differs from platform.itemType")
+        end
+        checkItem(issues, itemType, "weapon " .. tostring(itemType))
+        checkItemName(itemType)
+    end
+
+    local capacitiesSeen = {}
+    for itemType, capacity in pairs(IgstrelConfig.BATTERY_CAPACITIES) do
+        local context = "battery " .. tostring(itemType)
+        checkItem(issues, itemType, context)
+        checkItemName(itemType)
+        if type(capacity) ~= "number" or capacity <= 0 then
+            addIssue(issues, "error", context .. ": capacity must be a positive number")
+        else
+            if capacity % 100 ~= 0 then
+                addIssue(issues, "warn", context .. ": capacity " .. tostring(capacity) .. " is not a whole number of units (1 unit = 100)")
+            end
+            capacitiesSeen[capacity] = itemType
+            if IgstrelConfig.BATTERY_ITEM_BY_CAPACITY[capacity] ~= itemType then
+                addIssue(issues, "error", context .. ": BATTERY_ITEM_BY_CAPACITY[" .. tostring(capacity) .. "] mismatch")
+            end
+        end
+    end
+    for capacity, itemType in pairs(IgstrelConfig.BATTERY_ITEM_BY_CAPACITY) do
+        if IgstrelConfig.BATTERY_CAPACITIES[itemType] ~= capacity then
+            addIssue(issues, "error", "BATTERY_ITEM_BY_CAPACITY[" .. tostring(capacity) .. "] references "
+                .. tostring(itemType) .. " with a different/absent capacity")
+        end
+    end
+
+    local slotNamesSeen = {}
+    for _, slotDef in ipairs(IgstrelConfig.BATTERY_SLOTS) do
+        local context = "BATTERY_SLOTS " .. tostring(slotDef.slot)
+        if slotNamesSeen[slotDef.slot] then
+            addIssue(issues, "error", context .. ": duplicate slot name")
+        end
+        slotNamesSeen[slotDef.slot] = true
+        local mod = IgstrelMods.LIST[slotDef.modId]
+        if not mod then
+            addIssue(issues, "error", context .. ": unknown modId " .. tostring(slotDef.modId))
+        elseif mod.batterySlot ~= slotDef.slot then
+            addIssue(issues, "error", context .. ": mod " .. tostring(slotDef.modId) .. " has batterySlot "
+                .. tostring(mod.batterySlot) .. " instead of " .. tostring(slotDef.slot))
+        end
+    end
+
+    -- ===================== Economy catalog =====================
+    local catalogSeen = {}
+    for _, entry in ipairs(IgstrelEconomy.CATALOG or {}) do
+        local context = "catalog " .. tostring(entry.itemType)
+        if catalogSeen[entry.itemType] then
+            addIssue(issues, "error", context .. ": duplicate catalog entry")
+        end
+        catalogSeen[entry.itemType] = true
+        checkItem(issues, entry.itemType, context)
+        checkItemName(entry.itemType)
+        if type(entry.price) ~= "number" or entry.price <= 0 then
+            addIssue(issues, "error", context .. ": price must be a positive number")
+        end
+    end
+
+    local errors = 0
+    local warnings = 0
+    for _, issue in ipairs(issues) do
+        if issue.severity == "error" then
+            errors = errors + 1
+        else
+            warnings = warnings + 1
+        end
+    end
+    return errors == 0, errors, warnings, issues
+end
+
+function IgstrelContent.listContains(list, value)
+    if type(list) ~= "table" then
+        return false
+    end
+    for _, item in ipairs(list) do
+        if item == value then
+            return true
+        end
+    end
+    return false
+end
+
+-- Runs validation and prints a report through the provided log function.
+function IgstrelContent.report(log)
+    local ok, errors, warnings, issues = IgstrelContent.validate()
+    if log then
+        log("contentCheck " .. (ok and "OK" or "FAILED")
+            .. " errors=" .. tostring(errors) .. " warnings=" .. tostring(warnings)
+            .. " checkedItems=" .. tostring(#IgstrelEconomy.CATALOG or 0))
+        for _, issue in ipairs(issues) do
+            log("contentCheck " .. issue.severity .. ": " .. issue.message)
+        end
+    end
+    return ok, errors, warnings, issues
+end
+
+return IgstrelContent
