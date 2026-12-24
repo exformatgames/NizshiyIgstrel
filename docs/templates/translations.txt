@@ -27,14 +27,14 @@
 // ---------- IG_UI.json: мод, ветка, калибр, корпус ----------
 // RU:
 "IGUI_Igstrel_Mod_<Name>": "<Имя мода>",
-"IGUI_Igstrel_ModDesc_<Name>": "Описание эффекта мода (например: Контур: C -5%).",
+"IGUI_Igstrel_ModDesc_<Name>": "Описание эффекта мода (например: Контур: C -5%%). ВАЖНО: литеральный процент пишите как %%",
 "IGUI_Igstrel_Branch_<Branch>": "<Ветка>",
 "IGUI_Igstrel_Caliber_Rifle<X>": "Винтовочный <X>",
 "IGUI_Igstrel_Body_<Name>": "Корпус: <Имя корпуса>",
 
 // EN:
 "IGUI_Igstrel_Mod_<Name>": "<Name text>",
-"IGUI_Igstrel_ModDesc_<Name>": "Mod effect description (e.g. Coil: C -5%).",
+"IGUI_Igstrel_ModDesc_<Name>": "Mod effect description (e.g. Coil: C -5%%). NOTE: write literal percent as %%",
 "IGUI_Igstrel_Branch_<Branch>": "<Branch>",
 "IGUI_Igstrel_Caliber_Rifle<X>": "Rifle <X>",
 "IGUI_Igstrel_Body_<Name>": "Body: <Name text>",
