@@ -19,6 +19,7 @@ require "Igstrel/IgstrelStats"
 require "Igstrel/IgstrelStation"
 require "Igstrel/IgstrelShoot"
 require "Igstrel/IgstrelHooks"
+require "Igstrel/IgstrelPacks"
 
 require "ISUI/ISToolTipInv"
 require "ISUI/ISInventoryPane"
@@ -31,6 +32,10 @@ if IgstrelClient.booted then
     return IgstrelClient
 end
 IgstrelClient.booted = true
+
+-- Generated content packs register their tables in shared Lua. Merge them
+-- before any base data is used by the client UI.
+IgstrelPacks.apply()
 
 local MOD_ID = IgstrelConfig.MOD_ID
 

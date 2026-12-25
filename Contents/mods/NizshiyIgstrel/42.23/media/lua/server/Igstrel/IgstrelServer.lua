@@ -19,6 +19,7 @@ require "Igstrel/IgstrelEconomy"
 require "Igstrel/IgstrelInstall"
 require "Igstrel/IgstrelStation"
 require "Igstrel/IgstrelContent"
+require "Igstrel/IgstrelPacks"
 require "Igstrel/IgstrelStats"
 require "Igstrel/IgstrelShoot"
 require "Igstrel/IgstrelHooks"
@@ -29,6 +30,10 @@ if IgstrelServer.booted then
     return IgstrelServer
 end
 IgstrelServer.booted = true
+
+-- Generated content packs register their tables in shared Lua. Merge them
+-- before any base data is used or validated.
+IgstrelPacks.apply()
 
 local MOD_ID = IgstrelConfig.MOD_ID
 
