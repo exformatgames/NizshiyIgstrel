@@ -17,6 +17,7 @@ import { countIssues, formatIssue } from "../core/diagnostics.js";
 import {
     FIELD_DESCRIPTORS,
     ITEM_TYPE_INFO,
+    MODIFIER_INFO,
     SUPPORTED_TYPES,
     TYPE_FIELD_DESCRIPTORS,
     TYPE_TOP_FIELDS,
@@ -37,8 +38,8 @@ const repoBaseModDir = path.join(repoRoot, "Contents", "mods", "NizshiyIgstrel")
 const MAX_BODY_BYTES = 4 * 1024 * 1024;
 const MIME = {
     ".html": "text/html; charset=utf-8",
-    ".js": "text/javascript; charset=utf-8",
     ".css": "text/css; charset=utf-8",
+    ".js": "text/javascript; charset=utf-8",
     ".json": "application/json; charset=utf-8",
     ".png": "image/png",
     ".svg": "image/svg+xml",
@@ -209,13 +210,56 @@ function describe(context, packInput) {
         base: {
             branches: BASE_CONTRACT.branches,
             modifiers: BASE_CONTRACT.modifiers,
+            modifierInfo: MODIFIER_INFO,
             grants: BASE_CONTRACT.grants,
             slotTypes: BASE_CONTRACT.slotTypes,
             platforms: BASE_CONTRACT.platforms,
             lootContainers: BASE_CONTRACT.lootContainers,
             icons: listBaseIcons(),
         },
+        calibers: knownCalibers(repoBaseModDir),
     };
+}
+
+/** Caliber IDs available for suggestions: base data plus any pack in the repo. */
+function knownCalibers(baseDir) {
+    const ids = new Set(Array.isArray(BASE_CONTRACT.calibers) ? BASE_CONTRACT.calibers : []);
+    try {
+        const lua = fs.readFileSync(path.join(baseDir, "42.23", "media", "lua", "shared", "Igstrel",
+            "IgstrelCalibers.lua"), "utf8");
+        const listStart = lua.indexOf("IgstrelCalibers.LIST");
+        const block = listStart >= 0 ? lua.slice(listStart) : lua;
+        const regex = /^\s{4}([A-Za-z0-9_.-]+)\s*=\s*\{/gm;
+        let match;
+        while ((match = regex.exec(block)) !== null) {
+            ids.add(match[1]);
+        }
+    } catch {
+        // base checkout may be absent; snapshot is enough
+    }
+    try {
+        const packsDir = path.join(path.dirname(baseDir), "..", "..", "packs");
+        if (fs.existsSync(packsDir)) {
+            for (const entry of fs.readdirSync(packsDir, { withFileTypes: true })) {
+                if (!entry.isDirectory()) continue;
+                const packFile = path.join(packsDir, entry.name, "pack.json");
+                if (!fs.existsSync(packFile)) continue;
+                try {
+                    const pack = JSON.parse(fs.readFileSync(packFile, "utf8").replace(/^\uFEFF/, ""));
+                    for (const item of pack?.items ?? []) {
+                        if (item?.type === "caliber" && typeof item.id === "string") {
+                            ids.add(item.id);
+                        }
+                    }
+                } catch {
+                    // skip broken pack
+                }
+            }
+        }
+    } catch {
+        // no packs dir
+    }
+    return [...ids].sort();
 }
 
 function summarizeIssues(issues) {
@@ -520,6 +564,9 @@ export function createUiServer(options = {}) {
                 }
             }
 
+            if (pathname === "/shared/model-ops.js" && req.method === "GET") {
+                return serveShared(res, "model-ops.js");
+            }
             if (pathname === "/" && req.method === "GET") {
                 return serveStatic(res, "index.html");
             }
@@ -531,6 +578,22 @@ export function createUiServer(options = {}) {
             return sendJson(res, 500, { ok: false, error: `Внутренняя ошибка: ${cause.message}` });
         }
     });
+
+    function serveShared(res, name) {
+        // Only whitelisted pure modules from src/ui/ are exposed to the browser.
+        const allowed = new Map([["model-ops.js", path.join(here, "model-ops.js")]]);
+        const target = allowed.get(name);
+        if (!target) {
+            return sendText(res, 404, "Not found");
+        }
+        try {
+            const data = fs.readFileSync(target);
+            res.writeHead(200, { "Content-Type": "text/javascript; charset=utf-8", "Content-Length": data.length, "Cache-Control": "no-store" });
+            return res.end(data);
+        } catch {
+            return sendText(res, 404, "Not found");
+        }
+    }
 
     function serveStatic(res, relative) {
         const target = path.resolve(publicDir, ...relative.split("/"));

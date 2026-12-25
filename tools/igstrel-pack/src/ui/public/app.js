@@ -4,9 +4,27 @@
  * saves pack.json and compiles through /api/compile.
  */
 
+import {
+    addCaliber,
+    adjustSlot,
+    effectiveBranches,
+    fireModeDisabledReason,
+    normalizeRules,
+    removeCaliber,
+    setModifierValue,
+    slotRows,
+    slotsSummary,
+    toggleBranch,
+    toggleGrant,
+    toggleModifier,
+    toggleRule,
+} from "/shared/model-ops.js";
+
 const $ = (id) => document.getElementById(id);
 
 const state = {
+    openSections: {},
+    typeStash: new WeakMap(),
     pack: null,
     packFile: "",
     describe: null,
@@ -308,6 +326,439 @@ function renderValueField(container, { key, value, path, descriptor, onChange, o
     control.append(input);
 }
 
+/* -------------------- special widgets: lists / slots / rules -------------------- */
+
+function renderStringListField(container, { key, value, path, descriptor, onChange }) {
+    const list = Array.isArray(value) ? value.slice() : [];
+    const group = document.createElement("div");
+    group.className = "span2 localized-group";
+    const caption = document.createElement("span");
+    caption.className = "group-caption";
+    caption.textContent = descriptor?.required ? `${descriptor?.label || key} *` : (descriptor?.label || key);
+    group.append(caption);
+
+    const wrap = document.createElement("div");
+    wrap.className = "list-editor";
+
+    const addArea = document.createElement("div");
+    addArea.className = "list-add";
+    const input = document.createElement("input");
+    input.type = "text";
+    input.spellcheck = false;
+    input.placeholder = descriptor?.itemLabel ? `Название (${descriptor.itemLabel})` : "Название";
+    const datalistId = `${fieldDomId(path)}-suggestions`;
+    const datalist = document.createElement("datalist");
+    datalist.id = datalistId;
+    for (const suggestion of descriptor?.suggestionsData ?? []) {
+        const option = document.createElement("option");
+        option.value = suggestion;
+        datalist.append(option);
+    }
+    input.setAttribute("list", datalistId);
+    const addButton = document.createElement("button");
+    addButton.type = "button";
+    addButton.className = "primary";
+    addButton.textContent = "+";
+    addButton.title = "Добавить";
+    addArea.append(input, addButton, datalist);
+    wrap.append(addArea);
+
+    const message = document.createElement("div");
+    message.className = "field-error hidden";
+    wrap.append(message);
+
+    const listBox = document.createElement("ul");
+    listBox.className = "chip-list";
+    listBox.dataset.fieldKey = path;
+    listBox.dataset.listBox = "true";
+    wrap.append(listBox);
+
+    const setError = (text) => {
+        if (text) {
+            message.textContent = text;
+            message.classList.remove("hidden");
+            input.classList.add("invalid");
+        } else {
+            message.textContent = "";
+            message.classList.add("hidden");
+            input.classList.remove("invalid");
+        }
+    };
+
+    const renderList = () => {
+        listBox.innerHTML = "";
+        if (list.length === 0) {
+            const empty = document.createElement("li");
+            empty.className = "muted small";
+            empty.textContent = "Пока ничего не добавлено.";
+            listBox.append(empty);
+            return;
+        }
+        list.forEach((entry, index) => {
+            const li = document.createElement("li");
+            const name = document.createElement("span");
+            name.className = "chip-name";
+            name.textContent = entry;
+            const remove = document.createElement("button");
+            remove.type = "button";
+            remove.className = "danger chip-remove";
+            remove.title = "Удалить";
+            remove.textContent = "Удалить";
+            remove.addEventListener("click", () => {
+                const next = removeCaliber(list, index);
+                list.length = 0;
+                list.push(...next);
+                setError(null);
+                renderList();
+                onChange(list.slice());
+            });
+            li.append(name, remove);
+            listBox.append(li);
+        });
+    };
+
+    const add = () => {
+        const result = addCaliber(list, input.value);
+        if (result.error) {
+            setError(result.error);
+            return;
+        }
+        list.length = 0;
+        list.push(...result.list);
+        input.value = "";
+        setError(null);
+        renderList();
+        onChange(list.slice());
+        input.focus();
+    };
+    addButton.addEventListener("click", add);
+    input.addEventListener("keydown", (event) => {
+        if (event.key === "Enter") {
+            event.preventDefault();
+            add();
+        }
+    });
+    input.addEventListener("input", () => setError(null));
+
+    renderList();
+    group.append(wrap);
+    container.append(group);
+}
+
+function renderSlotCountsField(container, { key, value, path, descriptor, onChange }) {
+    const knownSlots = state.describe?.base?.slotTypes ?? [];
+    const group = document.createElement("div");
+    group.className = "span2 localized-group";
+    const caption = document.createElement("span");
+    caption.className = "group-caption";
+    caption.textContent = descriptor?.label || key;
+    group.append(caption);
+
+    const wrap = document.createElement("div");
+    wrap.className = "slot-editor";
+    wrap.dataset.fieldKey = path;
+    group.append(wrap);
+    const summary = document.createElement("span");
+    summary.className = "field-hint";
+    group.append(summary);
+
+    let current = value && typeof value === "object" && !Array.isArray(value) ? { ...value } : {};
+
+    const rowNodes = new Map();
+    for (const row of slotRows(current, knownSlots)) {
+        const line = document.createElement("div");
+        line.className = "slot-row";
+        line.dataset.slotKey = row.key;
+        const label = document.createElement("span");
+        label.className = "slot-label";
+        label.textContent = row.key;
+        const minus = document.createElement("button");
+        minus.type = "button";
+        minus.className = "step-btn";
+        minus.textContent = "−";
+        minus.title = "Уменьшить";
+        const count = document.createElement("span");
+        count.className = "slot-count";
+        const plus = document.createElement("button");
+        plus.type = "button";
+        plus.className = "step-btn";
+        plus.textContent = "+";
+        plus.title = "Увеличить";
+        const apply = (delta) => {
+            current = adjustSlot(current, row.key, delta, knownSlots);
+            sync();
+            onChange({ ...current });
+        };
+        minus.addEventListener("click", () => apply(-1));
+        plus.addEventListener("click", () => apply(1));
+        line.append(label, minus, count, plus);
+        wrap.append(line);
+        rowNodes.set(row.key, { minus, count });
+    }
+
+    const sync = () => {
+        const rows = slotRows(current, knownSlots);
+        for (const row of rows) {
+            const node = rowNodes.get(row.key);
+            if (!node) continue;
+            node.count.textContent = String(row.count);
+            node.minus.disabled = row.count <= 0;
+        }
+        summary.textContent = slotsSummary(current, knownSlots) || "все слоты 0";
+    };
+    sync();
+    container.append(group);
+}
+
+function renderBodyRulesField(container, { key, value, path, descriptor, onChange }) {
+    const group = document.createElement("div");
+    group.className = "span2 localized-group";
+    const caption = document.createElement("span");
+    caption.className = "group-caption";
+    caption.textContent = descriptor?.label || key;
+    group.append(caption);
+    const box = document.createElement("div");
+    box.className = "checkbox-list";
+    box.dataset.fieldKey = path;
+    group.append(box);
+
+    const message = document.createElement("div");
+    message.className = "field-error hidden";
+    group.append(message);
+    const hint = document.createElement("div");
+    hint.className = "field-hint rules-hint";
+    hint.textContent = "Нужно выбрать хотя бы один режим огня: Single или Auto.";
+    group.append(hint);
+    const showMessage = (text) => {
+        if (text) {
+            message.textContent = text;
+            message.classList.remove("hidden");
+        } else {
+            message.textContent = "";
+            message.classList.add("hidden");
+        }
+    };
+
+    let current = normalizeRules(value);
+    const render = (errorText = null) => {
+        box.innerHTML = "";
+        const items = [
+            { id: "allowLoadedMagSwap", label: "Разрешить снятие/замену непустого магазина (allowLoadedMagSwap)" },
+            { id: "batteryHotSwap", label: "Горячая замена АКБ (batteryHotSwap)" },
+            { id: "Single", label: "Режим огня Single (одиночный)" },
+            { id: "Auto", label: "Режим огня Auto (автоматический)" },
+        ];
+        for (const item of items) {
+            const isFireMode = item.id === "Single" || item.id === "Auto";
+            const checked = isFireMode ? current.fireModes.includes(item.id) : current[item.id] === true;
+            const label = document.createElement("label");
+            label.className = "checkbox";
+            const input = document.createElement("input");
+            input.type = "checkbox";
+            input.checked = checked;
+            if (isFireMode) {
+                input.dataset.fireMode = item.id;
+                const reason = fireModeDisabledReason(current, item.id);
+                if (reason) {
+                    input.disabled = true;
+                    input.title = reason;
+                }
+            } else {
+                input.dataset.rule = item.id;
+            }
+            input.addEventListener("change", () => {
+                const result = toggleRule(current, item.id, input.checked);
+                current = result.rules;
+                render(result.error ?? null);
+                if (result.error) {
+                    return;
+                }
+                onChange({ ...current });
+            });
+            const text = document.createElement("span");
+            text.textContent = item.label;
+            label.append(input, text);
+            if (isFireMode) {
+                const reason = fireModeDisabledReason(current, item.id);
+                if (reason) {
+                    text.title = reason;
+                }
+            }
+            box.append(label);
+        }
+        if (errorText || current.fireModes.length === 0) {
+            showMessage(errorText || "Нужно выбрать хотя бы один режим огня.");
+        } else {
+            showMessage(null);
+        }
+    };
+    render();
+    container.append(group);
+}
+
+function renderModifiersField(container, { key, value, path, descriptor, onChange }) {
+    const modifierKeys = state.describe?.base?.modifiers ?? [];
+    const infoMap = state.describe?.base?.modifierInfo ?? {};
+    const group = document.createElement("div");
+    group.className = "span2 localized-group";
+    const caption = document.createElement("span");
+    caption.className = "group-caption";
+    caption.textContent = descriptor?.label || key;
+    group.append(caption);
+    const listBox = document.createElement("div");
+    listBox.className = "modifier-list";
+    listBox.dataset.fieldKey = path;
+    group.append(listBox);
+    const summary = document.createElement("span");
+    summary.className = "field-hint";
+    group.append(summary);
+
+    const source = value && typeof value === "object" && !Array.isArray(value) ? value : {};
+    let current = { ...source };
+    const extraKeys = Object.keys(source).filter((entry) => !modifierKeys.includes(entry));
+
+    const render = () => {
+        listBox.innerHTML = "";
+        const knownKeys = modifierKeys.slice();
+        const rows = [...knownKeys, ...extraKeys];
+        for (const modifierKey of rows) {
+            const effect = infoMap[modifierKey] ?? { label: modifierKey, unit: "" };
+            const enabled = Object.hasOwn(current, modifierKey);
+            const row = document.createElement("div");
+            row.className = "modifier-row";
+            row.dataset.modifierKey = modifierKey;
+            const label = document.createElement("label");
+            label.className = "checkbox modifier-check";
+            const checkbox = document.createElement("input");
+            checkbox.type = "checkbox";
+            checkbox.checked = enabled;
+            checkbox.addEventListener("change", () => {
+                current = toggleModifier(current, modifierKey, checkbox.checked);
+                render();
+                onChange({ ...current });
+            });
+            const text = document.createElement("span");
+            text.textContent = effect.label;
+            text.title = modifierKey;
+            label.append(checkbox, text);
+            const input = document.createElement("input");
+            input.type = "number";
+            input.step = "any";
+            input.className = "modifier-value";
+            input.disabled = !enabled;
+            input.value = enabled ? String(current[modifierKey] ?? 0) : "0";
+            input.title = modifierKey;
+            input.addEventListener("input", () => {
+                const raw = input.value.trim();
+                if (raw === "") {
+                    input.classList.add("invalid");
+                    return;
+                }
+                const parsed = Number(raw);
+                if (!Number.isFinite(parsed)) {
+                    input.classList.add("invalid");
+                    return;
+                }
+                input.classList.remove("invalid");
+                current = setModifierValue(current, modifierKey, parsed);
+                onChange({ ...current });
+            });
+            const unit = document.createElement("span");
+            unit.className = "modifier-unit muted small";
+            unit.textContent = effect.unit ?? "";
+            const keyName = document.createElement("code");
+            keyName.className = "modifier-key muted";
+            keyName.textContent = modifierKey;
+            row.append(label, input, unit, keyName);
+            listBox.append(row);
+        }
+        const count = Object.keys(current).length;
+        summary.textContent = count > 0 ? `включено: ${count}` : "ничего не включено";
+    };
+    render();
+    container.append(group);
+}
+
+function renderCheckListField(container, { key, value, path, descriptor, onChange }) {
+    const options = descriptor?.options ?? [];
+    const all = options;
+    const checked = effectiveBranches(value, all).list;
+    const group = document.createElement("div");
+    group.className = "span2 localized-group";
+    const caption = document.createElement("span");
+    caption.className = "group-caption";
+    caption.textContent = descriptor?.label || key;
+    group.append(caption);
+    const box = document.createElement("div");
+    box.className = "checkbox-list checkbox-list-wrap";
+    box.dataset.fieldKey = path;
+    group.append(box);
+    let current = Array.isArray(value) ? value.slice() : null;
+
+    const render = () => {
+        box.innerHTML = "";
+        const active = effectiveBranches(current, all).list;
+        for (const option of options) {
+            const label = document.createElement("label");
+            label.className = "checkbox";
+            const input = document.createElement("input");
+            input.type = "checkbox";
+            input.checked = active.includes(option);
+            input.dataset.checkValue = option;
+            input.addEventListener("change", () => {
+                current = toggleBranch(current, option, input.checked, all);
+                render();
+                onChange(current.slice());
+            });
+            const text = document.createElement("span");
+            text.textContent = option;
+            label.append(input, text);
+            box.append(label);
+        }
+    };
+    render();
+    container.append(group);
+}
+
+function renderGrantsField(container, { key, value, path, descriptor, onChange }) {
+    const options = descriptor?.options ?? state.describe?.base?.grants ?? [];
+    const source = value && typeof value === "object" && !Array.isArray(value) ? value : {};
+    const group = document.createElement("div");
+    group.className = "span2 localized-group";
+    const caption = document.createElement("span");
+    caption.className = "group-caption";
+    caption.textContent = descriptor?.label || key;
+    group.append(caption);
+    const box = document.createElement("div");
+    box.className = "checkbox-list";
+    box.dataset.fieldKey = path;
+    group.append(box);
+    let current = { ...source };
+    const labels = { batteryHotSwap: "Разрешает замену АКБ в бою (batteryHotSwap)" };
+    const render = () => {
+        box.innerHTML = "";
+        for (const option of options) {
+            const label = document.createElement("label");
+            label.className = "checkbox";
+            const input = document.createElement("input");
+            input.type = "checkbox";
+            input.checked = current[option] === true;
+            input.dataset.grant = option;
+            input.addEventListener("change", () => {
+                current = toggleGrant(current, option, input.checked);
+                render();
+                onChange({ ...current });
+            });
+            const text = document.createElement("span");
+            text.textContent = labels[option] ?? option;
+            label.append(input, text);
+            box.append(label);
+        }
+    };
+    render();
+    container.append(group);
+}
+
 function renderLocalizedField(container, { key, value, path, descriptor, onChange }) {
     const group = document.createElement("div");
     group.className = "span2 localized-group";
@@ -386,7 +837,7 @@ function renderObjectFields(container, object, descriptors, basePath, onChange) 
     }
 }
 
-function renderTopFields(container, item, info) {
+function renderBasicSection(container, item, info, index) {
     const topDescriptors = {
         type: state.describe.rootFields.type
             ? { ...state.describe.rootFields.type, options: state.describe.types.map((entry) => entry.id), label: "Тип детали" }
@@ -395,6 +846,7 @@ function renderTopFields(container, item, info) {
         name: state.describe.rootFields.name ?? { kind: "localized", label: "Название", required: true },
         desc: state.describe.rootFields.desc ?? { kind: "localized", label: "Описание" },
         price: state.describe.rootFields.price ?? { kind: "number", label: "Цена на станции, кр." },
+        loot: state.describe.rootFields.loot ?? { kind: "json", label: "Лут (JSON)" },
     };
     const topKeys = info.topFields.filter((key) => key !== "icon" && key !== "params" && topDescriptors[key]);
     for (const key of topKeys) {
@@ -412,6 +864,28 @@ function renderTopFields(container, item, info) {
             });
             continue;
         }
+        if (key === "loot") {
+            const wrapper = document.createElement("div");
+            wrapper.className = "span2 localized-group";
+            const caption = document.createElement("span");
+            caption.className = "group-caption";
+            caption.textContent = "Лут (JSON): [{ container, weight }]";
+            wrapper.append(caption);
+            renderValueField(wrapper, {
+                key,
+                value: item[key],
+                path: key,
+                descriptor: { ...descriptor, kind: "json", label: "Лут (JSON)" },
+                onChange: (next) => {
+                    if (next === undefined) delete item[key];
+                    else item[key] = next;
+                    changed();
+                },
+                onChangeLive: () => changed(),
+            });
+            container.append(wrapper);
+            continue;
+        }
         const wrapper = document.createElement("div");
         wrapper.className = key === "type" ? "" : "span2";
         const thisDescriptor = key === "type" ? { ...descriptor, options: state.describe.types.map((entry) => entry.id) } : descriptor;
@@ -419,7 +893,7 @@ function renderTopFields(container, item, info) {
             key,
             value: item[key],
             path: key,
-            descriptor: { ...thisDescriptor, options: thisDescriptor.options },
+            descriptor: thisDescriptor,
             onChange: (next) => {
                 if (key === "type" && next && next !== item.type) {
                     convertItemType(item, next);
@@ -444,6 +918,9 @@ function renderTopFields(container, item, info) {
         });
         container.append(wrapper);
     }
+    if (info.topFields.includes("icon")) {
+        renderIconEditor(container, item, info);
+    }
 }
 
 function convertItemType(item, nextType) {
@@ -451,22 +928,27 @@ function convertItemType(item, nextType) {
     if (!info) {
         return;
     }
+    // Fields that only make sense for some types are kept out of the JSON
+    // entirely (the validator rejects unknown per-type fields), in memory only.
     const allowed = new Set(info.topFields);
     for (const key of Object.keys(item)) {
         if (key === "type" || key === "params") {
             continue;
         }
-        if (!allowed.has(key) && !key.startsWith("x-unknown-")) {
-            item[`x-unknown-${key}`] = item[key];
-            delete item[key];
+        if (allowed.has(key)) {
+            continue;
         }
+        const saved = state.typeStash.get(item) ?? {};
+        saved[key] = item[key];
+        state.typeStash.set(item, saved);
+        delete item[key];
     }
-    for (const key of Object.keys(item)) {
-        if (key.startsWith("x-unknown-")) {
-            const original = key.slice("x-unknown-".length);
-            if (allowed.has(original)) {
-                item[original] = item[key];
-                delete item[key];
+    const stash = state.typeStash.get(item);
+    if (stash) {
+        for (const key of Object.keys(stash)) {
+            if (allowed.has(key) && !Object.hasOwn(item, key)) {
+                item[key] = stash[key];
+                delete stash[key];
             }
         }
     }
@@ -752,6 +1234,167 @@ function renderItemList() {
     });
 }
 
+const SECTION_META = {
+    basic: { title: "Основное" },
+    calibers: { title: "Калибры" },
+    slots: { title: "Слоты" },
+    rules: { title: "Правила" },
+    modifiers: { title: "Модификаторы" },
+    branches: { title: "Ветки" },
+    grants: { title: "Разрешения" },
+    params: { title: "Параметры" },
+};
+
+const SPECIAL_KINDS = new Set(["stringList", "slotCounts", "bodyRules", "modifiers", "checkList", "grants"]);
+const SPECIAL_FIELD_TO_SECTION = {
+    calibers: "calibers",
+    slots: "slots",
+    rules: "rules",
+    modifiers: "modifiers",
+    branches: "branches",
+    grants: "grants",
+};
+
+function sectionKeyForPath(fieldPath) {
+    if (fieldPath.startsWith("params.")) {
+        const rest = fieldPath.slice("params.".length);
+        const root = rest.split(".")[0];
+        if (SPECIAL_FIELD_TO_SECTION[root]) {
+            return SPECIAL_FIELD_TO_SECTION[root];
+        }
+        return "params";
+    }
+    return "basic";
+}
+
+function sectionOpen(sectionKey, defaultOpen) {
+    if (Object.hasOwn(state.openSections, sectionKey)) {
+        return state.openSections[sectionKey];
+    }
+    return defaultOpen;
+}
+
+function sectionSummaryText(sectionKey, item, info) {
+    const params = item.params ?? {};
+    if (sectionKey === "calibers") {
+        const list = Array.isArray(params.calibers) ? params.calibers : [];
+        return `${list.length}`;
+    }
+    if (sectionKey === "slots") {
+        const summary = slotsSummary(params.slots, state.describe?.base?.slotTypes ?? []);
+        return summary || "0";
+    }
+    if (sectionKey === "rules") {
+        const rules = normalizeRules(params.rules);
+        const modes = rules.fireModes.join("/");
+        const extras = [
+            rules.allowLoadedMagSwap ? "смена магазина" : null,
+            rules.batteryHotSwap ? "hot-swap АКБ" : null,
+        ].filter(Boolean);
+        return [`режимы ${modes}`, ...extras].join(", ");
+    }
+    if (sectionKey === "modifiers") {
+        const count = Object.keys(params.modifiers ?? {}).length;
+        return count > 0 ? `включено ${count}` : "0";
+    }
+    if (sectionKey === "branches") {
+        const branches = effectiveBranches(params.branches, Object.keys(state.describe?.base?.branches ?? {}));
+        return `${branches.list.length}/${branches.list.length === 0 ? 0 : Object.keys(state.describe?.base?.branches ?? {}).length}`;
+    }
+    if (sectionKey === "grants") {
+        const count = Object.keys(params.grants ?? {}).length;
+        return count > 0 ? `включено ${count}` : "0";
+    }
+    return "";
+}
+
+function sectionErrorCount(sectionKey, item, index) {
+    if (!state.validation?.issues) {
+        return 0;
+    }
+    let count = 0;
+    for (const issue of state.validation.issues) {
+        if (issue.severity !== "error") continue;
+        const parsed = parseIssuePath(issue.path);
+        if (!parsed) continue;
+        const path = parsed.rest ?? "";
+        if (parsed.scope === "item" && parsed.index === index && path.startsWith(`params.${sectionKey}`)) {
+            count += 1;
+        }
+    }
+    return count;
+}
+
+function createSectionContainer(sectionKey, defaultOpen, { item = null, index = -1, summaryText = "" } = {}) {
+    const details = document.createElement("details");
+    details.className = "form-section";
+    details.dataset.section = sectionKey;
+    details.open = sectionOpen(sectionKey, defaultOpen);
+    const summary = document.createElement("summary");
+    const title = document.createElement("span");
+    title.className = "section-name";
+    title.textContent = SECTION_META[sectionKey]?.title ?? sectionKey;
+    summary.append(title);
+    if (summaryText !== "") {
+        const badge = document.createElement("span");
+        badge.className = "section-summary muted";
+        badge.textContent = summaryText;
+        summary.append(badge);
+    }
+    if (item) {
+        const errors = sectionErrorCount(sectionKey, item, index);
+        if (errors > 0) {
+            const errBadge = document.createElement("span");
+            errBadge.className = "section-error";
+            errBadge.textContent = `ошибок: ${errors}`;
+            summary.append(errBadge);
+        }
+    }
+    details.append(summary);
+    details.addEventListener("toggle", () => {
+        state.openSections[sectionKey] = details.open;
+    });
+    const body = document.createElement("div");
+    body.className = "form form-grid section-body";
+    details.append(body);
+    return { details, body };
+}
+
+function renderSpecialField(container, key, value, path, descriptor, onChange) {
+    switch (descriptor.kind) {
+        case "stringList": {
+            const desc = { ...descriptor };
+            if (descriptor.suggestions === "calibers") {
+                const packCalibers = (state.pack?.items ?? [])
+                    .filter((item) => item?.type === "caliber" && typeof item.id === "string" && item.id !== "")
+                    .map((item) => item.id);
+                const baseCalibers = state.describe?.calibers ?? [];
+                desc.suggestionsData = [...new Set([...baseCalibers, ...packCalibers])];
+            }
+            renderStringListField(container, { key, value, path, descriptor: desc, onChange });
+            break;
+        }
+        case "slotCounts":
+            renderSlotCountsField(container, { key, value, path, descriptor, onChange });
+            break;
+        case "bodyRules":
+            renderBodyRulesField(container, { key, value, path, descriptor, onChange });
+            break;
+        case "modifiers":
+            renderModifiersField(container, { key, value, path, descriptor, onChange });
+            break;
+        case "checkList":
+            renderCheckListField(container, { key, value, path, descriptor, onChange });
+            break;
+        case "grants":
+            renderGrantsField(container, { key, value, path, descriptor, onChange });
+            break;
+        default:
+            return false;
+    }
+    return true;
+}
+
 function renderEditor() {
     const items = state.pack?.items ?? [];
     const item = items[state.selectedIndex];
@@ -760,76 +1403,88 @@ function renderEditor() {
     if (!item) {
         return;
     }
+    const index = state.selectedIndex;
     const info = typeInfo(item.type);
     $("editorTitle").textContent = `${info?.title ?? item.type} · ${item.id || "(без id)"}`;
     const form = $("itemForm");
     form.innerHTML = "";
-    form.className = "form form-grid";
+    form.className = "form-sections";
     if (!item.params || typeof item.params !== "object" || Array.isArray(item.params)) {
         item.params = {};
     }
 
-    renderTopFields(form, item, info);
-    if (info.topFields.includes("icon")) {
-        renderIconEditor(form, item, info);
-    }
+    const basic = createSectionContainer("basic", true, { summaryText: info?.title ?? "" });
+    form.append(basic.details);
+    renderBasicSection(basic.body, item, info, index);
 
-    const section = document.createElement("div");
-    section.className = "section-title";
-    section.textContent = "Параметры";
-    form.append(section);
+    const sections = new Map();
+    const getSection = (sectionKey, defaultOpen) => {
+        if (!sections.has(sectionKey)) {
+            const summary = sectionSummaryText(sectionKey, item, info);
+            const created = createSectionContainer(sectionKey, defaultOpen, { item, index, summaryText: summary });
+            sections.set(sectionKey, created);
+            form.append(created.details);
+        }
+        return sections.get(sectionKey).body;
+    };
+    const updateSummary = (sectionKey) => {
+        const created = sections.get(sectionKey);
+        if (!created) return;
+        const summary = created.details.querySelector(".section-summary");
+        if (summary) {
+            summary.textContent = sectionSummaryText(sectionKey, item, info);
+        }
+    };
+    const defaultOpenBySection = {
+        calibers: true,
+        slots: true,
+        rules: false,
+        modifiers: false,
+        branches: false,
+        grants: false,
+        params: true,
+    };
 
     for (const [fullKey, descriptor] of Object.entries(info.fields ?? {})) {
         const key = fullKey.startsWith("params.") ? fullKey.slice("params.".length) : fullKey;
         const path = `params.${key}`;
-        if (isComplexValue(item.params[key]) || descriptor.kind === "json") {
-            const wrapper = document.createElement("div");
-            wrapper.className = "span2";
-            renderValueField(wrapper, {
-                key,
-                value: item.params[key],
-                path,
-                descriptor,
-                onChange: (next) => {
-                    if (next === undefined) delete item.params[key];
-                    else item.params[key] = next;
-                    changed();
-                },
-                onChangeLive: () => changed(),
-            });
-            form.append(wrapper);
-        } else if (typeof item.params[key] === "boolean" || (item.params[key] === undefined && descriptor.kind === "boolean")) {
-            const wrapper = document.createElement("div");
-            wrapper.className = "span2";
-            renderValueField(wrapper, {
-                key,
-                value: item.params[key],
-                path,
-                descriptor,
-                onChange: (next) => {
-                    if (next === undefined) delete item.params[key];
-                    else item.params[key] = next;
-                    changed();
-                },
-            });
-            form.append(wrapper);
-        } else {
-            const wrapper = document.createElement("div");
-            wrapper.className = "span2";
-            renderValueField(wrapper, {
-                key,
-                value: item.params[key],
-                path,
-                descriptor,
-                onChange: (next) => {
-                    if (next === undefined) delete item.params[key];
-                    else item.params[key] = next;
-                    changed();
-                },
-                onChangeLive: () => changed(),
-            });
-            form.append(wrapper);
+        const sectionKey = sectionKeyForPath(path);
+        const body = getSection(sectionKey, defaultOpenBySection[sectionKey] ?? true);
+        const wrapper = document.createElement("div");
+        wrapper.className = "span2";
+        const setValue = (next) => {
+            if (next === undefined) delete item.params[key];
+            else item.params[key] = next;
+            updateSummary(sectionKey);
+            changed();
+        };
+        if (SPECIAL_KINDS.has(descriptor.kind)) {
+            renderSpecialField(body, key, item.params[key], path, descriptor, setValue);
+            continue;
         }
+        const isJsonLike = isComplexValue(item.params[key]) || descriptor.kind === "json";
+        if (isJsonLike) {
+            wrapper.className = "span2 localized-group";
+            const caption = document.createElement("span");
+            caption.className = "group-caption";
+            caption.textContent = descriptor?.label || key;
+            if (descriptor?.hint) {
+                const hint = document.createElement("span");
+                hint.className = "field-hint";
+                hint.textContent = descriptor.hint;
+                caption.append(" ", hint);
+            }
+            wrapper.append(caption);
+        }
+        renderValueField(wrapper, {
+            key,
+            value: item.params[key],
+            path,
+            descriptor,
+            onChange: setValue,
+            onChangeLive: () => changed(),
+        });
+        body.append(wrapper);
     }
 
     // Unknown fields are preserved and shown for transparency.
@@ -864,6 +1519,16 @@ function applyIssuesToFields() {
     if (!state.validation?.issues) {
         return;
     }
+    const markSectionFor = (fieldKey) => {
+        const sectionKey = sectionKeyForPath(fieldKey);
+        const details = document.querySelector(`#itemForm details[data-section="${CSS.escape(sectionKey)}"]`);
+        if (details) {
+            const summary = details.querySelector("summary");
+            if (summary) {
+                summary.classList.add("has-error");
+            }
+        }
+    };
     for (const issue of state.validation.issues) {
         if (issue.severity !== "error") continue;
         const parsed = parseIssuePath(issue.path);
@@ -888,10 +1553,26 @@ function applyIssuesToFields() {
             control = document.querySelector(`#itemForm [data-field-key="${CSS.escape(rootKey)}"]`);
         }
         if (control) {
+            markSectionFor(control.dataset.fieldKey || fieldKey);
             control.querySelectorAll("input, textarea, select").forEach((input) => {
                 input.classList.add("invalid");
                 input.title = issue.message;
             });
+        } else {
+            // Nested path (e.g. params.rules.fireModes): mark the containing section
+            // and its widget so the collapsed summary shows the error badge.
+            markSectionFor(fieldKey);
+            const sectionKey = sectionKeyForPath(fieldKey);
+            const details = document.querySelector(`#itemForm details[data-section="${CSS.escape(sectionKey)}"]`);
+            const nested = details?.querySelector(`[data-field-key="${CSS.escape(fieldKey)}"]`);
+            const widget = details?.querySelector(`[data-field-key="${CSS.escape(`params.${sectionKey}`)}"]`)
+                ?? nested;
+            if (widget) {
+                widget.querySelectorAll("input, textarea, select, button").forEach((input) => {
+                    input.classList.add("invalid");
+                    input.title = issue.message;
+                });
+            }
         }
     }
     for (const id of ["packId", "packNameRu", "packNameEn"]) {
@@ -986,13 +1667,29 @@ function focusIssue(issue) {
         renderEditor();
     }
     const fieldKey = fieldKeyFromRest(parsed.rest) ?? "id";
+    const sectionKey = sectionKeyForPath(fieldKey);
+    for (const candidate of [sectionKey, "params", "basic"]) {
+        const details = document.querySelector(`#itemForm details[data-section="${CSS.escape(candidate)}"]`);
+        if (details) {
+            if (!details.open) {
+                details.open = true;
+                state.openSections[candidate] = true;
+            }
+            break;
+        }
+    }
     let node = document.querySelector(`#itemForm [data-field-key="${CSS.escape(fieldKey)}"]`);
     if (!node) {
         node = document.querySelector(`#itemForm [data-field-key="${CSS.escape(fieldKey.split(".")[0])}"]`);
     }
     if (node) {
         node.scrollIntoView({ block: "center", behavior: "smooth" });
-        node.querySelector("input, textarea, select")?.focus();
+        const focusable = node.matches?.("input, textarea, select")
+            ? node
+            : node.querySelector("input, textarea, select");
+        focusable?.focus();
+    } else {
+        document.querySelector(`#itemForm details[data-section="${CSS.escape(sectionKey)}"]`)?.scrollIntoView({ block: "start", behavior: "smooth" });
     }
 }
 
@@ -1077,6 +1774,12 @@ async function openFilePreview(filePath) {
 
 function changed() {
     markDirty(true);
+    if (state.validation && state.validation.ok === true && state.pack) {
+        // Invalidate stale validation/files state: the next validate refreshes it.
+        state.validation = null;
+        renderValidation();
+        renderFiles();
+    }
     scheduleValidation();
 }
 

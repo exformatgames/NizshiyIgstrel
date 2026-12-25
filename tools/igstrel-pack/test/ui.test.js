@@ -51,6 +51,12 @@ test("UI server serves the page and static assets from 127.0.0.1", async (t) => 
     const script = await request("GET", "/app.js");
     assert.equal(script.status, 200);
     assert.match(script.payload, /\/api\/validate/);
+    assert.match(script.payload, /\/shared\/model-ops\.js/);
+    const shared = await request("GET", "/shared/model-ops.js");
+    assert.equal(shared.status, 200);
+    assert.match(shared.payload, /export function adjustSlot/);
+    const notShared = await request("GET", "/shared/server.js");
+    assert.equal(notShared.status, 404);
     const style = await request("GET", "/style.css");
     assert.equal(style.status, 200);
     const missing = await request("GET", "/../server.js");
@@ -70,8 +76,26 @@ test("GET /api/pack reads the file and GET /api/describe exposes schema descript
     assert.deepEqual(described.payload.types.map((entry) => entry.id),
         ["mod", "body", "battery", "caliber", "ammoType"]);
     const mod = described.payload.types.find((entry) => entry.id === "mod");
-    assert.equal(mod.fields["params.modifiers"].kind, "json");
+    assert.equal(mod.fields["params.modifiers"].kind, "modifiers");
+    assert.equal(mod.fields["params.grants"].kind, "grants");
     assert.equal(mod.fields["params.branch"].kind, "select");
+    const body = described.payload.types.find((entry) => entry.id === "body");
+    assert.equal(body.fields["params.calibers"].kind, "stringList");
+    assert.equal(body.fields["params.slots"].kind, "slotCounts");
+    assert.equal(body.fields["params.rules"].kind, "bodyRules");
+    assert.equal(body.fields["params.modifiers"].kind, "modifiers");
+    assert.equal(body.fields["params.branches"].kind, "checkList");
+    assert.deepEqual(body.fields["params.branches"].options, ["emitter", "coil", "power", "stabilizer", "caliber", "muzzle", "scope", "stock"]);
+    assert.equal(typeof described.payload.base.modifierInfo.energyPercent.label, "string");
+    assert.equal(described.payload.base.modifierInfo.energyPercent.unit, "%");
+    assert.deepEqual(described.payload.base.modifiers, [
+        "damagePercent", "recoilDelayPercent", "aimingTimePercent", "magSwapSpeedPercent",
+        "energyPercent", "energyFlat", "durabilityPercent", "wearPercent",
+        "weightPercent", "weightFlat", "noisePercent", "rangePercent",
+        "hitChancePercent", "spreadPercent", "critChancePercent", "critDamagePercent",
+        "knockdownPercent",
+    ]);
+    assert.equal(described.payload.calibers.includes("RifleA"), true);
     assert.equal(typeof described.payload.base.branches, "object");
     assert.equal(described.payload.packFile, packFile);
     assert.equal(described.payload.defaultOutDir.endsWith(path.join("Contents", "mods", "IgstrelPackCoils")), true);

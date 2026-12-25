@@ -104,6 +104,27 @@ const MAGAZINE_KEYS = new Set(["id", "name", "capacity", "weight", "icon", "pric
 const AMMO_OPTION_KEYS = new Set(["name", "icon", "price", "loot", "types"]);
 const AMMO_OVERRIDE_KEYS = new Set(["name", "icon", "price", "loot"]);
 const AMMO_TYPE_PARAM_KEYS = new Set(["nameTemplate"]);
+/** Human labels and units for modifier keys (UI + docs). */
+export const MODIFIER_INFO = Object.freeze({
+    damagePercent: { label: "Урон", unit: "%" },
+    recoilDelayPercent: { label: "Задержка после выстрела (темп)", unit: "%" },
+    aimingTimePercent: { label: "Время прицеливания", unit: "%" },
+    magSwapSpeedPercent: { label: "Скорость смены магазина (время)", unit: "%" },
+    energyPercent: { label: "Расход энергии C", unit: "%" },
+    energyFlat: { label: "Расход энергии C (плоско)", unit: "сотых ед." },
+    durabilityPercent: { label: "Максимальная прочность", unit: "%" },
+    wearPercent: { label: "Износ прочности", unit: "%" },
+    weightPercent: { label: "Вес оружия", unit: "%" },
+    weightFlat: { label: "Вес (плоско)", unit: "кг" },
+    noisePercent: { label: "Шум", unit: "%" },
+    rangePercent: { label: "Дальность", unit: "%" },
+    hitChancePercent: { label: "Шанс попадания", unit: "%" },
+    spreadPercent: { label: "Разброс", unit: "%" },
+    critChancePercent: { label: "Шанс крита", unit: "%" },
+    critDamagePercent: { label: "Урон крита", unit: "%" },
+    knockdownPercent: { label: "Нокдаун / отбрасывание", unit: "%" },
+});
+
 export const FIELD_DESCRIPTORS = Object.freeze({
     schemaVersion: { label: "Версия схемы", kind: "hidden", default: 2 },
     pack: { label: "Пак", kind: "object" },
@@ -132,8 +153,8 @@ export const TYPE_FIELD_DESCRIPTORS = Object.freeze({
         "params.fieldTool": { label: "Инструмент в поле", kind: "select", options: ["none", "screwdriver"], default: "none" },
         "params.stationPrice": { label: "Цена установки на станции", kind: "number", min: 0, default: 0 },
         "params.branchKey": { label: "Ключ ветки (авто)", kind: "string", advanced: true },
-        "params.modifiers": { label: "Модификаторы (JSON)", kind: "json", hint: '{"energyPercent": -5}', default: {} },
-        "params.grants": { label: "Разрешения (JSON)", kind: "json", hint: '{"batteryHotSwap": true}', default: {} },
+        "params.modifiers": { label: "Модификаторы", kind: "modifiers", default: {} },
+        "params.grants": { label: "Разрешения", kind: "grants", options: Object.keys(BASE_CONTRACT.grants), default: {} },
         "params.requiresAll": { label: "requiresAll (JSON-массив ID)", kind: "json", hint: '["IgstrelModCoilEfficient"]', default: [] },
         "params.requiresAny": { label: "requiresAny (JSON-массив ID)", kind: "json", default: [] },
         "params.conflicts": { label: "conflicts (JSON-массив ID)", kind: "json", default: [] },
@@ -145,12 +166,12 @@ export const TYPE_FIELD_DESCRIPTORS = Object.freeze({
     }),
     body: Object.freeze({
         "params.platform": { label: "Платформа", kind: "select", required: true, options: BASE_CONTRACT.platforms, default: "rifle" },
-        "params.calibers": { label: "Калибры (JSON-массив)", kind: "json", required: true, hint: '["RifleA","RifleD"]' },
-        "params.slots": { label: "Слоты (JSON-объект)", kind: "json", hint: '{"magazine":2,"battery":1,"mod":4}' },
-        "params.rules": { label: "Правила (JSON-объект)", kind: "json", hint: '{"allowLoadedMagSwap":true,"batteryHotSwap":false,"fireModes":["Single"]}' },
-        "params.modifiers": { label: "Модификаторы (JSON)", kind: "json", default: {} },
+        "params.calibers": { label: "Калибры", kind: "stringList", required: true, itemLabel: "калибр", suggestions: "calibers" },
+        "params.slots": { label: "Слоты", kind: "slotCounts", default: {} },
+        "params.rules": { label: "Правила", kind: "bodyRules", default: { allowLoadedMagSwap: false, batteryHotSwap: false, fireModes: ["Single"] } },
+        "params.modifiers": { label: "Модификаторы", kind: "modifiers", default: {} },
         "params.weight": { label: "Вес, кг", kind: "number", required: true, min: 0, step: 0.01, default: 0.8 },
-        "params.branches": { label: "Ветки (JSON-массив; по умолчанию все)", kind: "json" },
+        "params.branches": { label: "Ветки", kind: "checkList", optionsKey: "branches", options: Object.keys(BASE_CONTRACT.branches), default: Object.keys(BASE_CONTRACT.branches) },
     }),
     battery: Object.freeze({
         "params.capacityUnits": { label: "Ёмкость, ед.", kind: "number", required: true, min: 1, step: 1, integer: true },
