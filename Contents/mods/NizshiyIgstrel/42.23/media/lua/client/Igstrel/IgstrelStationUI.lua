@@ -1,8 +1,9 @@
 -- Nizshiy: Igstrel - station window (Mod-4).
 -- ISCollapsableWindow + ISScrollingListBox + ISButton (same patterns as IgstrelModsUI).
 -- Tabs: Charging (built-in batteries and physical batteries), Magazines
--- (station loading with station-created rounds), Modifications (mods/body swap),
--- Trade (buy/sell for internal System credits).
+-- (station loading with station-created rounds), Repair (condition repair for
+-- System credits), Modifications (mods/body swap), Trade (buy/sell for internal
+-- System credits).
 
 require "Igstrel/IgstrelConfig"
 require "Igstrel/IgstrelState"
@@ -118,6 +119,7 @@ end
 local TAB_KEYS = {
     charge = "IGUI_Igstrel_Station_Tab_Charge",
     mags = "IGUI_Igstrel_Station_Tab_Mags",
+    repair = "IGUI_Igstrel_Station_Tab_Repair",
     mods = "IGUI_Igstrel_Station_Tab_Mods",
     trade = "IGUI_Igstrel_Station_Tab_Trade",
 }
@@ -134,10 +136,10 @@ function IgstrelStationWindow:createChildren()
     local innerWidth = self.width - margin * 2
 
     self.tabButtons = {}
-    local tabs = { "charge", "mags", "mods", "trade" }
-    local tabWidth = 120
+    local tabs = { "charge", "mags", "repair", "mods", "trade" }
+    local tabWidth = 112
     for index, tab in ipairs(tabs) do
-        local x = margin + (index - 1) * (tabWidth + 8)
+        local x = margin + (index - 1) * (tabWidth + 6)
         local button = ISButton:new(x, top, tabWidth, 24, T(TAB_KEYS[tab]), self, IgstrelStationWindow.onTab)
         button:initialise()
         button:instantiate()
@@ -303,6 +305,71 @@ function IgstrelStationWindow:buildMagRows(player)
     return rows
 end
 
+local function weaponConditionText(item)
+    local current, maximum = 0, 0
+    if type(item.getCondition) == "function" then
+        local ok, value = pcall(function()
+            return item:getCondition()
+        end)
+        if ok then
+            current = math.floor(tonumber(value) or 0)
+        end
+    end
+    if type(item.getConditionMax) == "function" then
+        local ok, value = pcall(function()
+            return item:getConditionMax()
+        end)
+        if ok then
+            maximum = math.floor(tonumber(value) or 0)
+        end
+    end
+    return current, maximum
+end
+
+function IgstrelStationWindow:buildRepairRows(player)
+    local rows = {}
+    local conditions = IgstrelStation.getRepairConditions(player)
+    local conditionParts = {}
+    for _, condition in ipairs(conditions) do
+        table.insert(conditionParts,
+            T(condition.nameKey) .. (condition.present and " [+]" or " [-]"))
+    end
+    local conditionsText = table.concat(conditionParts, ", ")
+    forEachInventoryItem(player:getInventory(), function(item)
+        if IgstrelState.isWeapon(item) then
+            local current, maximum = weaponConditionText(item)
+            local ok, reason, cost, missing = IgstrelStation.canRepair(item, player)
+            local name = item:getName()
+            if ok then
+                table.insert(rows, makeActionRow(
+                    T("IGUI_Igstrel_Station_Repair") .. ": " .. tostring(name)
+                        .. " (" .. tostring(current) .. "/" .. tostring(maximum) .. ") — "
+                        .. formatCredits(cost) .. " " .. T("IGUI_Igstrel_Station_CreditsShort"),
+                    { type = "stationRepair", weaponId = item:getID(), price = cost },
+                    {
+                        T("IGUI_Igstrel_Station_Repair") .. ": " .. tostring(name),
+                        T("IGUI_Igstrel_Repair_Condition") .. ": " .. tostring(current) .. "/" .. tostring(maximum)
+                            .. " -> " .. tostring(maximum) .. "/" .. tostring(maximum)
+                            .. " (+" .. tostring(missing) .. ")",
+                        T("IGUI_Igstrel_Station_Price") .. ": " .. formatCredits(cost) .. " "
+                            .. T("IGUI_Igstrel_Station_CreditsShort")
+                            .. " (" .. tostring(missing) .. " x "
+                            .. formatCredits(IgstrelEconomy.PRICE_PER_CONDITION) .. " x "
+                            .. tostring(IgstrelEconomy.getTrust(player)) .. ")",
+                        T("IGUI_Igstrel_Repair_Alternatives") .. ": " .. conditionsText,
+                    }))
+            elseif reason == "already_full" then
+                table.insert(rows, makeActionRow(
+                    T("IGUI_Igstrel_Station_Repair") .. ": " .. tostring(name)
+                        .. " (" .. tostring(current) .. "/" .. tostring(maximum) .. ") — "
+                        .. T("IGUI_Igstrel_Reason_already_full"),
+                    nil, { T("IGUI_Igstrel_Reason_already_full") }, false))
+            end
+        end
+    end)
+    return rows
+end
+
 function IgstrelStationWindow:buildModRows(player)
     local rows = {}
     local bodyItems = {}
@@ -395,6 +462,8 @@ function IgstrelStationWindow:refresh()
         rows = self:buildChargeRows(player)
     elseif self.tab == "mags" then
         rows = self:buildMagRows(player)
+    elseif self.tab == "repair" then
+        rows = self:buildRepairRows(player)
     elseif self.tab == "mods" then
         rows = self:buildModRows(player)
     else
@@ -518,6 +587,8 @@ function IgstrelStationWindow:onExecute()
         args.itemType = action.itemType
     elseif action.type == "stationSell" then
         args.itemId = action.itemId
+    elseif action.type == "stationRepair" then
+        args.weaponId = action.weaponId
     elseif action.type == "stationSwapBody" then
         args.weaponId = action.weaponId
         args.bodyItemId = action.bodyItemId

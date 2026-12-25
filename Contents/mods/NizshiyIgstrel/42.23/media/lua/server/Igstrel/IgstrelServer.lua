@@ -473,6 +473,21 @@ function IgstrelServer.dispatchCommand(player, command, args)
         IgstrelInstall.normalizeBodyItem(item, body.id)
         log("debugGiveBody type=" .. tostring(body.itemType) .. " id=" .. tostring(item:getID()))
         return true, "ok"
+    elseif command == "debugGiveMod" then
+        if not IgstrelConfig.DEBUG then
+            return false, "debug_disabled"
+        end
+        local mod = IgstrelMods.get(args.modId)
+        if not mod then
+            return false, "unknown_mod"
+        end
+        local item = player:getInventory():AddItem(mod.itemType)
+        if not item then
+            return false, "add_failed"
+        end
+        log("debugGiveMod mod=" .. tostring(mod.id) .. " type=" .. tostring(mod.itemType)
+            .. " id=" .. tostring(item:getID()))
+        return true, "ok"
     elseif command == "sync" then
         local weapon = IgstrelServer.findInventoryItem(player, args.weaponId)
         if IgstrelState.isWeapon(weapon) then

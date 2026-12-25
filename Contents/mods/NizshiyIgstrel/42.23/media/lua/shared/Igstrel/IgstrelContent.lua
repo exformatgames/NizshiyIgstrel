@@ -1,7 +1,9 @@
--- Nizshiy: Igstrel - content self-check (Mod-4).
+-- Nizshiy: Igstrel - content self-check (schema v2).
 -- Validates data tables (mods/calibers/ammo/bodies/config/economy) against item
--- scripts and translations. Runs on server load (summary in log) and on demand
--- from the debug context menu ("Igstrel: проверить контент").
+-- scripts and translations: slot types, slot limits, rules, modifiers, grants,
+-- magazine capacity/weight and the removed battery-holder items.
+-- Runs on server load (summary in log) and on demand from the debug context
+-- menu ("Igstrel: проверить контент").
 -- Content guide: docs/CONTENT_GUIDE.md; templates: docs/templates/.
 
 require "Igstrel/IgstrelConfig"
@@ -10,6 +12,7 @@ require "Igstrel/IgstrelCalibers"
 require "Igstrel/IgstrelAmmo"
 require "Igstrel/IgstrelBodies"
 require "Igstrel/IgstrelEconomy"
+require "Igstrel/IgstrelStats"
 
 IgstrelContent = IgstrelContent or {}
 
@@ -131,6 +134,21 @@ function IgstrelContent.validate()
     local translationOk = translationLookupWorks()
     local itemNameOk = itemNameLookupWorks()
     local checkedItemNames = {}
+    local checkedItemsCount = 0
+
+    local function checkModifiersTable(modifiers, context)
+        if type(modifiers) ~= "table" then
+            addIssue(issues, "error", context .. ": modifiers must be a table")
+            return
+        end
+        for key, value in pairs(modifiers) do
+            if not IgstrelStats.isKnownModifierKey(key) then
+                addIssue(issues, "error", context .. ": unknown modifier key " .. tostring(key))
+            elseif type(value) ~= "number" then
+                addIssue(issues, "error", context .. ": modifier " .. tostring(key) .. " must be a number")
+            end
+        end
+    end
 
     local function checkTranslation(key, context)
         if not translationOk then
@@ -146,6 +164,7 @@ function IgstrelContent.validate()
             return
         end
         checkedItemNames[itemType] = true
+        checkedItemsCount = checkedItemsCount + 1
         if not hasTranslation(itemType) then
             addIssue(issues, "warn", "ItemName: missing translation for " .. tostring(itemType))
         end
@@ -199,14 +218,46 @@ function IgstrelContent.validate()
         if mod.fieldTool ~= nil and mod.fieldTool ~= "none" and mod.fieldTool ~= "screwdriver" then
             addIssue(issues, "error", context .. ": unknown fieldTool " .. tostring(mod.fieldTool))
         end
-        if mod.costModifierPercent ~= nil and type(mod.costModifierPercent) ~= "number" then
-            addIssue(issues, "error", context .. ": costModifierPercent must be a number")
-        end
-        if mod.costModifierFlat ~= nil and type(mod.costModifierFlat) ~= "number" then
-            addIssue(issues, "error", context .. ": costModifierFlat must be a number")
-        end
         if mod.stationPrice ~= nil and (type(mod.stationPrice) ~= "number" or mod.stationPrice < 0) then
             addIssue(issues, "error", context .. ": stationPrice must be a non-negative number")
+        end
+        if type(mod.weight) ~= "number" or mod.weight <= 0 then
+            addIssue(issues, "error", context .. ": weight must be a positive number")
+        end
+
+        local slotType = mod.slotType
+        if slotType ~= nil and (type(slotType) ~= "string" or slotType == "") then
+            addIssue(issues, "error", context .. ": slotType must be a non-empty string")
+        elseif slotType ~= nil and slotType ~= "mod" then
+            local provided = false
+            for _, body in pairs(IgstrelBodies.LIST) do
+                local slots = IgstrelBodies.getSlots(body)
+                if (tonumber(slots[slotType]) or 0) > 0 then
+                    provided = true
+                    break
+                end
+            end
+            if not provided then
+                addIssue(issues, "error", context .. ": slotType " .. tostring(slotType)
+                    .. " is not provided by any body")
+            end
+        end
+
+        if mod.modifiers ~= nil then
+            checkModifiersTable(mod.modifiers, context)
+        end
+        if mod.grants ~= nil then
+            if type(mod.grants) ~= "table" then
+                addIssue(issues, "error", context .. ": grants must be a table")
+            else
+                for grantKey, grantValue in pairs(mod.grants) do
+                    if grantKey ~= "batteryHotSwap" then
+                        addIssue(issues, "error", context .. ": unknown grant key " .. tostring(grantKey))
+                    elseif type(grantValue) ~= "boolean" then
+                        addIssue(issues, "error", context .. ": grant " .. tostring(grantKey) .. " must be a boolean")
+                    end
+                end
+            end
         end
 
         checkListField(issues, mod.requiresAll, "mods", context, "requiresAll")
@@ -252,18 +303,11 @@ function IgstrelContent.validate()
             end
         end
 
-        if mod.batterySlot ~= nil then
-            local found = false
-            for _, slotDef in ipairs(IgstrelConfig.BATTERY_SLOTS) do
-                if slotDef.modId == modId and slotDef.slot == mod.batterySlot then
-                    found = true
-                    break
-                end
-            end
-            if not found then
-                addIssue(issues, "error", context .. ": batterySlot " .. tostring(mod.batterySlot)
-                    .. " not registered in IgstrelConfig.BATTERY_SLOTS for this mod")
-            end
+    end
+
+    for _, removedId in ipairs({ "IgstrelModBatteryHolder", "IgstrelModBatteryHolderII" }) do
+        if IgstrelMods.LIST[removedId] then
+            addIssue(issues, "error", "removed battery-holder mod is still present: " .. removedId)
         end
     end
 
@@ -278,8 +322,8 @@ function IgstrelContent.validate()
         else
             checkTranslation(caliber.nameKey, context)
         end
-        if type(caliber.capacity) ~= "number" or caliber.capacity <= 0 then
-            addIssue(issues, "error", context .. ": capacity must be a positive number")
+        if type(caliber.weightPerRound) ~= "number" or caliber.weightPerRound <= 0 then
+            addIssue(issues, "error", context .. ": weightPerRound must be a positive number")
         end
         if type(caliber.ammoPrefix) ~= "string" or caliber.ammoPrefix == "" then
             addIssue(issues, "error", context .. ": missing ammoPrefix")
@@ -289,6 +333,16 @@ function IgstrelContent.validate()
         if IgstrelCalibers.MAG_TO_CALIBER[caliber.magazineType] ~= caliberId then
             addIssue(issues, "error", context .. ": MAG_TO_CALIBER does not map " .. tostring(caliber.magazineType)
                 .. " back to " .. tostring(caliberId))
+        end
+        local capacity = IgstrelCalibers.MAG_CAPACITY[caliber.magazineType]
+        if type(capacity) ~= "number" or capacity <= 0 or capacity ~= math.floor(capacity) then
+            addIssue(issues, "error", context .. ": MAG_CAPACITY must be a positive integer for "
+                .. tostring(caliber.magazineType))
+        end
+        local baseWeight = IgstrelCalibers.MAG_BASE_WEIGHT[caliber.magazineType]
+        if type(baseWeight) ~= "number" or baseWeight <= 0 then
+            addIssue(issues, "error", context .. ": MAG_BASE_WEIGHT must be a positive number for "
+                .. tostring(caliber.magazineType))
         end
         for _, ammoTypeId in ipairs(IgstrelAmmo.ORDER) do
             local ammoItem = IgstrelAmmo.getItemType(caliberId, ammoTypeId)
@@ -308,6 +362,23 @@ function IgstrelContent.validate()
             addIssue(issues, "error", "MAG_TO_CALIBER: " .. tostring(magType) .. " differs from caliber.magazineType")
         end
         checkItem(issues, magType, "magazine item " .. tostring(magType))
+        checkItemName(magType)
+        if IgstrelCalibers.MAG_CAPACITY[magType] == nil then
+            addIssue(issues, "error", "MAG_CAPACITY: missing entry for " .. tostring(magType))
+        end
+        if IgstrelCalibers.MAG_BASE_WEIGHT[magType] == nil then
+            addIssue(issues, "error", "MAG_BASE_WEIGHT: missing entry for " .. tostring(magType))
+        end
+    end
+    for magType in pairs(IgstrelCalibers.MAG_CAPACITY) do
+        if not IgstrelCalibers.MAG_TO_CALIBER[magType] then
+            addIssue(issues, "error", "MAG_CAPACITY: " .. tostring(magType) .. " is not in MAG_TO_CALIBER")
+        end
+    end
+    for magType in pairs(IgstrelCalibers.MAG_BASE_WEIGHT) do
+        if not IgstrelCalibers.MAG_TO_CALIBER[magType] then
+            addIssue(issues, "error", "MAG_BASE_WEIGHT: " .. tostring(magType) .. " is not in MAG_TO_CALIBER")
+        end
     end
 
     -- ===================== Ammo types =====================
@@ -358,14 +429,47 @@ function IgstrelContent.validate()
                 end
             end
         end
-        if body.dualMagazine == nil then
-            addIssue(issues, "error", context .. ": dualMagazine is not set")
+        if type(body.slots) ~= "table" then
+            addIssue(issues, "error", context .. ": slots must be a table")
+        else
+            for slotType, value in pairs(body.slots) do
+                if type(slotType) ~= "string" or slotType == "" then
+                    addIssue(issues, "error", context .. ": slot key must be a non-empty string")
+                elseif type(value) ~= "number" or value < 0 or value ~= math.floor(value) then
+                    addIssue(issues, "error", context .. ": slot " .. tostring(slotType)
+                        .. " must be a non-negative integer")
+                end
+            end
+            for _, requiredSlot in ipairs({ "magazine", "battery", "mod" }) do
+                if body.slots[requiredSlot] == nil then
+                    addIssue(issues, "error", context .. ": slots." .. requiredSlot .. " is not set")
+                end
+            end
         end
-        if body.allowRemoveLoadedMag == nil then
-            addIssue(issues, "error", context .. ": allowRemoveLoadedMag is not set")
+        if type(body.rules) ~= "table" then
+            addIssue(issues, "error", context .. ": rules must be a table")
+        else
+            if type(body.rules.allowLoadedMagSwap) ~= "boolean" then
+                addIssue(issues, "error", context .. ": rules.allowLoadedMagSwap must be a boolean")
+            end
+            if type(body.rules.batteryHotSwap) ~= "boolean" then
+                addIssue(issues, "error", context .. ": rules.batteryHotSwap must be a boolean")
+            end
+            if type(body.rules.fireModes) ~= "table" or #body.rules.fireModes == 0 then
+                addIssue(issues, "error", context .. ": rules.fireModes must be a non-empty list")
+            else
+                for _, mode in ipairs(body.rules.fireModes) do
+                    if mode ~= "Single" and mode ~= "Auto" then
+                        addIssue(issues, "error", context .. ": unknown fire mode " .. tostring(mode))
+                    end
+                end
+            end
         end
-        if body.allowRemoveLoadedMag and not body.dualMagazine then
-            addIssue(issues, "warn", context .. ": allowRemoveLoadedMag has no effect without dualMagazine")
+        if body.modifiers ~= nil then
+            checkModifiersTable(body.modifiers, context)
+        end
+        if type(body.weight) ~= "number" or body.weight <= 0 then
+            addIssue(issues, "error", context .. ": weight must be a positive number")
         end
     end
 
@@ -438,19 +542,17 @@ function IgstrelContent.validate()
         end
     end
 
-    local slotNamesSeen = {}
-    for _, slotDef in ipairs(IgstrelConfig.BATTERY_SLOTS) do
-        local context = "BATTERY_SLOTS " .. tostring(slotDef.slot)
-        if slotNamesSeen[slotDef.slot] then
-            addIssue(issues, "error", context .. ": duplicate slot name")
+    -- Every caliber must be supported by at least one body.
+    for caliberId in pairs(IgstrelCalibers.LIST) do
+        local supported = false
+        for _, body in pairs(IgstrelBodies.LIST) do
+            if type(body.calibers) == "table" and IgstrelContent.listContains(body.calibers, caliberId) then
+                supported = true
+                break
+            end
         end
-        slotNamesSeen[slotDef.slot] = true
-        local mod = IgstrelMods.LIST[slotDef.modId]
-        if not mod then
-            addIssue(issues, "error", context .. ": unknown modId " .. tostring(slotDef.modId))
-        elseif mod.batterySlot ~= slotDef.slot then
-            addIssue(issues, "error", context .. ": mod " .. tostring(slotDef.modId) .. " has batterySlot "
-                .. tostring(mod.batterySlot) .. " instead of " .. tostring(slotDef.slot))
+        if not supported then
+            addIssue(issues, "error", "caliber " .. tostring(caliberId) .. " is not supported by any body")
         end
     end
 
@@ -478,7 +580,7 @@ function IgstrelContent.validate()
             warnings = warnings + 1
         end
     end
-    return errors == 0, errors, warnings, issues
+    return errors == 0, errors, warnings, issues, checkedItemsCount
 end
 
 function IgstrelContent.listContains(list, value)
@@ -495,11 +597,11 @@ end
 
 -- Runs validation and prints a report through the provided log function.
 function IgstrelContent.report(log)
-    local ok, errors, warnings, issues = IgstrelContent.validate()
+    local ok, errors, warnings, issues, checkedItems = IgstrelContent.validate()
     if log then
         log("contentCheck " .. (ok and "OK" or "FAILED")
             .. " errors=" .. tostring(errors) .. " warnings=" .. tostring(warnings)
-            .. " checkedItems=" .. tostring(#IgstrelEconomy.CATALOG or 0))
+            .. " checkedItems=" .. tostring(checkedItems or #(IgstrelEconomy.CATALOG or {})))
         for _, issue in ipairs(issues) do
             log("contentCheck " .. issue.severity .. ": " .. issue.message)
         end

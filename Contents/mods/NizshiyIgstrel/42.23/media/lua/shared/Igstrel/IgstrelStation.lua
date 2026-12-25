@@ -280,6 +280,181 @@ function IgstrelStation.loadMagazine(player, mag, ammoType)
     return loadedFromInventory + created, "ok", totalCost, created
 end
 
+-- ============================ Repair ============================
+
+-- Alternative (non-credit) repair conditions, SLOT_SYSTEM_PLAN §12.6 / §16.2.
+-- First version is a stub / extension point: the list is reported in the UI and
+-- checked by getRepairConditions, but only the credits path is implemented.
+IgstrelStation.REPAIR_ALTERNATIVES = {
+    { id = "electronics", kind = "item", itemType = "Base.ElectronicsScrap", count = 1, nameKey = "IGUI_Igstrel_Repair_Electronics" },
+    { id = "duct_tape", kind = "item", itemType = "Base.DuctTape", count = 1, nameKey = "IGUI_Igstrel_Repair_DuctTape" },
+    { id = "screws", kind = "item", itemType = "Base.Screws", count = 4, nameKey = "IGUI_Igstrel_Repair_Screws" },
+    { id = "screwdriver", kind = "item", itemType = "Base.Screwdriver", count = 1, nameKey = "IGUI_Igstrel_Repair_Screwdriver" },
+    { id = "electricity", kind = "skill", skill = "Electricity", level = 5, nameKey = "IGUI_Igstrel_Repair_Electricity" },
+    { id = "aiming", kind = "skill", skill = "Aiming", level = 5, nameKey = "IGUI_Igstrel_Repair_Aiming" },
+}
+
+local function countInventoryType(player, itemType)
+    local count = 0
+    if not player or not itemType then
+        return 0
+    end
+    local inventory = player:getInventory()
+    if not inventory or type(inventory.getItems) ~= "function" then
+        return 0
+    end
+    local ok, items = pcall(function()
+        return inventory:getItems()
+    end)
+    if not ok or not items then
+        return 0
+    end
+    for i = 0, items:size() - 1 do
+        local item = items:get(i)
+        if item and itemFullType(item) == itemType then
+            count = count + 1
+        end
+    end
+    return count
+end
+
+local function getSkillLevel(player, skillName)
+    if not player or type(player.getPerkLevel) ~= "function" or Perks == nil then
+        return 0
+    end
+    local perk = Perks[skillName]
+    if perk == nil then
+        return 0
+    end
+    local ok, level = pcall(function()
+        return player:getPerkLevel(perk)
+    end)
+    if ok then
+        return tonumber(level) or 0
+    end
+    return 0
+end
+
+-- Reports which alternative repair conditions the player currently meets (stub).
+function IgstrelStation.getRepairConditions(player)
+    local result = {}
+    for _, entry in ipairs(IgstrelStation.REPAIR_ALTERNATIVES) do
+        local present = false
+        local have = 0
+        if entry.kind == "item" then
+            have = countInventoryType(player, entry.itemType)
+            present = have >= (entry.count or 1)
+        elseif entry.kind == "skill" then
+            have = getSkillLevel(player, entry.skill)
+            present = have >= (entry.level or 1)
+        end
+        table.insert(result, {
+            id = entry.id,
+            kind = entry.kind,
+            nameKey = entry.nameKey,
+            present = present,
+            have = have,
+            need = entry.count or entry.level or 1,
+        })
+    end
+    return result
+end
+
+-- Extension point for the future "repair by conditions" path (stub).
+function IgstrelStation.canRepairByConditions(weapon, player)
+    if not IgstrelState.isWeapon(weapon) then
+        return false, "not_weapon"
+    end
+    local conditions = IgstrelStation.getRepairConditions(player)
+    local allPresent = true
+    for _, condition in ipairs(conditions) do
+        if not condition.present then
+            allPresent = false
+            break
+        end
+    end
+    if not allPresent then
+        return false, "missing_requirement", conditions
+    end
+    return false, "not_implemented", conditions
+end
+
+local function weaponConditionInfo(weapon)
+    local current = 0
+    local maximum = 0
+    if type(weapon.getCondition) == "function" then
+        local ok, value = pcall(function()
+            return weapon:getCondition()
+        end)
+        if ok then
+            current = math.floor(tonumber(value) or 0)
+        end
+    end
+    if type(weapon.getConditionMax) == "function" then
+        local ok, value = pcall(function()
+            return weapon:getConditionMax()
+        end)
+        if ok then
+            maximum = math.floor(tonumber(value) or 0)
+        end
+    end
+    if current < 0 then
+        current = 0
+    end
+    if maximum < 0 then
+        maximum = 0
+    end
+    if current > maximum then
+        current = maximum
+    end
+    return current, maximum, math.max(0, maximum - current)
+end
+
+-- Checks whether the weapon can be repaired at the station with credits.
+-- context may be the player or a table { player = player }.
+function IgstrelStation.canRepair(weapon, context)
+    if not IgstrelState.isWeapon(weapon) then
+        return false, "not_weapon", 0, 0
+    end
+    local player = context
+    if type(context) == "table" and context.player ~= nil then
+        player = context.player
+    end
+    local _, _, missing = weaponConditionInfo(weapon)
+    if missing <= 0 then
+        return false, "already_full", 0, 0
+    end
+    local cost = IgstrelEconomy.getRepairCost(player, missing)
+    return true, "ok", cost, missing
+end
+
+-- Station repair: pay credits (2 x missing condition x IgstrelTrust) and restore
+-- Condition to ConditionMax (SLOT_SYSTEM_PLAN §16.2).
+-- payment = "credits" (default) or "conditions" (stub, see canRepairByConditions).
+function IgstrelStation.repair(player, weapon, payment)
+    if not player or not weapon then
+        return false, "bad_args", 0, 0
+    end
+    if payment == "conditions" then
+        local ok, reason = IgstrelStation.canRepairByConditions(weapon, player)
+        return ok, reason, 0, 0
+    end
+    local ok, reason, cost, missing = IgstrelStation.canRepair(weapon, player)
+    if not ok then
+        return false, reason, cost or 0, 0
+    end
+    if not IgstrelEconomy.spendCredits(player, cost) then
+        return false, "not_enough_credits", cost, 0
+    end
+    if type(weapon.setCondition) == "function" then
+        local _, maximum = weaponConditionInfo(weapon)
+        pcall(function()
+            weapon:setCondition(maximum)
+        end)
+    end
+    return true, "ok", cost, missing
+end
+
 -- ============================ Trade ============================
 
 function IgstrelStation.buyItem(player, itemType)

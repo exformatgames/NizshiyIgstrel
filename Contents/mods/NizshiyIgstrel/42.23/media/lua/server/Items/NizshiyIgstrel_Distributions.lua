@@ -64,8 +64,9 @@ addEntries("GunStorePistols", {
     { "NizshiyIgstrel.IgstrelModEmitterTuned", 2 },
     { "NizshiyIgstrel.IgstrelModEmitterEco", 2 },
     { "NizshiyIgstrel.IgstrelModCoilEfficient", 2 },
-    { "NizshiyIgstrel.IgstrelModBatteryHolder", 2 },
     { "NizshiyIgstrel.IgstrelModStabilizer", 2 },
+    { "NizshiyIgstrel.IgstrelModMuzzle", 2 },
+    { "NizshiyIgstrel.IgstrelModScope", 2 },
 })
 addAmmo("GunStorePistols", PISTOL_AMMO, 8)
 
@@ -81,8 +82,10 @@ addEntries("GunStoreRifles", {
     { "NizshiyIgstrel.IgstrelModCoilOverdrive", 1 },
     { "NizshiyIgstrel.IgstrelModCaliberRifleB", 2 },
     { "NizshiyIgstrel.IgstrelModCaliberRifleC", 1 },
-    { "NizshiyIgstrel.IgstrelModBatteryHolder", 2 },
     { "NizshiyIgstrel.IgstrelModStabilizer", 2 },
+    { "NizshiyIgstrel.IgstrelModMuzzle", 2 },
+    { "NizshiyIgstrel.IgstrelModScope", 2 },
+    { "NizshiyIgstrel.IgstrelModStock", 2 },
 })
 addAmmo("GunStoreRifles", RIFLE_A_AMMO, 6)
 addAmmo("GunStoreRifles", RIFLE_B_AMMO, 4)
@@ -99,6 +102,9 @@ addEntries("GunStoreMagsAmmo", {
     { "NizshiyIgstrel.IgstrelBattery45", 2 },
     { "NizshiyIgstrel.IgstrelModBatteryHotSwap", 1 },
     { "NizshiyIgstrel.IgstrelModEmitterAP", 1 },
+    { "NizshiyIgstrel.IgstrelModMuzzle", 2 },
+    { "NizshiyIgstrel.IgstrelModScope", 2 },
+    { "NizshiyIgstrel.IgstrelModStock", 2 },
     { "NizshiyIgstrel.IgstrelStation", 2 },
 })
 addAmmo("GunStoreMagsAmmo", PISTOL_AMMO, 12)
@@ -130,6 +136,9 @@ addEntries("ArmyStorageGuns", {
     { "NizshiyIgstrel.IgstrelModCaliberRifleB", 2 },
     { "NizshiyIgstrel.IgstrelModCaliberRifleC", 1 },
     { "NizshiyIgstrel.IgstrelModBatteryHotSwap", 2 },
+    { "NizshiyIgstrel.IgstrelModMuzzle", 2 },
+    { "NizshiyIgstrel.IgstrelModScope", 2 },
+    { "NizshiyIgstrel.IgstrelModStock", 2 },
     { "NizshiyIgstrel.IgstrelStation", 1 },
 })
 addAmmo("ArmyStorageGuns", RIFLE_A_AMMO, 8)

@@ -35,5 +35,6 @@
 - `<id>` — ID предмета/мода (например, `igstrelmodcoilbalanced` не подходит для модов — используйте `IgstrelModCoilBalanced`; для предметов — `Igstrel...`).
 - `<mod_id>` — ID мода (`IgstrelMod<Name>`).
 - `<Имя>` / `<Name text>` — отображаемое имя для переводов.
-- `<branch>` — ветка: `emitter`, `coil`, `power`, `stabilizer`, `caliber`.
+- `<branch>` — ветка: `emitter`, `coil`, `power`, `stabilizer`, `caliber`, `muzzle`, `scope`, `stock`.
+- `slotType` — тип слота мода/навесного: `mod` (универсальный), `muzzle`, `scope`, `stock` и т.п.; лимит берётся из `body.slots[slotType]`.
 - `<TargetC>` — калибр, на который переводит мод-калибр (`RifleB`, `RifleC`, `RifleD`, …).

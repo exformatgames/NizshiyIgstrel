@@ -13,6 +13,7 @@ IgstrelEconomy.PRICE_PER_ROUND_STATION = 5    -- per round created by the statio
 IgstrelEconomy.MOD_INSTALL_PRICE = 20
 IgstrelEconomy.MOD_REMOVE_PRICE = 0
 IgstrelEconomy.BODY_SWAP_PRICE = 30
+IgstrelEconomy.PRICE_PER_CONDITION = 2        -- credits per 1 restored condition point (before trust)
 IgstrelEconomy.SELL_PRICE_PERCENT = 50        -- selling pays this percent of the buy price
 
 -- Station catalog (buy): itemType, price, category.
@@ -56,12 +57,13 @@ IgstrelEconomy.CATALOG = {
     { itemType = "NizshiyIgstrel.IgstrelModEmitterAP", price = 120, category = "mod" },
     { itemType = "NizshiyIgstrel.IgstrelModCoilEfficient", price = 70, category = "mod" },
     { itemType = "NizshiyIgstrel.IgstrelModCoilOverdrive", price = 140, category = "mod" },
-    { itemType = "NizshiyIgstrel.IgstrelModBatteryHolder", price = 80, category = "mod" },
-    { itemType = "NizshiyIgstrel.IgstrelModBatteryHolderII", price = 130, category = "mod" },
     { itemType = "NizshiyIgstrel.IgstrelModBatteryHotSwap", price = 120, category = "mod" },
     { itemType = "NizshiyIgstrel.IgstrelModCaliberRifleB", price = 150, category = "mod" },
     { itemType = "NizshiyIgstrel.IgstrelModCaliberRifleC", price = 220, category = "mod" },
     { itemType = "NizshiyIgstrel.IgstrelModStabilizer", price = 60, category = "mod" },
+    { itemType = "NizshiyIgstrel.IgstrelModMuzzle", price = 80, category = "attachment" },
+    { itemType = "NizshiyIgstrel.IgstrelModScope", price = 90, category = "attachment" },
+    { itemType = "NizshiyIgstrel.IgstrelModStock", price = 80, category = "attachment" },
 
     { itemType = "NizshiyIgstrel.IgstrelStation", price = 200, category = "station" },
 }
@@ -124,6 +126,44 @@ function IgstrelEconomy.getEnergyChargeCost(missingCenti)
         return 0
     end
     return math.floor((missing * IgstrelEconomy.PRICE_PER_ENERGY_UNIT + 99) / 100)
+end
+
+-- "System Trust" multiplier for repair prices (SLOT_SYSTEM_PLAN §12.6 / §16.2).
+-- Stored per player; 1 until progression changes it.
+function IgstrelEconomy.getTrust(player)
+    if not player or type(player.getModData) ~= "function" then
+        return 1
+    end
+    local modData = player:getModData()
+    if not modData then
+        return 1
+    end
+    local trust = tonumber(modData.IgstrelTrust)
+    if trust == nil or trust <= 0 then
+        return 1
+    end
+    return trust
+end
+
+function IgstrelEconomy.setTrust(player, value)
+    if not player or type(player.getModData) ~= "function" then
+        return
+    end
+    local trust = tonumber(value) or 1
+    if trust <= 0 then
+        trust = 1
+    end
+    player:getModData().IgstrelTrust = trust
+end
+
+-- Repair price: 2 x restored condition points x trust multiplier (rounded up).
+function IgstrelEconomy.getRepairCost(player, missingUnits)
+    local missing = math.floor(tonumber(missingUnits) or 0)
+    if missing <= 0 then
+        return 0
+    end
+    local trust = IgstrelEconomy.getTrust(player)
+    return math.ceil(missing * IgstrelEconomy.PRICE_PER_CONDITION * trust)
 end
 
 function IgstrelEconomy.getCatalogEntry(itemType)

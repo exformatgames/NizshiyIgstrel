@@ -436,28 +436,6 @@ module NizshiyIgstrel
         Tags = base:hasmetal,
     }
 
-    item IgstrelModBatteryHolder
-    {
-        DisplayName = Igstrel Mod: Battery Holder,
-        DisplayCategory = WeaponPart,
-        ItemType = base:normal,
-        Weight = 0.15,
-        Icon = IgstrelModBatteryHolder,
-        MetalValue = 5.0,
-        Tags = base:hasmetal,
-    }
-
-    item IgstrelModBatteryHolderII
-    {
-        DisplayName = Igstrel Mod: Battery Holder II,
-        DisplayCategory = WeaponPart,
-        ItemType = base:normal,
-        Weight = 0.2,
-        Icon = IgstrelModBatteryHolderII,
-        MetalValue = 7.0,
-        Tags = base:hasmetal,
-    }
-
     item IgstrelModBatteryHotSwap
     {
         DisplayName = Igstrel Mod: Battery Hot-Swap,
@@ -477,6 +455,41 @@ module NizshiyIgstrel
         Weight = 0.2,
         Icon = IgstrelModStabilizer,
         MetalValue = 5.0,
+        Tags = base:hasmetal,
+    }
+
+    /**************************** Навесное (тестовые экземпляры, Flexible slots) ****************************/
+
+    item IgstrelModMuzzle
+    {
+        DisplayName = Igstrel Attachment: Muzzle,
+        DisplayCategory = WeaponPart,
+        ItemType = base:normal,
+        Weight = 0.15,
+        Icon = IgstrelModMuzzle,
+        MetalValue = 6.0,
+        Tags = base:hasmetal,
+    }
+
+    item IgstrelModScope
+    {
+        DisplayName = Igstrel Attachment: Scope,
+        DisplayCategory = WeaponPart,
+        ItemType = base:normal,
+        Weight = 0.2,
+        Icon = IgstrelModScope,
+        MetalValue = 6.0,
+        Tags = base:hasmetal,
+    }
+
+    item IgstrelModStock
+    {
+        DisplayName = Igstrel Attachment: Stock,
+        DisplayCategory = WeaponPart,
+        ItemType = base:normal,
+        Weight = 0.3,
+        Icon = IgstrelModStock,
+        MetalValue = 6.0,
         Tags = base:hasmetal,
     }
 

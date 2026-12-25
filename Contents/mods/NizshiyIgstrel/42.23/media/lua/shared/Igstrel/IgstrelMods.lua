@@ -10,7 +10,8 @@
 --   requiresAll, requiresAny, conflicts, exclusiveGroup
 --   platforms / compatibleBodies / compatibleCalibers (nil = all)
 --   hotSwap (install/remove in the field), fieldTool ("none" | "screwdriver")
---   modifiers = { damagePercent = 5, weightFlat = 0.3, ... } (signed, additive)
+--   modifiers = { damagePercent = 5, energyPercent = 20, ... } (signed, additive)
+--   weight (kg, data weight used by the weapon formula, matches the item script)
 --   grants = { batteryHotSwap = true }
 --   stationPrice (0 = use IgstrelEconomy.MOD_INSTALL_PRICE), caliberId
 
@@ -37,6 +38,7 @@ IgstrelMods.LIST = {
         nameKey = "IGUI_Igstrel_Mod_EmitterTuned",
         descriptionKey = "IGUI_Igstrel_ModDesc_EmitterTuned",
         itemType = "NizshiyIgstrel.IgstrelModEmitterTuned",
+        weight = 0.1,
         slotType = "mod",
         branch = "emitter",
         branchKey = "IGUI_Igstrel_Branch_Emitter",
@@ -55,6 +57,7 @@ IgstrelMods.LIST = {
         nameKey = "IGUI_Igstrel_Mod_EmitterEco",
         descriptionKey = "IGUI_Igstrel_ModDesc_EmitterEco",
         itemType = "NizshiyIgstrel.IgstrelModEmitterEco",
+        weight = 0.1,
         slotType = "mod",
         branch = "emitter",
         branchKey = "IGUI_Igstrel_Branch_Emitter",
@@ -73,6 +76,7 @@ IgstrelMods.LIST = {
         nameKey = "IGUI_Igstrel_Mod_EmitterAP",
         descriptionKey = "IGUI_Igstrel_ModDesc_EmitterAP",
         itemType = "NizshiyIgstrel.IgstrelModEmitterAP",
+        weight = 0.15,
         slotType = "mod",
         branch = "emitter",
         branchKey = "IGUI_Igstrel_Branch_Emitter",
@@ -91,6 +95,7 @@ IgstrelMods.LIST = {
         nameKey = "IGUI_Igstrel_Mod_CoilEfficient",
         descriptionKey = "IGUI_Igstrel_ModDesc_CoilEfficient",
         itemType = "NizshiyIgstrel.IgstrelModCoilEfficient",
+        weight = 0.15,
         slotType = "mod",
         branch = "coil",
         branchKey = "IGUI_Igstrel_Branch_Coil",
@@ -109,6 +114,7 @@ IgstrelMods.LIST = {
         nameKey = "IGUI_Igstrel_Mod_CoilOverdrive",
         descriptionKey = "IGUI_Igstrel_ModDesc_CoilOverdrive",
         itemType = "NizshiyIgstrel.IgstrelModCoilOverdrive",
+        weight = 0.2,
         slotType = "mod",
         branch = "coil",
         branchKey = "IGUI_Igstrel_Branch_Coil",
@@ -127,6 +133,7 @@ IgstrelMods.LIST = {
         nameKey = "IGUI_Igstrel_Mod_BatteryHotSwap",
         descriptionKey = "IGUI_Igstrel_ModDesc_BatteryHotSwap",
         itemType = "NizshiyIgstrel.IgstrelModBatteryHotSwap",
+        weight = 0.1,
         slotType = "mod",
         branch = "power",
         branchKey = "IGUI_Igstrel_Branch_Power",
@@ -145,6 +152,7 @@ IgstrelMods.LIST = {
         nameKey = "IGUI_Igstrel_Mod_CaliberRifleB",
         descriptionKey = "IGUI_Igstrel_ModDesc_CaliberRifleB",
         itemType = "NizshiyIgstrel.IgstrelModCaliberRifleB",
+        weight = 0.15,
         slotType = "mod",
         branch = "caliber",
         branchKey = "IGUI_Igstrel_Branch_Caliber",
@@ -165,6 +173,7 @@ IgstrelMods.LIST = {
         nameKey = "IGUI_Igstrel_Mod_CaliberRifleC",
         descriptionKey = "IGUI_Igstrel_ModDesc_CaliberRifleC",
         itemType = "NizshiyIgstrel.IgstrelModCaliberRifleC",
+        weight = 0.15,
         slotType = "mod",
         branch = "caliber",
         branchKey = "IGUI_Igstrel_Branch_Caliber",
@@ -185,6 +194,7 @@ IgstrelMods.LIST = {
         nameKey = "IGUI_Igstrel_Mod_Stabilizer",
         descriptionKey = "IGUI_Igstrel_ModDesc_Stabilizer",
         itemType = "NizshiyIgstrel.IgstrelModStabilizer",
+        weight = 0.2,
         slotType = "mod",
         branch = "stabilizer",
         branchKey = "IGUI_Igstrel_Branch_Stabilizer",
@@ -204,6 +214,7 @@ IgstrelMods.LIST = {
         nameKey = "IGUI_Igstrel_Mod_Muzzle",
         descriptionKey = "IGUI_Igstrel_ModDesc_Muzzle",
         itemType = "NizshiyIgstrel.IgstrelModMuzzle",
+        weight = 0.15,
         slotType = "muzzle",
         branch = "muzzle",
         branchKey = "IGUI_Igstrel_Branch_Muzzle",
@@ -221,6 +232,7 @@ IgstrelMods.LIST = {
         nameKey = "IGUI_Igstrel_Mod_Scope",
         descriptionKey = "IGUI_Igstrel_ModDesc_Scope",
         itemType = "NizshiyIgstrel.IgstrelModScope",
+        weight = 0.2,
         slotType = "scope",
         branch = "scope",
         branchKey = "IGUI_Igstrel_Branch_Scope",
@@ -238,6 +250,7 @@ IgstrelMods.LIST = {
         nameKey = "IGUI_Igstrel_Mod_Stock",
         descriptionKey = "IGUI_Igstrel_ModDesc_Stock",
         itemType = "NizshiyIgstrel.IgstrelModStock",
+        weight = 0.3,
         slotType = "stock",
         branch = "stock",
         branchKey = "IGUI_Igstrel_Branch_Stock",
@@ -246,7 +259,7 @@ IgstrelMods.LIST = {
         conflicts = {},
         hotSwap = true,
         fieldTool = "none",
-        modifiers = { recoilDelayPercent = -15, weightFlat = 0.3 },
+        modifiers = { recoilDelayPercent = -15 },
         grants = {},
         stationPrice = 0,
     },

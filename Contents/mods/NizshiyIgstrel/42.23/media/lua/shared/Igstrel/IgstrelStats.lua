@@ -150,7 +150,6 @@ IgstrelStats.MODIFIER_KEYS = {
     critChancePercent = true,
     critDamagePercent = true,
     knockdownPercent = true,
-    costModifierFlat = true,
 }
 
 function IgstrelStats.isKnownModifierKey(key)
@@ -210,7 +209,7 @@ function IgstrelStats.collectModifiers(mods, extraModifiers)
                     entry = { percent = 0, flat = 0 }
                     result[key] = entry
                 end
-                if key == "energyFlat" or key == "weightFlat" or key == "costModifierFlat" then
+                if key == "energyFlat" or key == "weightFlat" then
                     entry.flat = entry.flat + value
                 else
                     entry.percent = entry.percent + value

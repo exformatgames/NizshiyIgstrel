@@ -15,14 +15,15 @@
 | Названия предметов | `42.23/media/lua/shared/Translate/RU/ItemName.json` и `EN/ItemName.json` | ключ = полный тип `NizshiyIgstrel.<ItemId>` |
 | UI/строки/причины | `42.23/media/lua/shared/Translate/RU/IG_UI.json` и `EN/IG_UI.json` | ключи `IGUI_Igstrel_...` |
 | Дерево модов | `42.23/media/lua/shared/Igstrel/IgstrelMods.lua` | `IgstrelMods.ORDER` + `IgstrelMods.LIST` |
-| Калибры | `42.23/media/lua/shared/Igstrel/IgstrelCalibers.lua` | `IgstrelCalibers.LIST` + `MAG_TO_CALIBER` |
+| Калибры | `42.23/media/lua/shared/Igstrel/IgstrelCalibers.lua` | `IgstrelCalibers.LIST` + `MAG_TO_CALIBER`, `MAG_CAPACITY`, `MAG_BASE_WEIGHT` |
 | Типы патронов | `42.23/media/lua/shared/Igstrel/IgstrelAmmo.lua` | `TYPES`, `ORDER`, `getItemType` (схема ID) |
-| Корпуса | `42.23/media/lua/shared/Igstrel/IgstrelBodies.lua` | `IgstrelBodies.LIST` |
-| Платформы/оружие/слоты/АКБ | `42.23/media/lua/shared/Igstrel/IgstrelConfig.lua` | `PLATFORMS`, `WEAPON_TO_PLATFORM`, `BATTERY_SLOTS`, `BATTERY_CAPACITIES`, `PART_TYPE_*` |
-| Цены и каталог станции | `42.23/media/lua/shared/Igstrel/IgstrelEconomy.lua` | `CATALOG`, константы цен |
+| Корпуса (слоты/правила/модификаторы/вес) | `42.23/media/lua/shared/Igstrel/IgstrelBodies.lua` | `IgstrelBodies.LIST` |
+| Платформы/оружие/АКБ | `42.23/media/lua/shared/Igstrel/IgstrelConfig.lua` | `PLATFORMS`, `WEAPON_TO_PLATFORM`, `BATTERY_CAPACITIES`, `PART_TYPE_*` |
+| Цены и каталог станции | `42.23/media/lua/shared/Igstrel/IgstrelEconomy.lua` | `CATALOG`, константы цен, `PRICE_PER_CONDITION`, `getRepairCost` |
 | Лут | `42.23/media/lua/server/Items/NizshiyIgstrel_Distributions.lua` | вызовы `addEntries`/`addItem` |
 | Логика установки модов | `42.23/media/lua/shared/Igstrel/IgstrelInstall.lua` | обычно менять не нужно |
-| Энергия/`C` | `42.23/media/lua/shared/Igstrel/IgstrelEnergy.lua` | `costModifierPercent`, `costModifierFlat` |
+| Статы/вес/режим огня | `42.23/media/lua/shared/Igstrel/IgstrelStats.lua` | `PARAMS`, `MODIFIER_KEYS`, предпросмотр |
+| Энергия/`C` | `42.23/media/lua/shared/Igstrel/IgstrelEnergy.lua` | `energyPercent`, `energyFlat`, источники по слотам корпуса |
 | Выстрел | `42.23/media/lua/shared/Igstrel/IgstrelShoot.lua` | расход патрона/энергии |
 | Окна (моды/станция) | `42.23/media/lua/client/Igstrel/IgstrelModsUI.lua`, `IgstrelStationUI.lua` | список модов строится из `IgstrelMods.ORDER` автоматически |
 
@@ -43,7 +44,9 @@
 
 ---
 
-## 1. Моды (`IgstrelMods.lua`)
+## 1. Моды и навесное (`IgstrelMods.lua`)
+
+Моды и навесное — **физические предметы**: установка изымает предмет мода из инвентаря, снятие/смена корпуса возвращает предмет в инвентарь. Установленные моды хранятся в `state.mods[modId] = true`; тип слота берётся из описания мода.
 
 ### 1.1. Как устроена запись
 
@@ -54,8 +57,10 @@
 | `id` | ID мода (совпадает с ключом в `LIST`, префикс `IgstrelMod...`) |
 | `nameKey` | ключ названия в `IG_UI.json` (`IGUI_Igstrel_Mod_...`) |
 | `descriptionKey` | ключ описания для окна модов (`IGUI_Igstrel_ModDesc_...`) |
-| `itemType` | полный тип предмета мода (для каталога/лута; в Mod-2 моды ставятся из дерева без расхода предмета) |
-| `branch`, `branchKey` | ветка (`emitter`, `coil`, `power`, `stabilizer`, `caliber`) и ключ её названия (`IGUI_Igstrel_Branch_...`) |
+| `itemType` | полный тип физического предмета мода (скрипт, иконка, `ItemName.json`); установка требует предмет в инвентаре |
+| `slotType` | тип слота: `"mod"` (универсальный, по умолчанию), `"muzzle"`, `"scope"`, `"stock"` и т.п.; лимит = `body.slots[slotType]` |
+| `weight` | вес (кг) для формулы веса оружия; совпадает с `Weight` скрипта предмета |
+| `branch`, `branchKey` | ветка (`emitter`, `coil`, `power`, `stabilizer`, `caliber`, `muzzle`, `scope`, `stock`) и ключ её названия (`IGUI_Igstrel_Branch_...`) |
 | `requiresAll` | список ID модов, которые должны быть установлены |
 | `requiresAny` | список ID, хотя бы один из которых должен быть установлен (`{}` — не используется) |
 | `conflicts` | список ID несовместимых модов |
@@ -65,25 +70,24 @@
 | `compatibleCalibers` | `nil` = все калибры; иначе список ID калибров |
 | `hotSwap` | `true` — можно ставить/снимать в поле; `false` — только станция/электрика |
 | `fieldTool` | `"none"` или `"screwdriver"` (в поле нужна не сломанная отвёртка) |
-| `costModifierPercent` | аддитивный модификатор стоимости выстрела `C` в процентах (`+20` = `C × 1.2`) |
-| `costModifierFlat` | (необязательно) фиксированная добавка к `C` в сотых (100 = 1.0 ед.) |
-| `batterySlot` | для модов-держателей: имя слота АКБ (`"IgstrelBattery"`, `"IgstrelBattery2"`); при снятии мода АКБ из слота возвращается в инвентарь |
-| `batterySlots` | (информативно) число слотов держателя |
-| `allowBatterySwapInCombat` | `true` — разрешает вставку/изъятие АКБ в бою |
+| `modifiers` | таблица модификаторов параметров оружия (проценты со знаком, аддитивно; плоские — отдельные ключи): `damagePercent`, `recoilDelayPercent`, `aimingTimePercent`, `magSwapSpeedPercent`, `energyPercent`/`energyFlat`, `durabilityPercent`, `wearPercent`, `weightPercent`/`weightFlat`, `noisePercent`, `rangePercent`, `hitChancePercent`, `spreadPercent`, `critChancePercent`, `critDamagePercent`, `knockdownPercent` |
+| `grants` | таблица разрешений; сейчас `batteryHotSwap = true` (замена АКБ в бою, как у `IgstrelModBatteryHotSwap`) |
 | `caliberId` | для модов ветки калибров: калибр, на который переводится винтовка; при установке/снятии `IgstrelInstall.applyCaliber` меняет `state.caliberId` и возвращает магазины старого калибра в инвентарь |
 | `stationPrice` | цена установки на станции в кредитах; если `0` — берётся `IgstrelEconomy.MOD_INSTALL_PRICE` |
 
 Что работает **автоматически** из этих полей (без правки логики):
 - проверки зависимостей/конфликтов/корпусов/калибров/платформ в `canInstall`/`canRemove`;
+- проверка наличия физического предмета мода в инвентаре (`missing_item`) и изъятие/возврат предмета;
+- лимиты слотов по типам из корпуса (`slot_full`), группировка и счётчики слотов в окне модов;
 - режимы `station` (на станции или в debug), `field` (`hotSwap` + отвёртка), `electrical` (`Perks.Electricity >= 5`);
 - блокировка снятия, если от мода зависят другие установленные моды;
-- пересчёт `C` и предпросмотр `C: было -> станет` в окне модов;
-- слоты АКБ: источники энергии и расход в `IgstrelEnergy` (`BATTERY_SLOTS` + `batterySlot`), контекстное меню «Доп. АКБ»;
+- пересчёт статов (`IgstrelStats`), `C`, веса и предпросмотр `было -> станет` в окне модов;
+- источники энергии и расход в `IgstrelEnergy` по слотам АКБ корпуса;
 - ветка калибров (`caliberId`), совместимость с корпусами, возврат старых магазинов;
 - установка/снятие на станции за кредиты и в поле (тайм-действие `ISIgstrelModAction`);
 - строка мода в окне модов, его статус/причина, зависимости/конфликты и эффекты в предпросмотре.
 
-Чего **пока нет автоматически**: эффектов на ванильные статы (урон, дальность, отдача, стабилизация) и на эффекты патронов. Если нужен такой эффект — это новая логика: точка применения `IgstrelShoot`/`IgstrelHooks` (выстрел/попадание), `IgstrelClient` (тултип/окно), `IgstrelShoot`/`IgstrelEnergy` (стоимость/источники). Пока в описаниях таких модов честно пиши «эффект позже» или реализуй хук отдельно.
+Эффекты патронов (застревание/урон/поджог/пробитие) по-прежнему не подключены к выстрелу — если нужны, логика добавляется в `IgstrelShoot`/`IgstrelHooks` (`OnWeaponHitCharacter`).
 
 ### 1.2. Пример: новый мод «Балансир контура» (−5% к `C`, ставится в поле с отвёрткой)
 
@@ -98,6 +102,8 @@ IgstrelModCoilBalanced = {
     nameKey = "IGUI_Igstrel_Mod_CoilBalanced",
     descriptionKey = "IGUI_Igstrel_ModDesc_CoilBalanced",
     itemType = "NizshiyIgstrel.IgstrelModCoilBalanced",
+    slotType = "mod",
+    weight = 0.15,
     branch = "coil",
     branchKey = "IGUI_Igstrel_Branch_Coil",
     requiresAll = { "IgstrelModCoilEfficient" },
@@ -106,11 +112,12 @@ IgstrelModCoilBalanced = {
     exclusiveGroup = "coilTune",
     hotSwap = true,
     fieldTool = "screwdriver",
-    costModifierPercent = -5,
+    modifiers = { energyPercent = -5 },
+    grants = {},
     stationPrice = 80,
 },
 ```
-2) `igstrel_items.txt` (если нужен предмет мода для каталога/лута):
+2) `igstrel_items.txt` (физический предмет мода, `Weight` = `weight`):
 ```text
 item IgstrelModCoilBalanced
 {
@@ -129,18 +136,19 @@ item IgstrelModCoilBalanced
 
 Всё остальное (окно модов, проверки, установка, `C`, цена станции) подхватится само.
 
-### 1.3. Мод-держатель АКБ / особые эффекты
+### 1.3. Навесное, особые эффекты, АКБ
 
-- Держатель АКБ: скопируй `IgstrelModBatteryHolder`: `hotSwap`, `fieldTool`, `batterySlot = "IgstrelBattery"`, `batterySlots = 1`. Для нового слота добавь запись в `IgstrelConfig.BATTERY_SLOTS` (`{ modId = "...", slot = "IgstrelBattery3" }`); слот должен быть уникальным именем `PartType` (магазины/АКБ выставляют `PartType` слота через `setPartType`).
-- Разрешение замены АКБ в бою: `allowBatterySwapInCombat = true` (как у `IgstrelModBatteryHotSwap`).
-- Мод-калибр: задай `caliberId = "RifleB"`, `compatibleBodies`, `hotSwap = false`, `exclusiveGroup = "caliber"`, `conflicts` с другими калибрами (как `IgstrelModCaliberRifleB/C`).
-- Если мод должен менять не только `C`: сначала добавь данные эффекта в запись мода и место применения в логике (см. выше), затем при желании строку эффекта в `IgstrelModsUI.lua` (`refreshPreview`, блок `effectParts`).
+- **Навесное** — те же моды, только с `slotType`: `"muzzle"`, `"scope"`, `"stock"` (тестовые экземпляры: `IgstrelModMuzzle` +5% урона, `IgstrelModScope` −10% время прицеливания, `IgstrelModStock` −15% отдача и вес 0.3 кг). Новый тип слота (например, `"grip"`) добавляется ключом в `body.slots` нужных корпусов; лимит берётся оттуда.
+- **Держателей АКБ больше нет**: число слотов АКБ задаёт корпус (`body.slots.battery`), слоты — `IgstrelBattery1..M`.
+- **Разрешение замены АКБ в бою**: `grants = { batteryHotSwap = true }` (как у `IgstrelModBatteryHotSwap`) либо `body.rules.batteryHotSwap = true`.
+- **Мод-калибр**: задай `caliberId = "RifleB"`, `compatibleBodies`, `hotSwap = false`, `exclusiveGroup = "caliber"`, `conflicts` с другими калибрами (как `IgstrelModCaliberRifleB/C`).
+- Если мод должен менять статы: добавь ключ в `modifiers` — пересчёт и предпросмотр `было -> станет` подхватятся автоматически (`IgstrelStats`). Новый ключ модификатора добавляется в `IgstrelStats.PARAMS`/`MODIFIER_KEYS` и в подписи `IGUI_Igstrel_Stat_*` (и в `IgstrelModsUI.lua` для строки предпросмотра).
 
 ---
 
 ## 2. Магазины и патроны (калибры)
 
-Магазин в моде — физический предмет `base:weaponpart` с `PartType = IgstrelMag` (основной слот `IgstrelMag`, второй — `IgstrelMag2`, назначается кодом при установке в сдвоенный корпус). Магазин универсален в рамках калибра, ёмкость задаётся калибром (`IgstrelCalibers.LIST[caliber].capacity`), а не отдельным предметом.
+Магазин в моде — физический предмет `base:weaponpart` с `PartType = IgstrelMag` в инвентаре; на оружии слоты динамические: `IgstrelMag1..N` (N = `body.slots.magazine`), `PartType` слота назначается кодом при установке. Магазин универсален в рамках калибра; ёмкость и базовый вес задаются магазином в `IgstrelCalibers.MAG_CAPACITY` / `MAG_BASE_WEIGHT`, вес патронов — `weightPerRound` калибра. Вес магазина в инвентаре = `baseWeight + ammo × weightPerRound` (динамически через `setWeight`/`setActualWeight`).
 
 ### 2.1. Новый калибр (например, `RifleD`)
 
@@ -151,10 +159,12 @@ IgstrelCalibers.LIST.RifleD = {
     nameKey = "IGUI_Igstrel_Caliber_RifleD",
     piercingN = 5,
     magazineType = "NizshiyIgstrel.IgstrelMagRifleD",
-    capacity = 3,
+    weightPerRound = 0.03,
     ammoPrefix = "RifleD",
 },
 IgstrelCalibers.MAG_TO_CALIBER["NizshiyIgstrel.IgstrelMagRifleD"] = "RifleD",
+IgstrelCalibers.MAG_CAPACITY["NizshiyIgstrel.IgstrelMagRifleD"] = 3,
+IgstrelCalibers.MAG_BASE_WEIGHT["NizshiyIgstrel.IgstrelMagRifleD"] = 0.4,
 ```
 2) Разреши калибр корпусу в `IgstrelBodies.lua` (например, `IgstrelBodyRifleDual.calibers` добавить `"RifleD"`).
 3) Скрипты в `igstrel_items.txt`: магазин
@@ -194,15 +204,15 @@ item IgstrelAmmoRifleDSimple
 
 `IgstrelAmmo.TYPES` + `ORDER` (добавить запись с `nameKey`), перевод `IGUI_Igstrel_Ammo_<Type>`, предметы `IgstrelAmmo<Prefix><Type>` для каждого калибра (или только нужных), переводы `ItemName`. Эффекты типов патронов (застревание/урон/поджог/пробитие) пока не подключены к выстрелу — если нужны, логика добавляется в `IgstrelShoot`/`IgstrelHooks` (`OnWeaponHitCharacter`).
 
-### 2.3. Изменение ёмкости магазина
+### 2.3. Изменение ёмкости/веса магазина
 
-Сейчас ёмкость одна на калибр: `capacity` в `IgstrelCalibers.LIST[caliber]`. Поменяй там (например, 3 → 5) — новые и существующие магазины нормализуются под новую ёмкость при следующем `IgstrelMagazines.normalize` (патроны сверх ёмкости обрезаются). Отдельный «магазин повышенной ёмкости» в текущей схеме не предусмотрен.
+Ёмкость и базовый вес задаются по предмету магазина: `IgstrelCalibers.MAG_CAPACITY[itemType]` и `MAG_BASE_WEIGHT[itemType]`. Поменяй значение (например, 3 → 5) — новые и существующие магазины нормализуются под новую ёмкость при следующем `IgstrelMagazines.normalize` (патроны сверх ёмкости обрезаются). Для магазина другой ёмкости в том же калибре заведи отдельный предмет магазина и добавь его в `MAG_TO_CALIBER`/`MAG_CAPACITY`/`MAG_BASE_WEIGHT` (пока в мод-контенте таких нет).
 
 ---
 
 ## 3. Аккумуляторы (АКБ)
 
-1) Скрипт предмета (обязательно `base:weaponpart`, чтобы крепиться в слот держателя):
+1) Скрипт предмета (обязательно `base:weaponpart`, чтобы крепиться в слот АКБ корпуса; слоты `IgstrelBattery1..M` задаёт `body.slots.battery`):
 ```text
 item IgstrelBattery60
 {
@@ -239,8 +249,22 @@ IgstrelBodyRifleLight = {
     itemType = "NizshiyIgstrel.IgstrelBodyRifleLight",
     platform = "rifle",
     calibers = { "RifleA", "RifleB" },
-    dualMagazine = false,
-    allowRemoveLoadedMag = false,
+    slots = {
+        magazine = 1,                                   -- число слотов магазинов (IgstrelMag1..N)
+        battery = 1,                                    -- число слотов доп. АКБ (IgstrelBattery1..M)
+        mod = 3,                                        -- общий лимит универсальных модов
+        muzzle = 1, scope = 1, stock = 1,               -- типизированные слоты навесного (0 = нет)
+    },
+    rules = {
+        allowLoadedMagSwap = false,                     -- true = можно снимать/менять непустой магазин
+        batteryHotSwap = false,                         -- true = замена АКБ в бою без мода
+        fireModes = { "Single" },                       -- { "Single" } или { "Single", "Auto" }
+    },
+    modifiers = {                                       -- те же ключи, что у модов (проценты со знаком)
+        recoilDelayPercent = -5,
+        weightPercent = -5,
+    },
+    weight = 0.6,                                       -- вес корпуса (кг) для формулы веса оружия (из данных)
     branches = { "emitter", "coil", "power", "stabilizer", "caliber" },
 },
 ```
@@ -261,9 +285,9 @@ item IgstrelBodyRifleLight
 ```
 3) Переводы `ItemName.json` (`NizshiyIgstrel.IgstrelBodyRifleLight`) и `IG_UI.json` (`IGUI_Igstrel_Body_RifleLight` для меню/лога).
 4) Иконка (можно общую `IgstrelBody`).
-5) При желании: `IgstrelEconomy.CATALOG` (цена), лут в `NizshiyIgstrel_Distributions.lua`, а также добавь ID корпуса в debug-список `IgstrelClient.lua` (поиск по `IgstrelBodyRifleDual` в `addMagazineMenu` — список для «выдать корпус (тест)»).
+5) При желании: `IgstrelEconomy.CATALOG` (цена), лут в `NizshiyIgstrel_Distributions.lua`.
 
-Смена корпуса работает через предмет корпуса в инвентаре: «Сменить корпус» в контекстном меню оружия (или станция → «Моды» → «Сменить корпус»). `platform` должен совпадать с платформой оружия; `calibers` — список допустимых калибров; `dualMagazine` открывает второй слот магазина (`IgstrelMag2`); `allowRemoveLoadedMag` разрешает снимать непустой магазин при двух установленных. Поле `branches` сейчас описательное (реальные ограничения модов задаются через `compatibleBodies`/`platforms`/`compatibleCalibers` у мода).
+Смена корпуса работает через предмет корпуса в инвентаре: «Сменить корпус» в контекстном меню оружия (или станция → «Моды» → «Сменить корпус»). `platform` должен совпадать с платформой оружия; `calibers` — список допустимых калибров; `slots` задаёт число слотов магазинов/АКБ/модов и типизированных слотов навесного; `rules` — правила (`allowLoadedMagSwap`, `batteryHotSwap`, `fireModes`); `modifiers` — собственные модификаторы корпуса; `weight` — вес корпуса (кг) для формулы веса. При смене корпуса в инвентарь возвращаются старый корпус, все установленные моды/навесное, магазины и АКБ; на новый корпус ничего не вешается автоматически. Поле `branches` описательное (реальные ограничения модов задаются через `compatibleBodies`/`platforms`/`compatibleCalibers` у мода).
 
 ---
 
@@ -274,7 +298,7 @@ item IgstrelBodyRifleLight
 2) `igstrel_items.txt` — предмет `base:weapon` (ориентир — `Igstrel`/`IgstrelMk2`, статы из `PLAN.md` §6.1; `AmmoType`/`MaxAmmo` — заглушки для отображения, боезапас ведёт Lua).
 3) `IgstrelBodies.lua` — хотя бы один корпус этой платформы (default), его предмет и переводы.
 4) Иконка/спрайт (`Icon`, `WeaponSprite`), переводы `ItemName.json`.
-5) Если платформа должна иметь свои калибры/магазины — см. §2; если держатели АКБ — `MountOn` батарей и магазинов/корпусов должен включать новый тип оружия (`NizshiyIgstrel.<ItemId>` в списке `MountOn` через `;`).
+5) Если платформа должна иметь свои калибры/магазины — см. §2; `MountOn` батарей, магазинов, корпусов и носителя веса (`IgstrelWeightCarrier`) должен включать новый тип оружия (`NizshiyIgstrel.<ItemId>` в списке `MountOn` через `;`).
 6) `IgstrelEconomy.CATALOG` и `NizshiyIgstrel_Distributions.lua` — если продаётся/падает в луте.
 7) Проверка: спавн оружия, тултип, магазин/выстрел/энергия/моды — см. чек-листы `MOD1_CHECKLIST.md`–`MOD4_CHECKLIST.md`.
 
@@ -300,7 +324,7 @@ item IgstrelBodyRifleLight
 
 ## 8. Цены, торговля и лут
 
-- `IgstrelEconomy.lua`: `CATALOG` — список `{ itemType, price, category }` (покупка на станции; продажа — `SELL_PRICE_PERCENT`% от цены). Константы цен (`MOD_INSTALL_PRICE`, `BODY_SWAP_PRICE`, `PRICE_PER_ENERGY_UNIT`, `PRICE_PER_ROUND_INVENTORY`, `PRICE_PER_ROUND_STATION`, `STARTING_CREDITS`) — там же. Цену установки конкретного мода можно задать в его `stationPrice`.
+- `IgstrelEconomy.lua`: `CATALOG` — список `{ itemType, price, category }` (покупка на станции; продажа — `SELL_PRICE_PERCENT`% от цены). Константы цен (`MOD_INSTALL_PRICE`, `BODY_SWAP_PRICE`, `PRICE_PER_ENERGY_UNIT`, `PRICE_PER_ROUND_INVENTORY`, `PRICE_PER_ROUND_STATION`, `PRICE_PER_CONDITION`, `STARTING_CREDITS`) — там же. Цену установки конкретного мода можно задать в его `stationPrice`. Починка оружия на станции: `2 × (ед. недостающей прочности) × IgstrelTrust` (множитель в `player:getModData().IgstrelTrust`, по умолчанию 1), API — `IgstrelStation.canRepair(weapon, player)` / `repair(player, weapon)`; заглушка альтернативных условий — `IgstrelStation.REPAIR_ALTERNATIVES` / `getRepairConditions` / `canRepairByConditions`.
 - `NizshiyIgstrel_Distributions.lua`: добавление в ванильные контейнеры (`GunStorePistols`, `GunStoreRifles`, `GunStoreMagsAmmo`, `PoliceStorageGuns`, `ArmyStorageGuns`, `ArmyStorageAmmunition`) через `addEntries(container, { { itemType, weight }, ... })` или `addItem(container, itemType, weight)`. Лут проверять на **новом мире**.
 
 ## 9. Проверка после добавления
@@ -311,12 +335,12 @@ item IgstrelBodyRifleLight
 
 - в логе: `[Igstrel] contentCheck OK errors=0 warnings=0 checkedItems=...`; при проблемах — `contentCheck FAILED ...` и строки `contentCheck error: ...` / `contentCheck warn: ...`;
 - что проверяется:
-  - `IgstrelMods.ORDER` ↔ `LIST` (дубли, пропуски, `id`), обязательные поля модов, ссылки `requiresAll`/`requiresAny`/`conflicts` на существующие моды, `exclusiveGroup`, `platforms`/`compatibleBodies`/`compatibleCalibers`, `caliberId` (существует и поддерживается хотя бы одним совместимым корпусом), `batterySlot` (зарегистрирован в `IgstrelConfig.BATTERY_SLOTS` для этого мода), `hotSwap`/`fieldTool`/числовые поля/`stationPrice`;
-  - калибры: `nameKey`, `capacity`, `ammoPrefix`, `magazineType` ↔ `MAG_TO_CALIBER`, существование предмета магазина, наличие всех 4 типов патронов по схеме `IgstrelAmmo<ammoPrefix><Type>`;
+  - `IgstrelMods.ORDER` ↔ `LIST` (дубли, пропуски, `id`), обязательные поля модов, ссылки `requiresAll`/`requiresAny`/`conflicts` на существующие моды, `exclusiveGroup`, `platforms`/`compatibleBodies`/`compatibleCalibers`, `caliberId` (существует и поддерживается хотя бы одним совместимым корпусом), `hotSwap`/`fieldTool`/`weight`/`stationPrice`, `slotType` (непустая строка; для типизированных слотов — обеспечивается хотя бы одним корпусом), ключи и числа `modifiers` (известные `IgstrelStats.MODIFIER_KEYS`), ключи/булевы значения `grants`, отсутствие удалённых держателей АКБ (`IgstrelModBatteryHolder`, `IgstrelModBatteryHolderII`);
+  - калибры: `nameKey`, `weightPerRound`, `ammoPrefix`, `magazineType` ↔ `MAG_TO_CALIBER`, `MAG_CAPACITY` и `MAG_BASE_WEIGHT` для магазина (целое > 0 / число > 0), существование предмета магазина и его `ItemName`, наличие всех 4 типов патронов по схеме `IgstrelAmmo<ammoPrefix><Type>`, поддержка каждого калибра хотя бы одним корпусом;
   - типы патронов: `TYPES` ↔ `ORDER`, `nameKey`;
-  - корпуса: `nameKey`, `itemType`, платформа, калибры (существуют), `dualMagazine`/`allowRemoveLoadedMag`, предупреждение `allowRemoveLoadedMag` без `dualMagazine`;
+  - корпуса: `nameKey`, `itemType`, платформа, калибры (существуют), `slots` (неотрицательные целые, обязательны `magazine`/`battery`/`mod`), `rules` (`allowLoadedMagSwap`/`batteryHotSwap` — булевы, `fireModes` — непустой список `Single`/`Auto`), `modifiers` (ключи/числа), `weight` > 0;
   - платформы: `itemType`, `WEAPON_TO_PLATFORM` ↔ `PLATFORMS`, `defaultBody` (существует, та же платформа), `defaultCaliber` поддерживается корпусом, `fixedCaliber`;
-  - АКБ: `BATTERY_CAPACITIES` ↔ `BATTERY_ITEM_BY_CAPACITY` ↔ скрипты предметов, ёмкость кратна 100 (иначе предупреждение), `BATTERY_SLOTS` ↔ `batterySlot` мода, уникальность слотов;
+  - АКБ: `BATTERY_CAPACITIES` ↔ `BATTERY_ITEM_BY_CAPACITY` ↔ скрипты предметов, ёмкость кратна 100 (иначе предупреждение);
   - каталог станции: уникальность, существование предметов, положительная цена;
   - переводы (если в текущем контексте доступен `getText`): `nameKey`/`descriptionKey`/`branchKey` модов, названия калибров/патронов/корпусов, ключи `ItemName` для всех предметов каталога/модов/калибров/корпусов/АКБ/оружия;
   - у каждого предмета из проверяемых таблиц есть `Icon` в скрипте (наличие самого PNG-файла проверяется глазами/сверкой `Item_*.png`).
@@ -326,11 +350,12 @@ item IgstrelBodyRifleLight
 
 1. Запустить игру с модом и открыть `%UserProfile%\Zomboid\console.txt`: не должно быть ошибок парсинга скриптов/JSON и Lua-ошибок по `NizshiyIgstrel`, а `contentCheck` должен быть `OK`.
 2. Найти новый предмет в debug-спавне: иконка не «?», название переведено (RU/EN).
-3. Для мода: ПКМ по оружию → «Модификации» — мод в списке, статус/причина корректны, предпросмотр `C` и эффектов; установить/снять (станция/поле/электрика), проверить зависимости/конфликты/цену, лог `installMod`/`stationModAction`.
-4. Для магазина/патронов/калибра: выдать магазин, снарядить **только на станции**, вставить, выстрелить; проверить старые магазины после смены калибра.
-5. Для АКБ: установить держатель, вставить АКБ, выстрелить (расход делится между источниками), снять/зарядить на станции.
-6. Для корпуса: «Сменить корпус» (станция/электрика/debug), проверить слоты магазинов/калибры.
+3. Для мода/навесного: ПКМ по оружию → «Модификации» — группы по `slotType`, счётчики слотов, статус/причина (в т.ч. «нужен предмет мода в инвентаре»), предпросмотр `было -> станет` (статы, вес, `C`, слоты); установить (предмет изымается из инвентаря)/снять (предмет возвращается), проверить зависимости/конфликты/цену, лог `installMod`/`stationModAction`.
+4. Для магазина/патронов/калибра: выдать магазин, снарядить **только на станции**, вставить в слот `IgstrelMag1..N`, выстрелить; проверить R-смену магазина (тайм-действие) и выбор `slot`/`alternate`, fallback при пустом слоте; старые магазины после смены калибра.
+5. Для АКБ: проверить `body.slots.battery`, вставить АКБ в слот `IgstrelBattery1..M`, выстрелить (расход делится между источниками), снять/зарядить на станции; замена в бою — с учётом `body.rules.batteryHotSwap` или `grants.batteryHotSwap`.
+6. Для корпуса: «Сменить корпус» (станция/электрика/debug) — всё снимается в инвентарь, на новый корпус ничего не вешается; проверить слоты и правила нового корпуса.
 7. Для лута/торговли: новый мир → контейнеры; станция → «Торговля» (купить/продать, кредиты списываются/начисляются).
+8. Для починки: станция → вкладка «Починка» — цена `2 × ед. × IgstrelTrust`, после починки `Condition = ConditionMax`, в предпросмотре — заглушка альтернативных условий.
 
 ## 10. Частые ошибки
 
@@ -341,7 +366,10 @@ item IgstrelBodyRifleLight
 - Мод добавлен в `LIST`, но не в `ORDER` — не появится в окне модов.
 - Мод-калибр не имеет `compatibleBodies`/`caliberId`/`exclusiveGroup` — можно получить конфликт или недоступность на корпусе.
 - Новый корпус/калибр не добавлен в `calibers` корпуса — калибр/мод будут недоступны (`incompatible_caliber`).
-- Новый слот АКБ не добавлен в `IgstrelConfig.BATTERY_SLOTS` — энергия не увидит источник, меню «Доп. АКБ» не покажет слот.
+- Новый типизированный слот навесного (`slotType`) не добавлен в `slots` ни одного корпуса — установка всегда `slot_full`, `contentCheck` выдаст ошибку.
+- У мода нет физического предмета в инвентаре (или `itemType` не совпадает со скриптом) — установка блокируется `missing_item`.
+- Вес в записи мода (`weight`) не совпадает с `Weight` скрипта предмета — формула веса оружия и инвентарь будут расходиться.
+- Забыт `MAG_CAPACITY`/`MAG_BASE_WEIGHT`/`weightPerRound` для нового калибра — `contentCheck` выдаст ошибку, вес/ёмкость будут нулевыми.
 - Цена/лут добавлены только в один язык/контейнер; лут не проверен на новом мире.
 
 ## 11. Шаблоны
@@ -350,7 +378,7 @@ item IgstrelBodyRifleLight
 - `mod_entry.lua` — запись мода для `IgstrelMods.LIST` (+ напоминание про `ORDER`);
 - `caliber_entry.lua` — калибр, маг/патроны и мод-калибр;
 - `body_entry.lua` — корпус;
-- `item_scripts.txt` — скрипты предметов (мод, магазин, патроны, АКБ, корпус);
+- `item_scripts.txt` — скрипты предметов (мод/навесное, магазин, патроны, АКБ, корпус, станция);
 - `translations.txt` — ключи `ItemName.json` и `IG_UI.json` для RU/EN;
 - `templates/README.md` — порядок работы и список плейсхолдеров.
 

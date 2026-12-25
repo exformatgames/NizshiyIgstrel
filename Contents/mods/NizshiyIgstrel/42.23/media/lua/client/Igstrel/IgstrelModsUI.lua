@@ -1,7 +1,9 @@
--- Nizshiy: Igstrel - mods window (Mod-2).
+-- Nizshiy: Igstrel - mods/attachments window (schema v2).
 -- ISCollapsableWindow + ISScrollingListBox + ISButton (patterns verified in Mod-0).
--- Shows the mod tree, availability/reasons for the selected mode, preview of
--- C change and battery effects, and install/remove buttons.
+-- Mods and attachments are grouped by slot type (mod/muzzle/scope/stock) with
+-- body slot limits, reasons for the selected mode, a "was -> will be" preview of
+-- stats/weight/cost, and install/remove buttons. Installing requires the
+-- physical mod item in the inventory; removing returns the item.
 
 require "Igstrel/IgstrelConfig"
 require "Igstrel/IgstrelState"
@@ -10,6 +12,7 @@ require "Igstrel/IgstrelBodies"
 require "Igstrel/IgstrelCalibers"
 require "Igstrel/IgstrelMods"
 require "Igstrel/IgstrelInstall"
+require "Igstrel/IgstrelStats"
 require "Igstrel/IgstrelActions"
 
 require "ISUI/ISCollapsableWindow"
@@ -38,6 +41,15 @@ local function reasonText(reason)
     return text
 end
 
+local function slotTypeLabel(slotType)
+    local key = "IGUI_Igstrel_Slot_" .. tostring(slotType or "mod")
+    local text = getText(key)
+    if text == key then
+        return tostring(slotType or "mod")
+    end
+    return text
+end
+
 local IgstrelModsWindow = ISCollapsableWindow:derive("IgstrelModsWindow")
 IgstrelModsUI.Window = IgstrelModsWindow
 IgstrelModsUI.activeWindow = nil
@@ -47,6 +59,172 @@ local MODE_LABEL_KEYS = {
     station = "IGUI_Igstrel_UI_Mode_station",
     electrical = "IGUI_Igstrel_UI_Mode_electrical",
 }
+
+local SLOT_TYPE_ORDER = { "mod", "muzzle", "scope", "stock" }
+
+local MODIFIER_LABELS = {
+    damagePercent = { key = "IGUI_Igstrel_Stat_Damage", kind = "percent" },
+    recoilDelayPercent = { key = "IGUI_Igstrel_Stat_RecoilDelay", kind = "percent" },
+    aimingTimePercent = { key = "IGUI_Igstrel_Stat_AimingTime", kind = "percent" },
+    magSwapSpeedPercent = { key = "IGUI_Igstrel_Stat_MagSwapSpeed", kind = "percent" },
+    energyPercent = { key = "IGUI_Igstrel_Stat_ShotCost", kind = "percent" },
+    energyFlat = { key = "IGUI_Igstrel_Stat_ShotCost", kind = "flatCenti" },
+    durabilityPercent = { key = "IGUI_Igstrel_Stat_ConditionMax", kind = "percent" },
+    wearPercent = { key = "IGUI_Igstrel_Stat_Wear", kind = "percent" },
+    weightPercent = { key = "IGUI_Igstrel_Stat_Weight", kind = "percent" },
+    weightFlat = { key = "IGUI_Igstrel_Stat_Weight", kind = "kg" },
+    noisePercent = { key = "IGUI_Igstrel_Stat_Noise", kind = "percent" },
+    rangePercent = { key = "IGUI_Igstrel_Stat_Range", kind = "percent" },
+    hitChancePercent = { key = "IGUI_Igstrel_Stat_HitChance", kind = "percent" },
+    spreadPercent = { key = "IGUI_Igstrel_Stat_Spread", kind = "percent" },
+    critChancePercent = { key = "IGUI_Igstrel_Stat_CritChance", kind = "percent" },
+    critDamagePercent = { key = "IGUI_Igstrel_Stat_CritDamage", kind = "percent" },
+    knockdownPercent = { key = "IGUI_Igstrel_Stat_Knockdown", kind = "percent" },
+}
+
+local MODIFIER_ORDER = {
+    "damagePercent", "recoilDelayPercent", "aimingTimePercent", "magSwapSpeedPercent",
+    "energyPercent", "energyFlat", "durabilityPercent", "wearPercent",
+    "weightPercent", "weightFlat", "noisePercent", "rangePercent",
+    "hitChancePercent", "spreadPercent", "critChancePercent", "critDamagePercent",
+    "knockdownPercent",
+}
+
+local STAT_DIFFS = {
+    { key = "IGUI_Igstrel_Stat_Damage", fields = { "minDamage", "maxDamage" }, kind = "range" },
+    { key = "IGUI_Igstrel_Stat_RecoilDelay", fields = { "recoilDelay" }, kind = "int" },
+    { key = "IGUI_Igstrel_Stat_AimingTime", fields = { "aimingTime" }, kind = "int" },
+    { key = "IGUI_Igstrel_Stat_ConditionMax", fields = { "conditionMax" }, kind = "int" },
+    { key = "IGUI_Igstrel_Stat_Wear", fields = { "conditionLowerChance" }, kind = "int" },
+    { key = "IGUI_Igstrel_Stat_Noise", fields = { "soundRadius", "soundVolume", "soundGain" }, kind = "noise" },
+    { key = "IGUI_Igstrel_Stat_Range", fields = { "maxRange" }, kind = "float1" },
+    { key = "IGUI_Igstrel_Stat_HitChance", fields = { "hitChance" }, kind = "float1" },
+    { key = "IGUI_Igstrel_Stat_Spread", fields = { "minAngle" }, kind = "float3" },
+    { key = "IGUI_Igstrel_Stat_CritChance", fields = { "criticalChance" }, kind = "float1" },
+    { key = "IGUI_Igstrel_Stat_CritDamage", fields = { "critDmgMultiplier" }, kind = "float2" },
+    { key = "IGUI_Igstrel_Stat_Knockdown", fields = { "knockdownMod" }, kind = "float2" },
+}
+
+local function formatSigned(value, suffix)
+    local n = tonumber(value) or 0
+    local sign = "+"
+    if n < 0 then
+        sign = "-"
+        n = -n
+    end
+    local text
+    if n == math.floor(n) then
+        text = string.format("%.0f", n)
+    else
+        text = string.format("%.2f", n)
+    end
+    return sign .. text .. (suffix or "")
+end
+
+local function formatModifierSummary(mod)
+    local parts = {}
+    local modifiers = mod and type(mod.modifiers) == "table" and mod.modifiers or nil
+    if not modifiers then
+        return ""
+    end
+    for _, key in ipairs(MODIFIER_ORDER) do
+        local value = tonumber(modifiers[key])
+        if value ~= nil and value ~= 0 then
+            local spec = MODIFIER_LABELS[key]
+            local label = spec and T(spec.key) or key
+            local text
+            if key == "weightFlat" then
+                text = formatSigned(value, " " .. T("IGUI_Igstrel_UnitKg"))
+            elseif key == "energyFlat" then
+                text = formatSigned((value or 0) / 100, " " .. T("IGUI_Igstrel_Unit"))
+            else
+                text = formatSigned(value, "%")
+            end
+            table.insert(parts, label .. " " .. text)
+        end
+    end
+    return table.concat(parts, ", ")
+end
+
+local function formatStatValue(effective, diff)
+    if not effective then
+        return "?"
+    end
+    local fields = diff.fields
+    if diff.kind == "range" then
+        local a = effective[fields[1]]
+        local b = effective[fields[2]]
+        if a == nil or b == nil then
+            return nil
+        end
+        return string.format("%.2f-%.2f", a, b)
+    end
+    local value = effective[fields[1]]
+    if value == nil then
+        return nil
+    end
+    if diff.kind == "int" then
+        return tostring(math.floor(value + 0.5))
+    elseif diff.kind == "noise" then
+        local volume = effective[fields[2]]
+        local radius = math.floor(value + 0.5)
+        if volume ~= nil then
+            return tostring(radius) .. "/" .. tostring(math.floor(volume + 0.5))
+        end
+        return tostring(radius)
+    elseif diff.kind == "float1" then
+        return string.format("%.1f", value)
+    elseif diff.kind == "float2" then
+        return string.format("%.2f", value)
+    elseif diff.kind == "float3" then
+        return string.format("%.3f", value)
+    end
+    return tostring(value)
+end
+
+local function formatWeightLine(weightInfo)
+    if type(weightInfo) ~= "table" then
+        return "?"
+    end
+    return string.format("%.2f", tonumber(weightInfo.final) or tonumber(weightInfo[1]) or 0)
+        .. " " .. T("IGUI_Igstrel_UnitKg")
+end
+
+local function weightPreviewTuple(weapon, state, modsOverride)
+    local final, subtotal, percent, flat = IgstrelStats.previewWeight(weapon, state, modsOverride)
+    return {
+        final = final,
+        subtotal = subtotal,
+        percent = percent,
+        flat = flat,
+    }
+end
+
+local function slotUsageText(weapon, state, modsTable)
+    local body = IgstrelBodies.get(state.bodyId)
+    local slots = IgstrelBodies.getSlots(body)
+    local counts = {}
+    if type(modsTable) == "table" then
+        for modId, installed in pairs(modsTable) do
+            if installed then
+                local mod = IgstrelMods.LIST[modId]
+                if mod then
+                    local slotType = IgstrelMods.getSlotType(mod)
+                    counts[slotType] = (counts[slotType] or 0) + 1
+                end
+            end
+        end
+    end
+    local parts = {}
+    for _, slotType in ipairs(SLOT_TYPE_ORDER) do
+        local limit = tonumber(slots[slotType]) or 0
+        local used = counts[slotType] or 0
+        if limit > 0 or used > 0 then
+            table.insert(parts, slotTypeLabel(slotType) .. " " .. tostring(used) .. "/" .. tostring(limit))
+        end
+    end
+    return table.concat(parts, ", ")
+end
 
 function IgstrelModsWindow:createChildren()
     ISCollapsableWindow.createChildren(self)
@@ -141,6 +319,59 @@ function IgstrelModsWindow:updateModeButtons()
     end
 end
 
+local function collectModGroups(mods, state)
+    local body = state and IgstrelBodies.get(state.bodyId) or nil
+    local slots = IgstrelBodies.getSlots(body)
+    local bySlot = {}
+    local extraOrder = {}
+    local seenSlot = {}
+    for _, slotType in ipairs(SLOT_TYPE_ORDER) do
+        seenSlot[slotType] = true
+    end
+    for _, mod in ipairs(mods) do
+        local slotType = IgstrelMods.getSlotType(mod)
+        if not bySlot[slotType] then
+            bySlot[slotType] = {}
+            if not seenSlot[slotType] then
+                table.insert(extraOrder, slotType)
+            end
+        end
+        table.insert(bySlot[slotType], mod)
+    end
+    local order = {}
+    for _, slotType in ipairs(SLOT_TYPE_ORDER) do
+        table.insert(order, slotType)
+    end
+    for _, slotType in ipairs(extraOrder) do
+        table.insert(order, slotType)
+    end
+    local groups = {}
+    local counts = {}
+    if state and type(state.mods) == "table" then
+        for modId, installed in pairs(state.mods) do
+            if installed then
+                local mod = IgstrelMods.LIST[modId]
+                if mod then
+                    local slotType = IgstrelMods.getSlotType(mod)
+                    counts[slotType] = (counts[slotType] or 0) + 1
+                end
+            end
+        end
+    end
+    for _, slotType in ipairs(order) do
+        local list = bySlot[slotType]
+        if list and #list > 0 then
+            table.insert(groups, {
+                slotType = slotType,
+                limit = tonumber(slots[slotType]) or 0,
+                used = counts[slotType] or 0,
+                mods = list,
+            })
+        end
+    end
+    return groups
+end
+
 function IgstrelModsWindow:refresh()
     local player = self.player
     local weapon = IgstrelClient and type(IgstrelClient.findInventoryItem) == "function"
@@ -167,39 +398,53 @@ function IgstrelModsWindow:refresh()
 
     local selectedId = self.selectedModId
     local selectedIndex = 0
+    local firstModIndex = 0
 
-    for _, mod in ipairs(IgstrelMods.list()) do
-        local installed = type(state.mods) == "table" and state.mods[mod.id] == true
-        local statusText = nil
-        local r, g, b = 1, 1, 1
-        if installed then
-            statusText = T("IGUI_Igstrel_UI_StatusInstalled")
-            r, g, b = 0.55, 1.0, 0.55
-        else
-            local ok, reason = IgstrelInstall.canInstall(weapon, mod.id, self.mode, player, self.station ~= nil)
-            if ok then
-                statusText = T("IGUI_Igstrel_UI_StatusAvailable")
+    local groups = collectModGroups(IgstrelMods.list(), state)
+    for _, group in ipairs(groups) do
+        local headerIndex = self.modsList.count + 1
+        local headerText = "== " .. slotTypeLabel(group.slotType) .. " ("
+            .. tostring(group.used) .. "/" .. tostring(group.limit) .. ") =="
+        self.modsList:addItem(headerText, { header = true })
+        self.modsList:setItemTextColorRGBA(headerIndex, 0.95, 0.85, 0.55, 1)
+
+        for _, mod in ipairs(group.mods) do
+            local installed = type(state.mods) == "table" and state.mods[mod.id] == true
+            local statusText = nil
+            local r, g, b = 1, 1, 1
+            if installed then
+                statusText = T("IGUI_Igstrel_UI_StatusInstalled")
+                r, g, b = 0.55, 1.0, 0.55
             else
-                statusText = T("IGUI_Igstrel_UI_StatusBlocked") .. ": " .. reasonText(reason)
-                r, g, b = 0.85, 0.62, 0.5
+                local ok, reason = IgstrelInstall.canInstall(weapon, mod.id, self.mode, player, self.station ~= nil)
+                if ok then
+                    statusText = T("IGUI_Igstrel_UI_StatusAvailable")
+                else
+                    statusText = T("IGUI_Igstrel_UI_StatusBlocked") .. ": " .. reasonText(reason)
+                    r, g, b = 0.85, 0.62, 0.5
+                end
             end
-        end
-        local text = tostring(T(mod.nameKey)) .. " — " .. tostring(T(mod.branchKey)) .. " — " .. statusText
-        local index = self.modsList.count + 1
-        self.modsList:addItem(text, mod.id)
-        self.modsList:setItemTextColorRGBA(index, r, g, b, 1)
-        if mod.id == selectedId then
-            selectedIndex = index
+            local text = "  " .. tostring(T(mod.nameKey)) .. " — " .. tostring(T(mod.branchKey))
+                .. " — " .. statusText
+            local index = self.modsList.count + 1
+            self.modsList:addItem(text, mod.id)
+            self.modsList:setItemTextColorRGBA(index, r, g, b, 1)
+            if firstModIndex == 0 then
+                firstModIndex = index
+            end
+            if mod.id == selectedId then
+                selectedIndex = index
+            end
         end
     end
 
-    if selectedIndex == 0 and self.modsList.count > 0 then
-        selectedIndex = 1
+    if selectedIndex == 0 then
+        selectedIndex = firstModIndex
     end
     if selectedIndex > 0 then
         self.modsList.selected = selectedIndex
         local item = self.modsList.items[selectedIndex]
-        self.selectedModId = item and item.item or nil
+        self.selectedModId = item and type(item.item) == "string" and item.item or nil
     else
         self.selectedModId = nil
     end
@@ -243,6 +488,10 @@ function IgstrelModsWindow:refreshPreview()
 
     addLine(T("IGUI_Igstrel_UI_Mode") .. ": " .. T(MODE_LABEL_KEYS[self.mode] or MODE_LABEL_KEYS.field), 0.9, 0.9, 0.7)
 
+    local body = IgstrelBodies.get(state.bodyId)
+    addLine(T("IGUI_Igstrel_UI_Body") .. ": " .. T(body and body.nameKey or tostring(state.bodyId)), 0.85, 0.9, 1)
+    addLine(T("IGUI_Igstrel_UI_Slots") .. ": " .. slotUsageText(weapon, state, state.mods), 0.85, 0.9, 1)
+
     local cost = IgstrelEnergy.getShotCost(weapon)
     addLine(T("IGUI_Igstrel_Tip_ShotCost") .. ": " .. IgstrelConfig.formatUnits(cost) .. " " .. T("IGUI_Igstrel_Unit"))
 
@@ -256,6 +505,9 @@ function IgstrelModsWindow:refreshPreview()
         .. IgstrelConfig.formatUnits(totalCharge) .. " / " .. IgstrelConfig.formatUnits(totalCapacity)
         .. " " .. T("IGUI_Igstrel_Unit") .. " (" .. tostring(#sources) .. ")")
 
+    local currentWeight = weightPreviewTuple(weapon, state, state.mods)
+    addLine(T("IGUI_Igstrel_Tip_Weight") .. ": " .. formatWeightLine(currentWeight))
+
     local modId = self.selectedModId
     local mod = modId and IgstrelMods.LIST[modId] or nil
     if not mod then
@@ -267,8 +519,14 @@ function IgstrelModsWindow:refreshPreview()
     local installed = type(state.mods) == "table" and state.mods[modId] == true
 
     addLine("")
-    addLine(T(mod.nameKey) .. " (" .. T(mod.branchKey) .. ")", 1, 0.9, 0.6)
+    addLine(T(mod.nameKey) .. " [" .. slotTypeLabel(IgstrelMods.getSlotType(mod)) .. "] — "
+        .. T(mod.branchKey), 1, 0.9, 0.6)
     addLine(T(mod.descriptionKey or mod.nameKey), 0.85, 0.85, 0.85)
+
+    local modifierSummary = formatModifierSummary(mod)
+    if modifierSummary ~= "" then
+        addLine(T("IGUI_Igstrel_UI_Modifiers") .. ": " .. modifierSummary, 0.75, 0.9, 1)
+    end
 
     local requirementParts = {}
     for _, reqId in ipairs(mod.requiresAll or {}) do
@@ -305,6 +563,7 @@ function IgstrelModsWindow:refreshPreview()
         addLine(T("IGUI_Igstrel_UI_Conflicts") .. ": " .. table.concat(conflictParts, "; "), 0.85, 0.75, 0.65)
     end
 
+    -- "was -> will be" preview: toggle the selected mod in a copy of state.mods.
     local modsPreview = {}
     for installedId, flag in pairs(state.mods or {}) do
         modsPreview[installedId] = flag
@@ -314,43 +573,74 @@ function IgstrelModsWindow:refreshPreview()
     else
         modsPreview[modId] = true
     end
+
+    local currentEffective = IgstrelStats.previewEffective(weapon, state, state.mods)
+    local newEffective = IgstrelStats.previewEffective(weapon, state, modsPreview)
+    local changes = {}
+
     local newCost = IgstrelEnergy.getShotCostWithMods(state, modsPreview)
-    local effectParts = {}
     if newCost ~= cost then
-        effectParts = {
-            T("IGUI_Igstrel_Tip_ShotCost") .. ": "
-                .. IgstrelConfig.formatUnits(cost) .. " -> " .. IgstrelConfig.formatUnits(newCost)
-        }
+        table.insert(changes, T("IGUI_Igstrel_Tip_ShotCost") .. ": "
+            .. IgstrelConfig.formatUnits(cost) .. " -> " .. IgstrelConfig.formatUnits(newCost)
+            .. " " .. T("IGUI_Igstrel_Unit"))
     end
+
+    local newWeight = weightPreviewTuple(weapon, state, modsPreview)
+    if math.abs((tonumber(newWeight.final) or 0) - (tonumber(currentWeight.final) or 0)) >= 0.005 then
+        table.insert(changes, T("IGUI_Igstrel_Tip_Weight") .. ": "
+            .. formatWeightLine(currentWeight) .. " -> " .. formatWeightLine(newWeight))
+    end
+
+    for _, diff in ipairs(STAT_DIFFS) do
+        local oldText = formatStatValue(currentEffective, diff)
+        local newText = formatStatValue(newEffective, diff)
+        if oldText ~= nil and newText ~= nil and oldText ~= newText then
+            table.insert(changes, T(diff.key) .. ": " .. oldText .. " -> " .. newText)
+        end
+    end
+
     if mod.caliberId then
         local oldCaliber = IgstrelCalibers.get(state.caliberId)
         local newCaliberId = mod.caliberId
         if installed then
-            local body = IgstrelBodies.get(state.bodyId)
-            newCaliberId = (body and body.calibers and body.calibers[1]) or "RifleA"
+            local curBody = IgstrelBodies.get(state.bodyId)
+            newCaliberId = (curBody and curBody.calibers and curBody.calibers[1]) or "RifleA"
         end
         local newCaliber = IgstrelCalibers.get(newCaliberId)
-        table.insert(effectParts, T("IGUI_Igstrel_Tip_Caliber") .. ": "
+        table.insert(changes, T("IGUI_Igstrel_Tip_Caliber") .. ": "
             .. T(oldCaliber and oldCaliber.nameKey or tostring(state.caliberId))
             .. " -> "
             .. T(newCaliber and newCaliber.nameKey or tostring(newCaliberId)))
     end
-    if mod.batterySlot then
-        table.insert(effectParts, T("IGUI_Igstrel_UI_EffectBatterySlot"))
+
+    if IgstrelMods.grantsBatteryHotSwap(mod) then
+        table.insert(changes, T("IGUI_Igstrel_Stat_BatteryHotSwap") .. ": "
+            .. T("IGUI_Igstrel_UI_EffectCombatSwap"))
     end
-    if mod.allowBatterySwapInCombat then
-        table.insert(effectParts, T("IGUI_Igstrel_UI_EffectCombatSwap"))
-    end
-    if mod.hotSwap then
-        table.insert(effectParts, T("IGUI_Igstrel_UI_EffectHotSwap"))
+
+    if #changes > 0 then
+        addLine(T("IGUI_Igstrel_UI_Effect") .. ":", 0.8, 0.9, 1)
+        for _, line in ipairs(changes) do
+            addLine("  " .. line, 0.8, 0.9, 1)
+        end
     else
-        table.insert(effectParts, T("IGUI_Igstrel_UI_EffectStationOnly"))
+        addLine(T("IGUI_Igstrel_UI_Effect") .. ": " .. T("IGUI_Igstrel_UI_NoChanges"), 0.7, 0.7, 0.7)
+    end
+
+    local newUsage = slotUsageText(weapon, state, modsPreview)
+    addLine(T("IGUI_Igstrel_UI_SlotsAfter") .. ": " .. newUsage, 0.75, 0.85, 0.9)
+
+    local modeParts = {}
+    if mod.hotSwap then
+        table.insert(modeParts, T("IGUI_Igstrel_UI_EffectHotSwap"))
+    else
+        table.insert(modeParts, T("IGUI_Igstrel_UI_EffectStationOnly"))
     end
     if mod.fieldTool == "screwdriver" then
-        table.insert(effectParts, T("IGUI_Igstrel_UI_EffectScrewdriver"))
+        table.insert(modeParts, T("IGUI_Igstrel_UI_EffectScrewdriver"))
     end
-    if #effectParts > 0 then
-        addLine(T("IGUI_Igstrel_UI_Effect") .. ": " .. table.concat(effectParts, "; "), 0.8, 0.9, 1)
+    if #modeParts > 0 then
+        addLine(T("IGUI_Igstrel_UI_InstallMode") .. ": " .. table.concat(modeParts, "; "), 0.8, 0.8, 0.8)
     end
 
     local compatible, compatReason = IgstrelInstall.isModCompatible(weapon, mod)
@@ -401,6 +691,9 @@ function IgstrelModsWindow:onModeElectrical()
 end
 
 function IgstrelModsWindow:onSelectMod(modId)
+    if type(modId) ~= "string" then
+        return
+    end
     self.selectedModId = modId
     self:refreshPreview()
 end
