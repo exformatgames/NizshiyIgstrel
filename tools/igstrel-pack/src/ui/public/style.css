@@ -375,3 +375,33 @@ code, pre { font-family: var(--mono); }
 .modifier-row input[type="number"] { width: 84px; flex: none; }
 .modifier-unit { flex: none; min-width: 32px; text-align: left; }
 .modifier-key { flex: none; font-size: 10px; opacity: 0.75; max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---- projects / modals / prefixes ---- */
+.project-select { max-width: 220px; }
+.brand .project-select { width: auto; }
+.brand #packFile { font-size: 11px; max-width: 260px; }
+.modal {
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 16px 18px;
+    width: min(560px, 92vw);
+    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.25);
+}
+.modal::backdrop { background: rgba(15, 23, 42, 0.45); }
+.modal h2 { margin: 0 0 10px; font-size: 16px; }
+.modal h3 { margin: 14px 0 6px; font-size: 13px; color: var(--muted); }
+.modal p { margin: 0 0 14px; }
+.modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+.prefix-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px 12px; }
+.prefix-grid label, .prefixes-box label { font-size: 12px; display: flex; flex-direction: column; gap: 2px; color: #374151; }
+.prefixes-box { display: flex; flex-direction: column; gap: 6px; padding-top: 4px; }
+.prefix-readonly { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.prefix-pill { font-family: var(--mono); font-size: 12px; background: #eef2ff; color: #3730a3; border: 1px solid #c7d2fe; border-radius: 6px; padding: 2px 7px; }
+.id-suffix-input { font-family: var(--mono); }
+.ref-picker { display: flex; flex-direction: column; gap: 4px; }
+.ref-add { display: flex; gap: 6px; }
+.ref-add select { flex: 1; min-width: 0; }
+.ref-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; }
+.ref-list li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 3px 8px; background: #f9fafb; border: 1px solid var(--border); border-radius: 6px; font-size: 12px; }
+.ref-list .ref-text { overflow-wrap: anywhere; }
+.ref-list .ref-sub { color: var(--muted); font-size: 11px; }

@@ -2,15 +2,25 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
     addCaliber,
+    addListItem,
     adjustSlot,
+    composeId,
+    defaultPrefixForType,
     defaultSlotCounts,
     effectiveBranches,
     fireModeDisabledReason,
+    hasPrefixes,
     normalizeRules,
+    prefixForType,
+    prefixMapForPack,
+    referenceChoices,
     removeCaliber,
+    removeListItem,
+    renameItemId,
     setModifierValue,
     slotRows,
     slotsSummary,
+    splitId,
     toggleBranch,
     toggleGrant,
     toggleModifier,
@@ -121,4 +131,122 @@ test("body branches: missing means all, explicit list can be toggled", () => {
     assert.deepEqual(toggleBranch(["emitter"], "coil", true, all), ["emitter", "coil"]);
     assert.deepEqual(toggleBranch(["emitter"], "emitter", false, all), []);
     assert.deepEqual(toggleBranch([], "power", true, all), ["power"]);
+});
+
+/* ---------------------- prefixes, ID rename, references ---------------------- */
+
+const PACK_ID = "IgstrelPackHOM";
+
+test("default prefixes: packId+Tag for items, bare tag for calibers and ammo types", () => {
+    assert.equal(defaultPrefixForType(PACK_ID, "mod"), "IgstrelPackHOMMod");
+    assert.equal(defaultPrefixForType(PACK_ID, "body"), "IgstrelPackHOMBody");
+    assert.equal(defaultPrefixForType(PACK_ID, "magazine"), "IgstrelPackHOMMag");
+    assert.equal(defaultPrefixForType(PACK_ID, "battery"), "IgstrelPackHOMBattery");
+    assert.equal(defaultPrefixForType(PACK_ID, "caliber"), "Caliber");
+    assert.equal(defaultPrefixForType(PACK_ID, "ammoType"), "Ammo");
+});
+
+test("prefixMapForPack: explicit prefixes override defaults; legacy packs have no prefixes", () => {
+    const pack = { pack: { id: PACK_ID, prefixes: { caliber: "Cal", battery: "Bat" } } };
+    assert.equal(hasPrefixes(pack), true);
+    const map = prefixMapForPack(pack);
+    assert.equal(map.mod, "IgstrelPackHOMMod");
+    assert.equal(map.caliber, "Cal");
+    assert.equal(map.battery, "Bat");
+    assert.equal(map.ammoType, "Ammo");
+
+    const legacy = { pack: { id: PACK_ID } };
+    assert.equal(hasPrefixes(legacy), false);
+    assert.deepEqual(prefixMapForPack(legacy), {
+        mod: "", body: "", magazine: "", battery: "", caliber: "", ammoType: "",
+    });
+    assert.equal(prefixForType(legacy, "mod"), "");
+});
+
+test("splitId / composeId keep the prefix and expose the editable suffix", () => {
+    assert.deepEqual(splitId("IgstrelPackHOMMod", "IgstrelPackHOMModCoil"), {
+        prefix: "IgstrelPackHOMMod", suffix: "Coil", matches: true,
+    });
+    assert.deepEqual(splitId("Caliber", "CalRifleH"), {
+        prefix: "Caliber", suffix: "CalRifleH", matches: false,
+    });
+    assert.equal(composeId("IgstrelPackHOMMod", "Coil"), "IgstrelPackHOMModCoil");
+    assert.equal(composeId("Caliber", "RifleH"), "CaliberRifleH");
+});
+
+function samplePack() {
+    return {
+        pack: { id: PACK_ID },
+        items: [
+            { type: "caliber", id: "CaliberRifleH", name: { ru: "К", en: "C" }, params: { ammoPrefix: "PACKRifleH" } },
+            { type: "ammoType", id: "AmmoSpecial", name: { ru: "С", en: "S" }, params: {} },
+            { type: "magazine", id: "IgstrelPackHOMMagRifleH", name: { ru: "М", en: "M" }, params: { caliberId: "CaliberRifleH", capacity: 4, weight: 0.4 } },
+            { type: "body", id: "IgstrelPackHOMBodyRifleH", name: { ru: "К", en: "B" }, params: { platform: "rifle", calibers: ["CaliberRifleH", "RifleA"], weight: 0.8, slots: {}, rules: { fireModes: ["Single"] } } },
+            { type: "mod", id: "IgstrelPackHOMModCal", name: { ru: "М", en: "M" }, params: { branch: "caliber", weight: 0.1, caliberId: "CaliberRifleH", compatibleCalibers: ["CaliberRifleH"], compatibleBodies: ["IgstrelPackHOMBodyRifleH"], requiresAll: ["IgstrelPackHOMModBase"], conflicts: ["IgstrelPackHOMModOld"], requiresAny: [] } },
+            { type: "mod", id: "IgstrelPackHOMModBase", name: { ru: "Б", en: "B" }, params: { branch: "coil", weight: 0.1, requiresAll: [], requiresAny: [], conflicts: [] } },
+            { type: "mod", id: "IgstrelPackHOMModOld", name: { ru: "О", en: "O" }, params: { branch: "coil", weight: 0.1, requiresAll: [], requiresAny: [], conflicts: [] } },
+            { type: "battery", id: "IgstrelBattery60", name: { ru: "А", en: "A" }, params: { capacityUnits: 60, weight: 0.6 } },
+        ],
+    };
+}
+
+test("renameItemId renames the item and every in-pack reference to it", () => {
+    const pack = samplePack();
+    const original = JSON.stringify(pack);
+
+    // Caliber rename cascades to magazine.caliberId, body.calibers, mod.caliberId/compatibleCalibers.
+    const afterCaliber = renameItemId(pack, "CaliberRifleH", "CaliberRifleX");
+    assert.equal(JSON.stringify(pack), original, "input must not be mutated");
+    assert.equal(afterCaliber.items[0].id, "CaliberRifleX");
+    assert.equal(afterCaliber.items[2].params.caliberId, "CaliberRifleX");
+    assert.deepEqual(afterCaliber.items[3].params.calibers, ["CaliberRifleX", "RifleA"]);
+    assert.equal(afterCaliber.items[4].params.caliberId, "CaliberRifleX");
+    assert.deepEqual(afterCaliber.items[4].params.compatibleCalibers, ["CaliberRifleX"]);
+
+    // Body rename cascades to mod.compatibleBodies.
+    const afterBody = renameItemId(pack, "IgstrelPackHOMBodyRifleH", "IgstrelPackHOMBodyRifleZ");
+    assert.equal(afterBody.items[3].id, "IgstrelPackHOMBodyRifleZ");
+    assert.deepEqual(afterBody.items[4].params.compatibleBodies, ["IgstrelPackHOMBodyRifleZ"]);
+
+    // Mod rename cascades to requiresAll/conflicts/requiresAny of other mods.
+    const afterMod = renameItemId(pack, "IgstrelPackHOMModBase", "IgstrelPackHOMModCore");
+    assert.equal(afterMod.items[5].id, "IgstrelPackHOMModCore");
+    assert.deepEqual(afterMod.items[4].params.requiresAll, ["IgstrelPackHOMModCore"]);
+    const afterOld = renameItemId(pack, "IgstrelPackHOMModOld", "IgstrelPackHOMModLegacy");
+    assert.deepEqual(afterOld.items[4].params.conflicts, ["IgstrelPackHOMModLegacy"]);
+    // Unrelated references stay untouched.
+    assert.deepEqual(afterOld.items[3].params.calibers, ["CaliberRifleH", "RifleA"]);
+
+    // No-op cases.
+    assert.deepEqual(renameItemId(pack, "", "X"), pack);
+    assert.deepEqual(renameItemId(pack, "IgstrelBattery60", "IgstrelBattery60"), pack);
+});
+
+test("referenceChoices merges base and pack choices with labels", () => {
+    const describe = {
+        calibers: ["Pistol", "RifleA", "CaliberRifleH"],
+        base: {
+            mods: ["IgstrelModEmitterTuned", "IgstrelModCoilEfficient"],
+            bodies: [{ id: "IgstrelBodyRifleDual", platform: "rifle", calibers: ["RifleA"] }],
+        },
+    };
+    const pack = samplePack();
+    const modChoices = referenceChoices(describe, pack, "mod");
+    const ids = modChoices.map((entry) => entry.id);
+    assert.equal(ids.includes("IgstrelModEmitterTuned"), true);
+    assert.equal(ids.includes("IgstrelPackHOMModCal"), true);
+    assert.equal(ids.length, 5);
+    assert.equal(ids.some((id) => id === "IgstrelPackHOMBodyRifleH"), false, "bodies are not mods");
+    const calChoices = referenceChoices(describe, pack, "caliber");
+    assert.deepEqual(calChoices.map((entry) => entry.id), ["CaliberRifleH", "Pistol", "RifleA"]);
+    const bodyChoices = referenceChoices(describe, pack, "body");
+    assert.deepEqual(bodyChoices.map((entry) => entry.id).sort(), ["IgstrelBodyRifleDual", "IgstrelPackHOMBodyRifleH"]);
+});
+
+test("addListItem / removeListItem manage unique reference lists", () => {
+    assert.deepEqual(addListItem([], "RifleA"), { list: ["RifleA"], error: null });
+    assert.match(addListItem(["RifleA"], "RifleA").error, /уже добавлено/);
+    assert.match(addListItem(["RifleA"], "   ").error, /Введите/);
+    assert.deepEqual(removeListItem(["a", "b", "c"], 1), ["a", "c"]);
+    assert.deepEqual(removeListItem(["a"], 9), ["a"]);
 });

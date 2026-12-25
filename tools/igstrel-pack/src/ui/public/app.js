@@ -6,14 +6,23 @@
 
 import {
     addCaliber,
+    addListItem,
     adjustSlot,
+    composeId,
     effectiveBranches,
     fireModeDisabledReason,
+    hasPrefixes,
     normalizeRules,
+    prefixForType,
+    prefixMapForPack,
+    referenceChoices,
     removeCaliber,
+    removeListItem,
+    renameItemId,
     setModifierValue,
     slotRows,
     slotsSummary,
+    splitId,
     toggleBranch,
     toggleGrant,
     toggleModifier,
@@ -445,6 +454,116 @@ function renderStringListField(container, { key, value, path, descriptor, onChan
     container.append(group);
 }
 
+function renderRefListField(container, { key, value, path, descriptor, onChange, fieldKey }) {
+    const refType = descriptor?.refType ?? "mod";
+    const list = Array.isArray(value) ? value.slice() : [];
+    const group = document.createElement("div");
+    group.className = "span2 localized-group";
+    const caption = document.createElement("span");
+    caption.className = "group-caption";
+    caption.textContent = descriptor?.required ? `${descriptor?.label || key} *` : (descriptor?.label || key);
+    group.append(caption);
+
+    const wrap = document.createElement("div");
+    wrap.className = "ref-picker";
+    wrap.dataset.fieldKey = fieldKey ?? path;
+
+    const addArea = document.createElement("div");
+    addArea.className = "ref-add";
+    const select = document.createElement("select");
+    const addButton = document.createElement("button");
+    addButton.type = "button";
+    addButton.className = "primary";
+    addButton.textContent = "+";
+    addButton.title = "Добавить";
+    addArea.append(select, addButton);
+    wrap.append(addArea);
+
+    const listBox = document.createElement("ul");
+    listBox.className = "ref-list";
+    listBox.dataset.listBox = "true";
+    wrap.append(listBox);
+    group.append(wrap);
+    container.append(group);
+
+    const refreshOptions = () => {
+        const current = Array.isArray(state.pack?.items?.[state.selectedIndex]?.params?.[key])
+            ? state.pack.items[state.selectedIndex].params[key] : list;
+        const choices = referenceChoices(state.describe, state.pack, refType);
+        select.innerHTML = "";
+        const available = choices.filter((entry) => !current.includes(entry.id));
+        if (available.length === 0) {
+            const empty = document.createElement("option");
+            empty.value = "";
+            empty.textContent = refType === "caliber" ? "— нет доступных калибров —" : "— нет доступных —";
+            select.append(empty);
+            addButton.disabled = true;
+        } else {
+            addButton.disabled = false;
+            for (const entry of available) {
+                const node = document.createElement("option");
+                node.value = entry.id;
+                node.textContent = entry.source === "pack" ? `${entry.id} — ${entry.label}` : entry.id;
+                select.append(node);
+            }
+        }
+    };
+
+    const renderList = () => {
+        listBox.innerHTML = "";
+        if (list.length === 0) {
+            const empty = document.createElement("li");
+            empty.className = "muted small";
+            empty.textContent = descriptor?.required ? "Список пуст — добавьте хотя бы один." : "Пусто (по умолчанию — все).";
+            listBox.append(empty);
+        }
+        const choices = new Map(referenceChoices(state.describe, state.pack, refType).map((entry) => [entry.id, entry]));
+        list.forEach((entry, index) => {
+            const li = document.createElement("li");
+            const text = document.createElement("span");
+            text.className = "ref-text";
+            const choice = choices.get(entry);
+            text.textContent = choice && choice.source === "pack"
+                ? `${entry} — ${choice.label}` : entry;
+            if (!choice) {
+                text.textContent = `${entry} (не найден)`;
+            }
+            const remove = document.createElement("button");
+            remove.type = "button";
+            remove.className = "danger chip-remove";
+            remove.textContent = "Удалить";
+            remove.title = "Удалить";
+            remove.addEventListener("click", () => {
+                list.length = 0;
+                list.push(...removeListItem(list, index));
+                renderList();
+                refreshOptions();
+                onChange(list.slice());
+            });
+            li.append(text, remove);
+            listBox.append(li);
+        });
+    };
+
+    addButton.addEventListener("click", () => {
+        if (!select.value) {
+            return;
+        }
+        const result = addListItem(list, select.value, "значение");
+        if (result.error) {
+            return;
+        }
+        list.length = 0;
+        list.push(...result.list);
+        renderList();
+        refreshOptions();
+        onChange(list.slice());
+    });
+
+    renderList();
+    refreshOptions();
+}
+
 function renderSelectField(container, { key, value, path, descriptor, onChange, fieldKey }) {
     const group = document.createElement("div");
     group.className = "span2 localized-group";
@@ -458,9 +577,16 @@ function renderSelectField(container, { key, value, path, descriptor, onChange, 
     control.dataset.fieldKey = fieldKey ?? path;
     const select = document.createElement("select");
     const dynamicKey = descriptor?.dynamicOptions;
-    const options = dynamicKey && Array.isArray(state.describe?.[dynamicKey])
+    let options = dynamicKey && Array.isArray(state.describe?.[dynamicKey])
         ? state.describe[dynamicKey]
         : (descriptor?.options ?? []);
+    if (dynamicKey === "calibers") {
+        // Known calibers = base + on-disk pack calibers + calibers added in memory.
+        const memory = (state.pack?.items ?? [])
+            .filter((entry) => entry?.type === "caliber" && typeof entry.id === "string" && entry.id !== "")
+            .map((entry) => entry.id);
+        options = [...new Set([...options, ...memory])].sort();
+    }
     if (!descriptor?.required) {
         const empty = document.createElement("option");
         empty.value = "";
@@ -900,6 +1026,105 @@ function renderObjectFields(container, object, descriptors, basePath, onChange) 
     }
 }
 
+function renderIdField(container, item) {
+    const usesPrefixes = hasPrefixes(state.pack);
+    const group = document.createElement("div");
+    group.className = "span2 localized-group";
+    const caption = document.createElement("span");
+    caption.className = "group-caption";
+    caption.textContent = "ID детали *";
+    group.append(caption);
+    if (!usesPrefixes) {
+        // Legacy / example packs without pack.prefixes: plain editable ID.
+        const control = document.createElement("div");
+        control.className = "field-control";
+        control.dataset.fieldKey = "id";
+        const input = document.createElement("input");
+        input.type = "text";
+        input.spellcheck = false;
+        input.value = item.id ?? "";
+        input.addEventListener("input", () => {
+            item.id = input.value;
+            updateEditorTitle(item);
+            renderItemList();
+            changed();
+        });
+        control.append(input);
+        group.append(control);
+        container.append(group);
+        return;
+    }
+    const prefix = prefixForType(state.pack, item.type);
+    const row = document.createElement("div");
+    row.className = "prefix-readonly";
+    const pill = document.createElement("span");
+    pill.className = "prefix-pill";
+    pill.textContent = prefix || "(префикс не задан)";
+    pill.title = "Начало ID = префикс типа из «Префиксы ID…»";
+    const control = document.createElement("div");
+    control.className = "field-control";
+    control.dataset.fieldKey = "id";
+    control.style.flex = "1";
+    const input = document.createElement("input");
+    input.type = "text";
+    input.spellcheck = false;
+    input.className = "id-suffix-input";
+    input.placeholder = "суффикс, напр. RifleH";
+    input.required = true;
+    const split = splitId(prefix, item.id ?? "");
+    input.value = split.suffix;
+    const selectedIndex = state.selectedIndex;
+    // Renaming on every keystroke would break references while the suffix is
+    // half-typed ("R" then "Ri"...), so the rename is committed on change/blur.
+    const commitRename = () => {
+        const node = state.pack.items[selectedIndex];
+        if (!node) return;
+        const suffix = input.value.trim();
+        if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(suffix)) {
+            const node = state.pack.items[selectedIndex];
+            if (node) {
+                input.value = splitId(prefix, node.id ?? "").suffix;
+            }
+            return;
+        }
+        const newId = composeId(prefix, suffix);
+        const oldId = node.id ?? "";
+        if (newId === oldId) {
+            return;
+        }
+        // Empty suffix keeps the bare prefix as the ID; that also prevents
+        // dropping the item id altogether and leaving it invalid.
+        state.pack = renameItemId(state.pack, oldId, newId);
+        markDirty(true);
+        scheduleValidation();
+        renderItemList();
+        renderEditor();
+    };
+    input.addEventListener("change", commitRename);
+    input.addEventListener("blur", commitRename);
+    input.addEventListener("keydown", (event) => {
+        if (event.key === "Enter") {
+            input.blur();
+        }
+    });
+    input.addEventListener("input", () => {
+        markDirty(true);
+    });
+    control.append(input);
+    row.append(pill, control);
+    group.append(row);
+    const hint = document.createElement("span");
+    hint.className = "field-hint";
+    hint.textContent = "Полный ID: префикс типа + суффикс (Enter или уход из поля). Ссылки на деталь внутри пака обновляются автоматически.";
+    group.append(hint);
+    container.append(group);
+}
+
+function updateEditorTitle(item) {
+    const currentInfo = typeInfo(item.type);
+    $("editorTitle").textContent = `${currentInfo?.title ?? item.type} · ${item.id || "(без id)"}`;
+}
+
 function renderBasicSection(container, item, info, index) {
     const topDescriptors = {
         type: state.describe.rootFields.type
@@ -914,6 +1139,10 @@ function renderBasicSection(container, item, info, index) {
     const topKeys = info.topFields.filter((key) => key !== "icon" && key !== "params" && topDescriptors[key]);
     for (const key of topKeys) {
         const descriptor = topDescriptors[key];
+        if (key === "id") {
+            renderIdField(container, item);
+            continue;
+        }
         if (descriptor.kind === "localized") {
             renderLocalizedField(container, {
                 key,
@@ -959,8 +1188,20 @@ function renderBasicSection(container, item, info, index) {
             descriptor: thisDescriptor,
             onChange: (next) => {
                 if (key === "type" && next && next !== item.type) {
+                    const oldType = item.type;
+                    const oldId = item.id ?? "";
+                    const usesPrefixes = hasPrefixes(state.pack);
+                    let suffix = "";
+                    if (usesPrefixes) {
+                        suffix = splitId(prefixForType(state.pack, oldType), oldId).suffix || "New";
+                    }
                     convertItemType(item, next);
                     changed();
+                    if (usesPrefixes) {
+                        // Also moves every in-pack reference from the old ID to the new one.
+                        const newId = composeId(prefixForType(state.pack, next), suffix);
+                        state.pack = renameItemId(state.pack, oldId, newId);
+                    }
                     renderEditor();
                     return;
                 }
@@ -1102,7 +1343,9 @@ function renderIconEditor(container, item, info) {
         changed();
     };
 
-    const fillOptions = (options, selected) => {
+    // The library copy path reuses fillOptions before it is declared below;
+    // declare it as a function declaration to keep hoisting deterministic.
+    function fillOptions(options, selected) {
         valueSelect.innerHTML = "";
         if (options.length === 0) {
             const empty = document.createElement("option");
@@ -1123,7 +1366,7 @@ function renderIconEditor(container, item, info) {
             valueSelect.append(node);
         }
         valueSelect.value = selected ?? "";
-    };
+    }
 
     const refreshControls = () => {
         const current = item.icon;
@@ -1134,11 +1377,32 @@ function renderIconEditor(container, item, info) {
         } else if (mode === "pack") {
             fillOptions(state.iconLists.pack, current?.file);
         } else if (mode === "library") {
-            fillOptions(state.iconLists.library, current?.file);
+            fillOptions(state.iconLists.library, "");
         } else if (mode === "file") {
             textInput.value = current?.file ?? "";
         }
         updatePreview();
+    };
+
+    // Library icons live outside pack.json's directory, so selecting one copies
+    // the PNG into <project>/icons/ and stores a project-relative path.
+    const libraryPicked = async (libraryFile) => {
+        if (!libraryFile) {
+            return;
+        }
+        try {
+            const copied = await api("POST", "/api/icon-copy", { from: libraryFile });
+            await refreshIconLists();
+            mode = "pack";
+            modeSelect.value = "pack";
+            valueSelect.classList.remove("hidden");
+            customRow.classList.add("hidden");
+            fillOptions([...state.iconLists.pack], copied.file);
+            setIcon({ file: copied.file });
+            updateEditorTitle(item);
+        } catch (error) {
+            setFatal(`Не удалось скопировать иконку из библиотеки: ${error.message}`);
+        }
     };
 
     modeSelect.addEventListener("change", () => {
@@ -1150,7 +1414,8 @@ function renderIconEditor(container, item, info) {
         } else if (mode === "pack") {
             setIcon({ file: state.iconLists.pack[0] ?? "" });
         } else if (mode === "library") {
-            setIcon({ file: state.iconLists.library[0] ?? "" });
+            libraryPicked(state.iconLists.library[0] ?? "");
+            return;
         } else {
             setIcon({ file: "" });
         }
@@ -1159,8 +1424,10 @@ function renderIconEditor(container, item, info) {
     valueSelect.addEventListener("change", () => {
         if (mode === "base") {
             setIcon({ reuse: valueSelect.value });
-        } else if (mode === "pack" || mode === "library") {
+        } else if (mode === "pack") {
             setIcon({ file: valueSelect.value });
+        } else if (mode === "library") {
+            libraryPicked(valueSelect.value);
         }
     });
     textInput.addEventListener("input", () => {
@@ -1190,23 +1457,112 @@ function renderPackPanel() {
     const pack = state.pack?.pack ?? {};
     $("packFile").textContent = state.packFile ?? "";
     $("packId").value = pack.id ?? "";
+    // ID of an existing project is fixed: changing it would orphan the folder,
+    // prefix IDs and the generated module.
+    $("packId").readOnly = true;
+    $("packId").title = "ID проекта задаётся при создании и не меняется";
     $("packNameRu").value = pack.name?.ru ?? "";
     $("packNameEn").value = pack.name?.en ?? "";
     $("packDescRu").value = pack.description?.ru ?? "";
     $("packDescEn").value = pack.description?.en ?? "";
     $("packAuthor").value = pack.author ?? "";
     $("packVersion").value = pack.version ?? "";
+    renderPrefixesPanel();
+}
+
+function renderPrefixesPanel() {
+    const box = $("prefixesBox");
+    const fields = $("prefixesFields");
+    if (!box || !fields) return;
+    fields.innerHTML = "";
+    if (!hasPrefixes(state.pack)) {
+        const note = document.createElement("span");
+        note.className = "field-hint";
+        note.textContent = "В этом паке префиксы ID не используются (старый формат).";
+        fields.append(note);
+        return;
+    }
+    const map = prefixMapForPack(state.pack);
+    for (const type of state.describe?.types ?? []) {
+        const label = document.createElement("label");
+        label.textContent = `${type.title} (${type.id})`;
+        const input = document.createElement("input");
+        input.type = "text";
+        input.spellcheck = false;
+        input.value = map[type.id] ?? "";
+        input.dataset.prefixType = type.id;
+        input.addEventListener("input", () => {
+            const value = input.value.trim();
+            input.classList.toggle("invalid", value !== "" && !/^[A-Za-z0-9]+$/.test(value));
+            if (value === "" || !/^[A-Za-z0-9]+$/.test(value)) {
+                return;
+            }
+            if (!state.pack.pack.prefixes || typeof state.pack.pack.prefixes !== "object") {
+                state.pack.pack.prefixes = {};
+            }
+            state.pack.pack.prefixes[type.id] = value;
+            changed();
+            renderEditor();
+        });
+        label.append(input);
+        fields.append(label);
+    }
+}
+
+function renderProjectSelect() {
+    const select = $("projectSelect");
+    if (!select) return;
+    select.innerHTML = "";
+    const addGroup = (label, entries) => {
+        if (!entries || entries.length === 0) return;
+        const group = document.createElement("optgroup");
+        group.label = label;
+        for (const entry of entries) {
+            const option = document.createElement("option");
+            option.value = `${entry.group}:${entry.packFile}`;
+            option.textContent = `${entry.id}${entry.name?.ru ? ` — ${entry.name.ru}` : ""}${entry.active ? "  (открыт)" : ""}`;
+            option.dataset.packFile = entry.packFile;
+            option.dataset.group = entry.group;
+            if (entry.active) option.selected = true;
+            group.append(option);
+        }
+        select.append(group);
+    };
+    const listing = state.projects ?? { projects: [], examples: [], other: [] };
+    addGroup("Проекты", listing.projects);
+    addGroup("Примеры", listing.examples);
+    addGroup("Другое", listing.other);
+    if (select.options.length === 0) {
+        const empty = document.createElement("option");
+        empty.value = "";
+        empty.textContent = "— нет проектов —";
+        select.append(empty);
+    }
+}
+
+async function refreshProjects() {
+    try {
+        const payload = await api("GET", "/api/projects");
+        state.projects = {
+            projects: payload.projects ?? [],
+            examples: payload.examples ?? [],
+            other: payload.other ?? [],
+        };
+        renderProjectSelect();
+    } catch {
+        // keep current list
+    }
 }
 
 function bindPackPanel() {
     const bind = (id, handler) => {
         $(id).addEventListener("input", () => {
             if (!state.pack?.pack) return;
+            if (id === "packId") return;
             handler($(id).value);
             changed();
         });
     };
-    bind("packId", (value) => { state.pack.pack.id = value; });
     bind("packNameRu", (value) => { ensureLocalized(state.pack.pack, "name").ru = value; });
     bind("packNameEn", (value) => { ensureLocalized(state.pack.pack, "name").en = value; });
     bind("packDescRu", (value) => {
@@ -1224,6 +1580,9 @@ function bindPackPanel() {
     bind("packVersion", (value) => {
         if (value === "") delete state.pack.pack.version;
         else state.pack.pack.version = value;
+    });
+    $("btnPrefixes").addEventListener("click", () => {
+        $("prefixesBox").classList.toggle("hidden");
     });
 }
 
@@ -1308,7 +1667,7 @@ const SECTION_META = {
     params: { title: "Параметры" },
 };
 
-const SPECIAL_KINDS = new Set(["stringList", "slotCounts", "bodyRules", "modifiers", "checkList", "grants"]);
+const SPECIAL_KINDS = new Set(["stringList", "refList", "slotCounts", "bodyRules", "modifiers", "checkList", "grants"]);
 // `select` with dynamicOptions and plain `checkList` (options inline, no
 // optionsKey) are special widgets rendered through renderSpecialField too.
 const SPECIAL_FIELD_TO_SECTION = {
@@ -1350,11 +1709,15 @@ function sectionOpen(sectionKey, defaultOpen) {
 function sectionSummaryText(sectionKey, item, info) {
     const params = item.params ?? {};
     if (sectionKey === "calibers") {
-        if (item.type === "magazine" || item.type === "mod") {
-            return item.params?.caliberId || "не выбран";
+        const pieces = [];
+        if (item.params?.caliberId) {
+            pieces.push(item.params.caliberId);
         }
         const list = Array.isArray(params.calibers) ? params.calibers : [];
-        return `${list.length}`;
+        if (list.length > 0) {
+            pieces.push(`${list.length}`);
+        }
+        return pieces.join(" · ") || "0";
     }
     if (sectionKey === "slots") {
         const summary = slotsSummary(params.slots, state.describe?.base?.slotTypes ?? []);
@@ -1441,6 +1804,9 @@ function createSectionContainer(sectionKey, defaultOpen, { item = null, index = 
 
 function renderSpecialField(container, key, value, path, descriptor, onChange, fieldKey) {
     switch (descriptor.kind) {
+        case "refList":
+            renderRefListField(container, { key, value, path, descriptor, onChange, fieldKey });
+            break;
         case "select":
             renderSelectField(container, { key, value, path, descriptor, onChange, fieldKey });
             break;
@@ -1925,8 +2291,19 @@ function uniqueId(base) {
 }
 
 function newItemForType(type) {
-    const base = { mod: "IgstrelModNew", body: "IgstrelBodyNew", battery: "IgstrelBatteryNew", magazine: "IgstrelMagNew", caliber: "NewCaliber", ammoType: "NewAmmo" }[type] ?? "NewItem";
-    const id = uniqueId(base);
+    let id;
+    let suffix = "New";
+    if (hasPrefixes(state.pack)) {
+        const prefix = prefixForType(state.pack, type);
+        const taken = (state.pack.items ?? []).map((item) => item.id ?? "");
+        while (taken.includes(composeId(prefix, suffix))) {
+            suffix = suffix === "New" ? "New2" : `${suffix.replace(/\d+$/, "")}${Number(suffix.match(/\d+$/)?.[0] ?? 1) + 1}`;
+        }
+        id = composeId(prefix, suffix);
+    } else {
+        const base = { mod: "IgstrelModNew", body: "IgstrelBodyNew", battery: "IgstrelBatteryNew", magazine: "IgstrelMagNew", caliber: "NewCaliber", ammoType: "NewAmmo" }[type] ?? "NewItem";
+        id = uniqueId(base);
+    }
     const name = { ru: `Новая деталь ${id}`, en: `New item ${id}` };
     if (type === "mod") {
         return {
@@ -1957,12 +2334,20 @@ function newItemForType(type) {
         };
     }
     if (type === "caliber") {
+        // The base builds ammo item types as IgstrelAmmo<ammoPrefix><AmmoTypeId>,
+        // so two calibers with the same suffix in different packs would collide
+        // unless the prefix carries the pack. Using the pack id keeps it unique:
+        // IgstrelAmmo<PackId><Suffix><AmmoTypeId>.
+        const packId = state.pack?.pack?.id ?? "";
+        const suffixLabel = hasPrefixes(state.pack)
+            ? (splitId(prefixForType(state.pack, "caliber"), id).suffix || "New")
+            : (id.replace(/^NewCaliber/, "") || "New");
         return {
             type, id, name,
             params: {
                 piercingN: 3,
                 weightPerRound: 0.03,
-                ammoPrefix: id,
+                ammoPrefix: `${packId}${suffixLabel}`,
             },
         };
     }
@@ -1984,11 +2369,29 @@ function duplicateItem() {
     if (!item) return;
     const copy = clone(item);
     const oldPrefix = copy.type === "caliber" ? (copy.params?.ammoPrefix ?? copy.id) : null;
-    const newId = uniqueId(`${copy.id}Copy`);
+    let newId;
+    if (hasPrefixes(state.pack)) {
+        const prefix = prefixForType(state.pack, copy.type);
+        const oldSuffix = splitId(prefix, copy.id).suffix || "Item";
+        const taken = (state.pack.items ?? []).map((entry) => entry.id ?? "");
+        let suffix = `${oldSuffix}Copy`;
+        let counter = 2;
+        while (taken.includes(composeId(prefix, suffix))) {
+            suffix = `${oldSuffix}Copy${counter}`;
+            counter += 1;
+        }
+        newId = composeId(prefix, suffix);
+    } else {
+        newId = uniqueId(`${copy.id}Copy`);
+    }
     copy.id = newId;
     if (copy.type === "caliber") {
         if (copy.params.ammoPrefix === undefined || copy.params.ammoPrefix === oldPrefix) {
-            copy.params.ammoPrefix = newId;
+            const packId = state.pack?.pack?.id ?? "";
+            const oldSuffix = oldPrefix && oldPrefix.startsWith(packId)
+                ? oldPrefix.slice(packId.length) : null;
+            const newSuffix = splitId(prefixForType(state.pack, "caliber"), newId).suffix;
+            copy.params.ammoPrefix = `${packId}${newSuffix || oldSuffix || "Copy"}`;
         }
     }
     state.pack.items.splice(state.selectedIndex + 1, 0, copy);
@@ -2017,9 +2420,209 @@ async function savePack() {
         await api("PUT", "/api/pack", { pack: state.pack });
         markDirty(false);
         setBuildStatus("pack.json сохранён.", "ok");
+        return true;
     } catch (error) {
         setFatal(`Не удалось сохранить pack.json: ${error.message}`);
+        return false;
     }
+}
+
+/* --------------------------- projects: switch/create --------------------------- */
+
+function applyLoadedProject(payload, { resetOutDir = true } = {}) {
+    state.describe = payload.describe;
+    state.pack = payload.pack;
+    state.packFile = payload.packFile;
+    state.selectedIndex = (payload.pack?.items ?? []).length > 0 ? 0 : -1;
+    state.previewPath = null;
+    state.validation = null;
+    state.dirty = false;
+    state.openSections = {};
+    state.typeStash = new WeakMap();
+    if (resetOutDir) {
+        state.outDir = payload.describe?.defaultOutDir ?? "";
+        state.outDirTouched = false;
+        $("outDir").value = state.outDir;
+    }
+    markDirty(false);
+    $("filePreview").classList.add("hidden");
+    setFatal(null);
+    renderPackPanel();
+    renderTypeFilter();
+    renderItemList();
+    renderEditor();
+    renderValidation();
+    renderFiles();
+    refreshProjects();
+    refreshIconLists().then(() => {
+        renderEditor();
+    });
+    scheduleValidation();
+}
+
+/** If there are unsaved edits, asks the user what to do. Resolves true to continue. */
+function confirmDiscardChanges() {
+    if (!state.dirty) {
+        return Promise.resolve(true);
+    }
+    return new Promise((resolve) => {
+        const dialog = $("unsavedDialog");
+        const cleanup = () => {
+            $("unsavedSave").removeEventListener("click", onSave);
+            $("unsavedDiscard").removeEventListener("click", onDiscard);
+            $("unsavedCancel").removeEventListener("click", onCancel);
+            dialog.close();
+        };
+        const onSave = async () => {
+            cleanup();
+            resolve(await savePack());
+        };
+        const onDiscard = () => {
+            cleanup();
+            resolve(true);
+        };
+        const onCancel = () => {
+            cleanup();
+            resolve(false);
+        };
+        $("unsavedSave").addEventListener("click", onSave);
+        $("unsavedDiscard").addEventListener("click", onDiscard);
+        $("unsavedCancel").addEventListener("click", onCancel);
+        dialog.showModal();
+    });
+}
+
+async function requestOpenProject(payload) {
+    const allowed = await confirmDiscardChanges();
+    if (!allowed) {
+        renderProjectSelect();
+        return;
+    }
+    try {
+        const opened = await api("POST", "/api/projects/open", payload);
+        applyLoadedProject(opened);
+    } catch (error) {
+        setFatal(`Не удалось открыть проект: ${error.message}`);
+        renderProjectSelect();
+    }
+}
+
+function openNewProjectDialog() {
+    const form = $("newProjectForm");
+    $("npId").value = "";
+    $("npNameRu").value = "";
+    $("npNameEn").value = "";
+    $("npDescRu").value = "";
+    $("npDescEn").value = "";
+    $("npAuthor").value = state.pack?.pack?.author ?? "";
+    $("npVersion").value = "0.1.0";
+    $("npError").classList.add("hidden");
+    $("npError").textContent = "";
+    renderNpPrefixes("");
+    $("newProjectDialog").showModal();
+    $("npId").focus();
+}
+
+function renderNpPrefixes(packId) {
+    const box = $("npPrefixes");
+    box.innerHTML = "";
+    const types = state.describe?.types ?? [];
+    for (const type of types) {
+        const tag = state.describe?.prefixTags?.[type.id] ?? type.prefixTag ?? type.id;
+        const short = type.id === "caliber" || type.id === "ammoType";
+        const value = short ? tag : `${packId}${tag}`;
+        const label = document.createElement("label");
+        label.textContent = `${type.title} (${type.id})`;
+        const input = document.createElement("input");
+        input.type = "text";
+        input.spellcheck = false;
+        input.value = value;
+        input.dataset.npPrefixType = type.id;
+        if (short) {
+            input.title = "Короткий префикс без ID проекта (калибры и типы патронов общие)";
+        }
+        label.append(input);
+        box.append(label);
+    }
+}
+
+async function createProject() {
+    const id = $("npId").value.trim();
+    const body = {
+        id,
+        name: { ru: $("npNameRu").value.trim(), en: $("npNameEn").value.trim() },
+        description: { ru: $("npDescRu").value.trim(), en: $("npDescEn").value.trim() },
+        author: $("npAuthor").value.trim(),
+        version: $("npVersion").value.trim() || "0.1.0",
+        prefixes: {},
+    };
+    for (const input of $("npPrefixes").querySelectorAll("[data-np-prefix-type]")) {
+        const type = input.dataset.npPrefixType;
+        if (type) body.prefixes[type] = input.value.trim();
+    }
+    const errorBox = $("npError");
+    if (id === "" || body.name.ru === "" || body.name.en === "") {
+        errorBox.textContent = "Заполните ID проекта и названия RU/EN.";
+        errorBox.classList.remove("hidden");
+        return;
+    }
+    const allowed = await confirmDiscardChanges();
+    if (!allowed) {
+        return;
+    }
+    try {
+        const created = await api("POST", "/api/projects/create", body);
+        $("newProjectDialog").close();
+        applyLoadedProject(created);
+    } catch (error) {
+        errorBox.textContent = error.message;
+        errorBox.classList.remove("hidden");
+    }
+}
+
+function bindProjectHeader() {
+    $("btnNewProject").addEventListener("click", openNewProjectDialog);
+    $("npCancel").addEventListener("click", () => $("newProjectDialog").close());
+    $("npCreate").addEventListener("click", createProject);
+    $("npId").addEventListener("input", () => {
+        const id = $("npId").value.trim();
+        if (!/^[A-Za-z0-9]+(?:[._-][A-Za-z0-9]+)*$/.test(id)) {
+            return;
+        }
+        for (const input of $("npPrefixes").querySelectorAll("[data-np-prefix-type]")) {
+            const type = input.dataset.npPrefixType;
+            const tag = state.describe?.prefixTags?.[type] ?? input.value;
+            if (type === "caliber" || type === "ammoType") {
+                input.value = tag;
+            } else {
+                input.value = `${id}${tag}`;
+            }
+        }
+    });
+    $("projectSelect").addEventListener("change", () => {
+        const option = $("projectSelect").selectedOptions?.[0] ?? $("projectSelect").options?.[$("projectSelect").selectedIndex];
+        if (!option || !option.value) return;
+        const separator = option.value.indexOf(":");
+        const group = option.value.slice(0, separator);
+        const packFile = option.value.slice(separator + 1);
+        requestOpenProject({ group, packFile });
+    });
+    window.addEventListener("beforeunload", (event) => {
+        if (state.dirty) {
+            event.preventDefault();
+            event.returnValue = "";
+        }
+    });
+    window.addEventListener("keydown", (event) => {
+        if (event.key === "Escape") {
+            for (const id of ["newProjectDialog", "unsavedDialog"]) {
+                const dialog = $(id);
+                if (dialog?.open) {
+                    dialog.close();
+                }
+            }
+        }
+    });
 }
 
 function describeChanges(changes) {
@@ -2091,13 +2694,19 @@ async function refreshIconLists() {
 
 async function start() {
     try {
-        const [describe, loaded, icons] = await Promise.all([
+        const [describe, loaded, icons, projects] = await Promise.all([
             api("GET", "/api/describe"),
             api("GET", "/api/pack"),
             api("GET", "/api/icons"),
+            api("GET", "/api/projects"),
         ]);
         state.describe = describe;
         state.iconLists = { pack: icons.pack ?? [], library: icons.library ?? [], base: icons.base ?? [] };
+        state.projects = {
+            projects: projects.projects ?? [],
+            examples: projects.examples ?? [],
+            other: projects.other ?? [],
+        };
         if (!loaded.ok) {
             setFatal(loaded.error || "Не удалось открыть pack.json.");
             return;
@@ -2110,6 +2719,8 @@ async function start() {
             $("outDir").readOnly = true;
             $("outDirHint").textContent = "Папка задана параметром --out при запуске UI.";
         }
+        bindProjectHeader();
+        renderProjectSelect();
         bindPackPanel();
         renderPackPanel();
         renderTypeFilter();
@@ -2133,6 +2744,7 @@ async function start() {
         $("outDir").addEventListener("input", () => {
             state.outDir = $("outDir").value.trim();
             state.outDirTouched = state.outDir !== (describe.defaultOutDir ?? "");
+            scheduleValidation();
         });
         scheduleValidation();
         refreshIconLists();

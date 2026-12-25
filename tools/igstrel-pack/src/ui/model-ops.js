@@ -228,3 +228,246 @@ export function toggleBranch(branches, branch, checked, allBranches) {
     }
     return allBranches.filter((entry) => set.has(entry));
 }
+
+/* ---------------------- pack prefixes / ID rename / refs ---------------------- */
+
+export const PREFIX_TAGS = Object.freeze({
+    mod: "Mod",
+    body: "Body",
+    magazine: "Mag",
+    battery: "Battery",
+    caliber: "Caliber",
+    ammoType: "Ammo",
+});
+
+/**
+ * Types whose prefix is short (just the tag, no pack id): calibers and ammo
+ * types are shared namespace IDs like `<Tag><Suffix>` (CaliberRifleH / AmmoSpecial).
+ */
+export const SHORT_PREFIX_TYPES = Object.freeze(["caliber", "ammoType"]);
+
+/** Default prefix for a type in a pack: `<PackId><Tag>`, or `<Tag>` for short types. */
+export function defaultPrefixForType(packId, type) {
+    const tag = PREFIX_TAGS[type] ?? "Item";
+    if (SHORT_PREFIX_TYPES.includes(type)) {
+        return tag;
+    }
+    return `${packId}${tag}`;
+}
+
+/** True when the pack has ID prefixes enabled (new projects always do). */
+export function hasPrefixes(pack) {
+    return pack?.pack?.prefixes !== undefined && pack.pack.prefixes !== null
+        && typeof pack.pack.prefixes === "object" && !Array.isArray(pack.pack.prefixes);
+}
+
+/**
+ * Prefix map for a pack: pack.prefixes overrides defaults per type.
+ * Legacy packs without `pack.prefixes` use empty prefixes (manual IDs).
+ */
+export function prefixMapForPack(pack) {
+    const result = {};
+    if (!hasPrefixes(pack)) {
+        for (const type of Object.keys(PREFIX_TAGS)) {
+            result[type] = "";
+        }
+        return result;
+    }
+    const packId = pack?.pack?.id ?? "";
+    const explicit = pack.pack.prefixes;
+    for (const type of Object.keys(PREFIX_TAGS)) {
+        result[type] = typeof explicit[type] === "string" && explicit[type] !== ""
+            ? explicit[type]
+            : defaultPrefixForType(packId, type);
+    }
+    return result;
+}
+
+export function prefixForType(pack, type) {
+    return prefixMapForPack(pack)[type];
+}
+
+/** Splits an ID into the prefix (from `prefix`) and editable suffix. */
+export function splitId(prefix, id) {
+    const value = typeof id === "string" ? id : "";
+    if (prefix && value.startsWith(prefix)) {
+        return { prefix, suffix: value.slice(prefix.length), matches: true };
+    }
+    return { prefix: prefix ?? "", suffix: value, matches: false };
+}
+
+/** Builds a full ID from prefix and suffix. */
+export function composeId(prefix, suffix) {
+    return `${prefix ?? ""}${suffix ?? ""}`;
+}
+
+/**
+ * Renames an item ID and updates every in-pack reference to it.
+ * Returns a new pack object (does not mutate the input).
+ * References: body.calibers, magazine.caliberId, mod.caliberId,
+ * mod.compatibleCalibers, mod.requiresAll/requiresAny/conflicts,
+ * mod.compatibleBodies, caliber.ammo.types keys.
+ */
+export function renameItemId(pack, oldId, newId) {
+    const result = JSON.parse(JSON.stringify(pack));
+    if (!oldId || !newId || oldId === newId) {
+        return result;
+    }
+    const renameList = (value) => {
+        if (!Array.isArray(value)) {
+            return value;
+        }
+        return value.map((entry) => (entry === oldId ? newId : entry));
+    };
+    const renameMapObject = (value, keepPrefix = false) => {
+        if (!value || typeof value !== "object" || Array.isArray(value)) {
+            return value;
+        }
+        const next = {};
+        for (const [key, entry] of Object.entries(value)) {
+            const renamedKey = !keepPrefix && key === oldId ? newId : key;
+            next[renamedKey] = entry;
+        }
+        return next;
+    };
+    for (const item of result.items ?? []) {
+        if (item.id === oldId) {
+            item.id = newId;
+        }
+        const params = item.params;
+        if (!params || typeof params !== "object") {
+            continue;
+        }
+        if (item.type === "body") {
+            params.calibers = renameList(params.calibers);
+        } else if (item.type === "magazine") {
+            if (params.caliberId === oldId) {
+                params.caliberId = newId;
+            }
+        } else if (item.type === "mod") {
+            if (params.caliberId === oldId) {
+                params.caliberId = newId;
+            }
+            for (const field of ["requiresAll", "requiresAny", "conflicts", "compatibleBodies", "compatibleCalibers", "platforms"]) {
+                if (field === "platforms") {
+                    continue;
+                }
+                params[field] = renameList(params[field]);
+            }
+        } else if (item.type === "caliber") {
+            if (params.ammo && typeof params.ammo === "object" && params.ammo.types) {
+                params.ammo.types = renameMapObject(params.ammo.types);
+            }
+        }
+    }
+    return result;
+}
+
+/** Builds a list of { id, label } for all items of a type in a pack (reference pickers). */
+export function itemChoices(pack, type) {
+    return (pack?.items ?? [])
+        .filter((item) => item && item.type === type && typeof item.id === "string" && item.id !== "")
+        .map((item) => ({
+            id: item.id,
+            label: item.name?.ru || item.name?.en || item.id,
+        }));
+}
+
+/**
+ * Merges base contract choices (ids only or {id,label}) with pack items of a type
+ * and returns a sorted, de-duplicated list of { id, label } for reference pickers.
+ */
+export function referenceChoices(describe, pack, refType) {
+    const base = describe?.base ?? {};
+    const source = refType === "mod" ? (base.mods ?? [])
+        : refType === "body" ? (base.bodies ?? [])
+            : refType === "caliber" ? (describe?.calibers ?? [])
+                : [];
+    const result = new Map();
+    for (const entry of source) {
+        if (typeof entry === "string") {
+            result.set(entry, { id: entry, label: entry, source: "base" });
+        } else if (entry && typeof entry.id === "string") {
+            result.set(entry.id, { id: entry.id, label: entry.id, source: "base" });
+        }
+    }
+    for (const choice of itemChoices(pack, refType)) {
+        result.set(choice.id, { id: choice.id, label: choice.label, source: "pack" });
+    }
+    return [...result.values()].sort((a, b) => a.id.localeCompare(b.id));
+}
+
+/** Test helper: whether an ID begins with the pack prefix for its type. */
+export function idHasPackPrefix(pack, type, id) {
+    const prefix = prefixForType(pack, type);
+    return prefix !== "" && typeof id === "string" && id.startsWith(prefix);
+}
+
+/**
+ * Lists every in-pack reference to an ID (for the "find references" sanity check
+ * and docs/tests). Returns array of { index, itemType, itemId, field }.
+ */
+export function referencesTo(pack, targetId) {
+    const found = [];
+    const items = pack?.items ?? [];
+    items.forEach((item, index) => {
+        const params = item.params;
+        if (!params || typeof params !== "object") {
+            return;
+        }
+        const arrays = [];
+        if (item.type === "body") arrays.push(["calibers", params.calibers]);
+        if (item.type === "mod") {
+            arrays.push(["requiresAll", params.requiresAll], ["requiresAny", params.requiresAny],
+                ["conflicts", params.conflicts], ["compatibleBodies", params.compatibleBodies],
+                ["compatibleCalibers", params.compatibleCalibers]);
+        }
+        for (const [field, list] of arrays) {
+            if (Array.isArray(list) && list.includes(targetId)) {
+                found.push({ index, itemType: item.type, itemId: item.id, field });
+            }
+        }
+        if (params.caliberId === targetId) {
+            found.push({ index, itemType: item.type, itemId: item.id, field: "caliberId" });
+        }
+        if (item.type === "caliber" && params.ammo && typeof params.ammo === "object"
+            && params.ammo.types && Object.hasOwn(params.ammo.types, targetId)) {
+            found.push({ index, itemType: item.type, itemId: item.id, field: "ammo.types" });
+        }
+    });
+    return found;
+}
+
+/** Adds a unique value to a list (returns new array + error message or null). */
+export function addListItem(list, raw, itemLabel = "значение") {
+    const current = Array.isArray(list) ? list.slice() : [];
+    const value = typeof raw === "string" ? raw.trim() : "";
+    if (value === "") {
+        return { list: current, error: `Введите ${itemLabel}.` };
+    }
+    if (current.includes(value)) {
+        return { list: current, error: `"${value}" уже добавлено.` };
+    }
+    current.push(value);
+    return { list: current, error: null };
+}
+
+export function removeListItem(list, index) {
+    const current = Array.isArray(list) ? list.slice() : [];
+    if (index >= 0 && index < current.length) {
+        current.splice(index, 1);
+    }
+    return current;
+}
+
+/** Ensures a name is unique in a list of names by appending 2, 3, ... */
+export function uniqueName(base, existing) {
+    if (!existing.includes(base)) {
+        return base;
+    }
+    let counter = 2;
+    while (existing.includes(`${base}${counter}`)) {
+        counter += 1;
+    }
+    return `${base}${counter}`;
+}

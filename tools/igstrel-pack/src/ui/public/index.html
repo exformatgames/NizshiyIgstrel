@@ -10,6 +10,8 @@
 <header class="topbar">
     <div class="brand">
         <strong>igstrel-pack</strong>
+        <select id="projectSelect" title="Текущий проект" class="project-select"></select>
+        <button id="btnNewProject" type="button" title="Создать новый проект">+ Новый проект</button>
         <span id="packFile" class="muted"></span>
     </div>
     <div class="actions">
@@ -28,6 +30,11 @@
         <section class="panel">
             <h2>Пак</h2>
             <label>ID пака <input id="packId" type="text" autocomplete="off"></label>
+            <button id="btnPrefixes" type="button" title="Префиксы ID деталей по типам">Префиксы ID…</button>
+            <div id="prefixesBox" class="prefixes-box hidden">
+                <div class="muted small">Префикс ID детали = префикс типа + суффикс, который вы вводите в детали.</div>
+                <div id="prefixesFields"></div>
+            </div>
             <label>Название (RU) <input id="packNameRu" type="text"></label>
             <label>Название (EN) <input id="packNameEn" type="text"></label>
             <label>Описание (RU) <textarea id="packDescRu" rows="2"></textarea></label>
@@ -105,6 +112,52 @@
         </section>
     </aside>
 </main>
+
+<dialog id="newProjectDialog" class="modal">
+    <form method="dialog" id="newProjectForm">
+        <h2>Новый проект</h2>
+        <div class="form-grid">
+            <label>ID проекта *
+                <input id="npId" type="text" autocomplete="off" placeholder="IgstrelPackHOM">
+            </label>
+            <label>Версия
+                <input id="npVersion" type="text" autocomplete="off" value="0.1.0">
+            </label>
+            <label>Название (RU) *
+                <input id="npNameRu" type="text" autocomplete="off">
+            </label>
+            <label>Название (EN) *
+                <input id="npNameEn" type="text" autocomplete="off">
+            </label>
+            <label class="span2">Описание (RU)
+                <textarea id="npDescRu" rows="2"></textarea>
+            </label>
+            <label class="span2">Описание (EN)
+                <textarea id="npDescEn" rows="2"></textarea>
+            </label>
+            <label>Автор
+                <input id="npAuthor" type="text" autocomplete="off" placeholder="exformat">
+            </label>
+        </div>
+        <h3>Префиксы ID деталей</h3>
+        <div id="npPrefixes" class="prefix-grid"></div>
+        <div id="npError" class="field-error hidden"></div>
+        <div class="modal-actions">
+            <button id="npCancel" type="button">Отмена</button>
+            <button id="npCreate" type="button" class="primary">Создать</button>
+        </div>
+    </form>
+</dialog>
+
+<dialog id="unsavedDialog" class="modal">
+    <h2>Несохранённые изменения</h2>
+    <p id="unsavedText">В проекте есть несохранённые правки.</p>
+    <div class="modal-actions">
+        <button id="unsavedCancel" type="button">Отмена</button>
+        <button id="unsavedDiscard" type="button" class="danger">Не сохранять</button>
+        <button id="unsavedSave" type="button" class="primary">Сохранить и продолжить</button>
+    </div>
+</dialog>
 
 <script type="module" src="/app.js"></script>
 </body>

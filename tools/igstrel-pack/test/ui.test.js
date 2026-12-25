@@ -79,8 +79,17 @@ test("GET /api/pack reads the file and GET /api/describe exposes schema descript
     assert.equal(mod.fields["params.modifiers"].kind, "modifiers");
     assert.equal(mod.fields["params.grants"].kind, "grants");
     assert.equal(mod.fields["params.branch"].kind, "select");
+    assert.equal(mod.fields["params.requiresAll"].kind, "refList");
+    assert.equal(mod.fields["params.requiresAll"].refType, "mod");
+    assert.equal(mod.fields["params.compatibleBodies"].kind, "refList");
+    assert.equal(mod.fields["params.compatibleBodies"].refType, "body");
+    assert.equal(mod.fields["params.compatibleCalibers"].kind, "refList");
+    assert.equal(mod.fields["params.compatibleCalibers"].refType, "caliber");
+    assert.equal(mod.fields["params.caliberId"].kind, "select");
+    assert.equal(mod.fields["params.caliberId"].dynamicOptions, "calibers");
     const body = described.payload.types.find((entry) => entry.id === "body");
-    assert.equal(body.fields["params.calibers"].kind, "stringList");
+    assert.equal(body.fields["params.calibers"].kind, "refList");
+    assert.equal(body.fields["params.calibers"].refType, "caliber");
     assert.equal(body.fields["params.slots"].kind, "slotCounts");
     assert.equal(body.fields["params.rules"].kind, "bodyRules");
     assert.equal(body.fields["params.modifiers"].kind, "modifiers");

@@ -16,11 +16,15 @@ import { compilePack } from "../core/compile.js";
 import { countIssues, formatIssue } from "../core/diagnostics.js";
 import {
     FIELD_DESCRIPTORS,
+    ID_PATTERN,
     ITEM_TYPE_INFO,
     MODIFIER_INFO,
+    PREFIX_TAGS,
+    SCHEMA_VERSION,
     SUPPORTED_TYPES,
     TYPE_FIELD_DESCRIPTORS,
     TYPE_TOP_FIELDS,
+    VERSION_PATTERN,
 } from "../core/schema.js";
 import { makeItemPlaceholder } from "../icons/placeholder.js";
 import { readBaseFacts } from "../cli/base.js";
@@ -34,6 +38,81 @@ const packageRoot = path.resolve(here, "..", "..");
 const iconsLibraryDir = path.join(packageRoot, "assets", "icons");
 const repoRoot = path.resolve(packageRoot, "..", "..");
 const repoBaseModDir = path.join(repoRoot, "Contents", "mods", "NizshiyIgstrel");
+const defaultProjectsDir = path.join(repoRoot, "packs");
+const examplesDir = path.join(packageRoot, "examples");
+const RESERVED_PACK_IDS = new Set(["apply", "getReport", "PROTOCOL_VERSION", "_", "NizshiyIgstrel"]);
+
+function readPackJson(filePath) {
+    try {
+        const text = fs.readFileSync(filePath, "utf8").replace(/^\uFEFF/, "");
+        return JSON.parse(text);
+    } catch {
+        return null;
+    }
+}
+
+function projectInfo(filePath, group, activeFile) {
+    const pack = readPackJson(filePath);
+    const packMeta = pack?.pack ?? {};
+    const stat = (() => { try { return fs.statSync(filePath); } catch { return null; } })();
+    return {
+        id: typeof packMeta.id === "string" ? packMeta.id : path.basename(path.dirname(filePath)),
+        name: packMeta.name ?? null,
+        folder: path.basename(path.dirname(filePath)),
+        group,
+        packFile: filePath,
+        outDir: defaultOutDir(filePath, packMeta.id ?? ""),
+        modifiedMs: stat?.mtimeMs ?? 0,
+        active: path.resolve(filePath) === path.resolve(activeFile),
+    };
+}
+
+/** Scans a directory of pack folders and returns entries with pack.json. */
+function scanProjectDirs(root, group, activeFile) {
+    const result = [];
+    let entries;
+    try {
+        entries = fs.readdirSync(root, { withFileTypes: true });
+    } catch {
+        return result;
+    }
+    for (const entry of entries) {
+        if (!entry.isDirectory()) continue;
+        const packFile = path.join(root, entry.name, "pack.json");
+        if (fs.existsSync(packFile)) {
+            result.push(projectInfo(packFile, group, activeFile));
+        }
+    }
+    result.sort((a, b) => a.folder.localeCompare(b.folder));
+    return result;
+}
+
+function listProjects(projectsDir, activeFile) {
+    const projects = scanProjectDirs(projectsDir, "projects", activeFile);
+    const examples = scanProjectDirs(examplesDir, "examples", activeFile);
+    const known = new Set([...projects, ...examples].map((entry) => path.resolve(entry.packFile)));
+    const other = [];
+    if (activeFile && !known.has(path.resolve(activeFile)) && fs.existsSync(activeFile)) {
+        other.push(projectInfo(activeFile, "other", activeFile));
+    }
+    return { projects, examples, other };
+}
+
+const SHORT_PREFIX_TYPES = new Set(["caliber", "ammoType"]);
+
+function defaultPrefixForType(packId, type) {
+    const tag = PREFIX_TAGS[type] ?? "Item";
+    return SHORT_PREFIX_TYPES.has(type) ? tag : `${packId}${tag}`;
+}
+
+function defaultPrefixesForPack(packId, explicit = {}) {
+    const prefixes = {};
+    for (const type of Object.keys(PREFIX_TAGS)) {
+        const value = explicit && typeof explicit === "object" ? explicit[type] : undefined;
+        prefixes[type] = typeof value === "string" && value !== "" ? value : defaultPrefixForType(packId, type);
+    }
+    return prefixes;
+}
 
 const MAX_BODY_BYTES = 4 * 1024 * 1024;
 const MIME = {
@@ -204,13 +283,19 @@ function describe(context, packInput) {
         description: ITEM_TYPE_INFO[id].description,
         fields: TYPE_FIELD_DESCRIPTORS[id],
         topFields: TYPE_TOP_FIELDS[id],
+        prefixTag: PREFIX_TAGS[id],
     }));
+    const packId = packInput?.pack?.id ?? "";
+    const explicitPrefixes = packInput?.pack?.prefixes;
     return {
         ok: true,
         packFile: context.packFile,
-        defaultOutDir: defaultOutDir(context.packFile, packInput?.pack?.id),
+        packId,
+        defaultOutDir: defaultOutDir(context.packFile, packId),
         types,
         rootFields: FIELD_DESCRIPTORS,
+        prefixTags: PREFIX_TAGS,
+        prefixes: defaultPrefixesForPack(packId, explicitPrefixes),
         base: {
             branches: BASE_CONTRACT.branches,
             modifiers: BASE_CONTRACT.modifiers,
@@ -221,6 +306,8 @@ function describe(context, packInput) {
             lootContainers: BASE_CONTRACT.lootContainers,
             icons: listBaseIcons(),
             magazines: Array.isArray(BASE_CONTRACT.magazines) ? BASE_CONTRACT.magazines.slice() : [],
+            mods: Array.isArray(BASE_CONTRACT.mods) ? BASE_CONTRACT.mods.slice() : [],
+            bodies: (BASE_CONTRACT.bodies ?? []).map((body) => ({ id: body.id, platform: body.platform, calibers: body.calibers })),
         },
         calibers: caliberOptions,
     };
@@ -280,25 +367,38 @@ function compareOutputs(outDir, compiled) {
 }
 
 export function createUiServer(options = {}) {
-    const packFile = path.resolve(options.packFile);
-    const context = { packFile };
+    const projectDir = options.projectsDir
+        ? path.resolve(options.projectsDir)
+        : defaultProjectsDir;
+    let packFile = path.resolve(options.packFile);
+    const initialPackFile = packFile;
+    let context = { packFile };
     const outOverride = options.outDir ? path.resolve(options.outDir) : null;
     const baseFacts = loadBaseFactsIfPossible();
 
-    function targetOutDir(packInput, override = null) {
+    function activeFile() {
+        return packFile;
+    }
+
+    function activeContext() {
+        return context;
+    }
+
+    function targetOutDir(packInput, override = null, forPackFile = activeFile()) {
         if (outOverride !== null) {
             return outOverride;
         }
-        return resolveUiOutDir(packFile, packInput?.pack?.id, override);
+        return resolveUiOutDir(forPackFile, packInput?.pack?.id, override);
     }
 
     function readPack() {
+        const file = activeFile();
         let text;
         try {
-            text = fs.readFileSync(packFile, "utf8").replace(/^\uFEFF/, "");
+            text = fs.readFileSync(file, "utf8").replace(/^\uFEFF/, "");
         } catch (cause) {
             return { error: cause.code === "ENOENT"
-                ? `Файл pack.json не найден: ${packFile}`
+                ? `Файл pack.json не найден: ${file}`
                 : `Не удалось прочитать pack.json: ${cause.message}` };
         }
         let pack;
@@ -310,9 +410,9 @@ export function createUiServer(options = {}) {
         return { pack, text };
     }
 
-    function validationPayload(packInput, overrideOutDir = null) {
-        const analyze = analyzePack(packInput);
-        const outDir = targetOutDir(packInput, overrideOutDir);
+    function validationPayload(packInput, overrideOutDir = null, packFileValue = activeFile()) {
+        const analyze = analyzePack(packInput, packFileValue);
+        const outDir = targetOutDir(packInput, overrideOutDir, packFileValue);
         let planInfo = { plan: null, changes: null, issues: [] };
         if (analyze.compiled.manifest !== null && outDir) {
             planInfo = compareOutputs(outDir, analyze.compiled);
@@ -324,6 +424,7 @@ export function createUiServer(options = {}) {
             summary: counts,
             issues,
             outDir,
+            packFile: packFileValue,
             files: analyze.compiled.files.map((file) => ({
                 path: file.path,
                 size: typeof file.content === "string"
@@ -336,10 +437,45 @@ export function createUiServer(options = {}) {
         };
     }
 
-    function analyzePack(packInput) {
-        const readAsset = createAssetReader(path.dirname(packFile));
+    function analyzePack(packInput, packFileValue = activeFile()) {
+        const readAsset = createAssetReader(path.dirname(packFileValue));
         const compiled = compilePack(packInput, { readAsset, baseFacts });
         return { compiled, readAsset };
+    }
+
+    function setProjectsDir(dir) {
+        if (!dir) return;
+        projectsDirValue = path.resolve(dir);
+    }
+
+    function projectsDir() {
+        return projectsDirValue;
+    }
+
+    let projectsDirValue = projectDir;
+
+    function describeActive() {
+        const loaded = readPack();
+        const payload = describe(activeContext(), loaded.pack);
+        payload.file = activeFile();
+        payload.packFile = activeFile();
+        payload.defaultOutDir = outOverride !== null
+            ? outOverride
+            : defaultOutDir(activeFile(), loaded.pack?.pack?.id);
+        payload.outFixed = outOverride !== null;
+        return payload;
+    }
+
+    function projectsPayload() {
+        const listing = listProjects(projectsDir(), activeFile());
+        return { ok: true, projectsDir: projectsDir(), ...listing };
+    }
+
+    function safeProjectFolder(id) {
+        if (typeof id !== "string" || id.trim() === "" || !ID_PATTERN.test(id)) {
+            return null;
+        }
+        return path.join(projectsDir(), id);
     }
 
     const server = http.createServer(async (req, res) => {
@@ -347,20 +483,168 @@ export function createUiServer(options = {}) {
             const url = new URL(req.url ?? "/", "http://127.0.0.1");
             const pathname = url.pathname;
 
+            if (pathname === "/api/projects" && req.method === "GET") {
+                return sendJson(res, 200, projectsPayload());
+            }
+
+            if (pathname === "/api/projects/open" && req.method === "POST") {
+                let body;
+                try {
+                    body = await readJsonBody(req);
+                } catch (cause) {
+                    return sendJson(res, 400, { ok: false, error: cause.message });
+                }
+                const target = body?.packFile ?? body?.path;
+                if (typeof target !== "string" || target.trim() === "") {
+                    return sendJson(res, 400, { ok: false, error: "Укажите packFile проекта." });
+                }
+                // `target` is a path relative to a known root: the projects dir,
+                // the examples dir (group: "examples") or the repo root.
+                let resolved;
+                if (body?.group === "examples") {
+                    resolved = path.resolve(examplesDir, ...target.split("/"));
+                } else if (body?.group === "projects") {
+                    resolved = path.resolve(projectsDir(), ...target.split("/"));
+                } else if (path.isAbsolute(target)) {
+                    resolved = path.resolve(target);
+                } else {
+                    resolved = path.resolve(projectsDir(), ...target.split("/"));
+                }
+                // Only pack folders directly under the allowed roots are openable:
+                // the projects dir, the examples dir and the folder of the pack the
+                // server was started with (an explicitly passed workspace pack).
+                const candidates = new Set();
+                for (const root of [projectsDir(), examplesDir]) {
+                    try {
+                        for (const entry of fs.readdirSync(root, { withFileTypes: true })) {
+                            if (entry.isDirectory()) {
+                                candidates.add(path.resolve(root, entry.name, "pack.json"));
+                            }
+                        }
+                    } catch {
+                        // root may not exist yet
+                    }
+                }
+                candidates.add(path.resolve(initialPackFile));
+                candidates.add(path.resolve(activeFile()));
+                const isDirectPackUnder = (root, file) => {
+                    const relative = path.relative(path.resolve(root), path.resolve(file));
+                    const segments = relative.split(path.sep);
+                    return segments.length === 2 && segments[0] !== "" && segments[0] !== ".."
+                        && segments[1] === "pack.json";
+                };
+                const known = candidates.has(path.resolve(resolved))
+                    || isDirectPackUnder(projectsDir(), resolved)
+                    || isDirectPackUnder(examplesDir, resolved);
+                if (!known) {
+                    return sendJson(res, 403, { ok: false, error: "Проект вне разрешённой папки проектов." });
+                }
+                if (!fs.existsSync(resolved)) {
+                    return sendJson(res, 404, { ok: false, error: "pack.json не найден." });
+                }
+                try {
+                    JSON.parse(fs.readFileSync(resolved, "utf8").replace(/^\uFEFF/, ""));
+                } catch (cause) {
+                    return sendJson(res, 400, { ok: false, error: `Битый pack.json: ${cause.message}` });
+                }
+                packFile = resolved;
+                context = { packFile };
+                return sendJson(res, 200, {
+                    ok: true,
+                    packFile: activeFile(),
+                    projects: projectsPayload(),
+                    describe: describeActive(),
+                    pack: readPack().pack,
+                });
+            }
+
+            if (pathname === "/api/projects/create" && req.method === "POST") {
+                let body;
+                try {
+                    body = await readJsonBody(req);
+                } catch (cause) {
+                    return sendJson(res, 400, { ok: false, error: cause.message });
+                }
+                const id = typeof body?.id === "string" ? body.id.trim() : "";
+                const name = body?.name && typeof body.name === "object" ? body.name : null;
+                if (id === "") {
+                    return sendJson(res, 400, { ok: false, error: "Укажите ID проекта." });
+                }
+                if (!ID_PATTERN.test(id)) {
+                    return sendJson(res, 400, { ok: false, error: "ID проекта: только A-Za-z0-9 и одиночные разделители . _ - (без пробелов и кириллицы)." });
+                }
+                if (RESERVED_PACK_IDS.has(id)) {
+                    return sendJson(res, 400, { ok: false, error: `ID "${id}" зарезервирован.` });
+                }
+                if (!name || typeof name.ru !== "string" || name.ru.trim() === ""
+                    || typeof name.en !== "string" || name.en.trim() === "") {
+                    return sendJson(res, 400, { ok: false, error: "Укажите название проекта на RU и EN." });
+                }
+                const author = typeof body.author === "string" ? body.author.trim() : "";
+                const version = typeof body.version === "string" && body.version.trim() !== ""
+                    ? body.version.trim() : "0.1.0";
+                if (!VERSION_PATTERN.test(version)) {
+                    return sendJson(res, 400, { ok: false, error: "Версия должна быть вида 0.1.0." });
+                }
+                const folder = safeProjectFolder(id);
+                if (folder === null || !isInside(projectsDir(), folder)) {
+                    return sendJson(res, 400, { ok: false, error: "Некорректная папка проекта." });
+                }
+                if (fs.existsSync(folder)) {
+                    return sendJson(res, 400, { ok: false, error: `Папка проекта "${id}" уже существует.` });
+                }
+                const prefixTags = Object.keys(PREFIX_TAGS);
+                const prefixes = {};
+                for (const type of prefixTags) {
+                    const raw = body?.prefixes?.[type];
+                    const prefix = typeof raw === "string" && raw.trim() !== "" ? raw.trim() : defaultPrefixForType(id, type);
+                    if (!/^[A-Za-z0-9]+$/.test(prefix)) {
+                        return sendJson(res, 400, { ok: false, error: `Префикс для "${type}" должен быть из A-Za-z0-9.` });
+                    }
+                    prefixes[type] = prefix;
+                }
+                const description = body?.description && typeof body.description === "object"
+                    ? { ...body.description } : undefined;
+                const packJson = {
+                    schemaVersion: SCHEMA_VERSION,
+                    pack: {
+                        id,
+                        name: { ru: name.ru.trim(), en: name.en.trim() },
+                        ...(description && (description.ru || description.en) ? { description } : {}),
+                        ...(author !== "" ? { author } : {}),
+                        version,
+                        prefixes,
+                    },
+                    items: [],
+                };
+                try {
+                    fs.mkdirSync(path.join(folder, "icons"), { recursive: true });
+                    writeFileAtomic(path.join(folder, "pack.json"), `${JSON.stringify(packJson, null, 2)}\n`);
+                } catch (cause) {
+                    return sendJson(res, 500, { ok: false, error: `Не удалось создать проект: ${cause.message}` });
+                }
+                packFile = path.join(folder, "pack.json");
+                context = { packFile };
+                return sendJson(res, 200, {
+                    ok: true,
+                    created: true,
+                    packFile: activeFile(),
+                    projects: projectsPayload(),
+                    describe: describeActive(),
+                    pack: packJson,
+                });
+            }
+
             if (pathname === "/api/describe" && req.method === "GET") {
-                const packId = readPack().pack?.pack?.id;
-                const payload = describe(context, readPack().pack);
-                payload.defaultOutDir = outOverride !== null ? outOverride : defaultOutDir(packFile, packId);
-                payload.outFixed = outOverride !== null;
-                return sendJson(res, 200, payload);
+                return sendJson(res, 200, describeActive());
             }
 
             if (pathname === "/api/pack" && req.method === "GET") {
                 const loaded = readPack();
                 if (loaded.error) {
-                    return sendJson(res, 200, { ok: false, error: loaded.error, packFile });
+                    return sendJson(res, 200, { ok: false, error: loaded.error, packFile: activeFile() });
                 }
-                return sendJson(res, 200, { ok: true, packFile, pack: loaded.pack });
+                return sendJson(res, 200, { ok: true, packFile: activeFile(), pack: loaded.pack });
             }
 
             if (pathname === "/api/pack" && req.method === "PUT") {
@@ -375,11 +659,62 @@ export function createUiServer(options = {}) {
                 }
                 const text = `${JSON.stringify(body.pack, null, 2)}\n`;
                 try {
-                    writeFileAtomic(packFile, text);
+                    writeFileAtomic(activeFile(), text);
                 } catch (cause) {
                     return sendJson(res, 500, { ok: false, error: `Не удалось записать pack.json: ${cause.message}` });
                 }
-                return sendJson(res, 200, { ok: true, packFile, saved: true });
+                return sendJson(res, 200, { ok: true, packFile: activeFile(), saved: true });
+            }
+
+            if (pathname === "/api/icon-copy" && req.method === "POST") {
+                let body;
+                try {
+                    body = await readJsonBody(req);
+                } catch (cause) {
+                    return sendJson(res, 400, { ok: false, error: cause.message });
+                }
+                const source = typeof body?.from === "string" ? body.from : "";
+                if (source === "" || source.includes("..") || path.isAbsolute(source)) {
+                    return sendJson(res, 400, { ok: false, error: "Некорректный путь исходной иконки." });
+                }
+                const sourcePath = path.resolve(iconsLibraryDir, ...source.split("/"));
+                if (!isInside(iconsLibraryDir, sourcePath)) {
+                    return sendJson(res, 403, { ok: false, error: "Иконка вне библиотеки." });
+                }
+                let data;
+                try {
+                    data = fs.readFileSync(sourcePath);
+                } catch {
+                    return sendJson(res, 404, { ok: false, error: "Иконка не найдена в библиотеке." });
+                }
+                const targetDir = path.join(path.dirname(activeFile()), "icons");
+                const baseName = path.basename(source).replace(/[^A-Za-z0-9_.-]/g, "_");
+                const requestedName = typeof body?.as === "string" && body.as.trim() !== ""
+                    ? body.as.trim().replace(/[^A-Za-z0-9_.-]/g, "_") : baseName;
+                let targetName = requestedName;
+                let counter = 2;
+                while (fs.existsSync(path.join(targetDir, targetName))) {
+                    const current = fs.readFileSync(path.join(targetDir, targetName));
+                    if (current.equals(data)) break;
+                    const dot = requestedName.lastIndexOf(".");
+                    targetName = dot > 0
+                        ? `${requestedName.slice(0, dot)}${counter}${requestedName.slice(dot)}`
+                        : `${requestedName}${counter}`;
+                    counter += 1;
+                }
+                const targetPath = path.join(targetDir, targetName);
+                if (!isInside(path.dirname(activeFile()), targetPath)) {
+                    return sendJson(res, 403, { ok: false, error: "Недопустимый путь назначения." });
+                }
+                try {
+                    fs.mkdirSync(targetDir, { recursive: true });
+                    if (!fs.existsSync(targetPath)) {
+                        fs.writeFileSync(targetPath, data);
+                    }
+                } catch (cause) {
+                    return sendJson(res, 500, { ok: false, error: `Не удалось скопировать иконку: ${cause.message}` });
+                }
+                return sendJson(res, 200, { ok: true, file: `icons/${targetName}` });
             }
 
             if (pathname === "/api/validate" && req.method === "POST") {
@@ -439,7 +774,7 @@ export function createUiServer(options = {}) {
                 if (dryRun) {
                     if (body.save === true) {
                         try {
-                            writeFileAtomic(packFile, `${JSON.stringify(body.pack, null, 2)}\n`);
+                            writeFileAtomic(activeFile(), `${JSON.stringify(body.pack, null, 2)}\n`);
                         } catch (cause) {
                             return sendJson(res, 500, { ok: false, error: `Не удалось записать pack.json: ${cause.message}` });
                         }
@@ -459,7 +794,7 @@ export function createUiServer(options = {}) {
                 }
                 try {
                     const applied = applyRebuildPlan(planResult.plan);
-                    writeFileAtomic(packFile, `${JSON.stringify(body.pack, null, 2)}\n`);
+                    writeFileAtomic(activeFile(), `${JSON.stringify(body.pack, null, 2)}\n`);
                     return sendJson(res, 200, {
                         ok: true,
                         payload: {
@@ -506,8 +841,8 @@ export function createUiServer(options = {}) {
                 if (file === "__placeholder__") {
                     return sendText(res, 404, "no placeholder file");
                 }
-                const target = path.resolve(path.dirname(packFile), ...file.split("/"));
-                if (!isInside(path.dirname(packFile), target)) {
+                const target = path.resolve(path.dirname(activeFile()), ...file.split("/"));
+                if (!isInside(path.dirname(activeFile()), target)) {
                     return sendJson(res, 403, { ok: false, error: "Файл вне папки пака." });
                 }
                 try {
@@ -520,7 +855,7 @@ export function createUiServer(options = {}) {
             }
 
             if (pathname === "/api/icons" && req.method === "GET") {
-                const packIcons = listIconsInDir(path.dirname(packFile), "");
+                const packIcons = listIconsInDir(path.dirname(activeFile()), "");
                 const libraryIcons = listIconsInDir(iconsLibraryDir, "");
                 return sendJson(res, 200, {
                     ok: true,
@@ -623,7 +958,7 @@ export function createUiServer(options = {}) {
     return server;
 }
 
-export function runUi({ packFile, outDir = null, port = 4731, host = "127.0.0.1" } = {}) {
+export function runUi({ packFile, outDir = null, port = 4731, host = "127.0.0.1", projectsDir = null } = {}) {
     if (!packFile) {
         throw new Error("Не указан путь к pack.json.");
     }
@@ -631,7 +966,7 @@ export function runUi({ packFile, outDir = null, port = 4731, host = "127.0.0.1"
     if (!fs.existsSync(absolute)) {
         throw new Error(`Файл pack.json не найден: ${absolute}`);
     }
-    const server = createUiServer({ packFile: absolute, outDir });
+    const server = createUiServer({ packFile: absolute, outDir, projectsDir });
     return new Promise((resolve, reject) => {
         server.once("error", reject);
         server.listen(port, host, () => {

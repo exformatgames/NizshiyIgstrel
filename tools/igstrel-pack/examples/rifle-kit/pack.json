@@ -269,6 +269,138 @@
           "weight": 1
         }
       ]
+    },
+    {
+      "type": "caliber",
+      "id": "CalR10mm",
+      "name": {
+        "ru": "Новая деталь NewCaliber",
+        "en": "Rifle caliber 10 mm."
+      },
+      "params": {
+        "weightPerRound": 0.02,
+        "ammoPrefix": "AmmoR10mm",
+        "ammo": {
+          "name": {
+            "ru": "Винтовочная игла 10мм. {ammo}",
+            "en": "10 mm rifle needle. {ammo}"
+          },
+          "price": 5
+        },
+        "piercingN": 1
+      }
+    },
+    {
+      "type": "magazine",
+      "id": "IgstrelMagR10mm",
+      "name": {
+        "ru": "Новая деталь IgstrelMagNew",
+        "en": "Magazine 10mm (rifle)."
+      },
+      "params": {
+        "caliberId": "CalR10mm",
+        "weight": 0.1,
+        "mountOn": [
+          "rifle"
+        ],
+        "capacity": 3
+      },
+      "price": 10
+    },
+    {
+      "type": "body",
+      "id": "IgstrelBodySingleLight",
+      "name": {
+        "ru": "Новая деталь IgstrelBodyNew",
+        "en": "Lightweight body case."
+      },
+      "params": {
+        "platform": "rifle",
+        "calibers": [
+          "CalR10mm"
+        ],
+        "slots": {
+          "magazine": 1,
+          "battery": 1,
+          "mod": 3,
+          "muzzle": 1,
+          "scope": 1,
+          "stock": 1
+        },
+        "rules": {
+          "allowLoadedMagSwap": false,
+          "batteryHotSwap": false,
+          "fireModes": [
+            "Single"
+          ]
+        },
+        "weight": 0.5,
+        "modifiers": {
+          "aimingTimePercent": -5,
+          "damagePercent": 3,
+          "energyPercent": -10,
+          "wearPercent": -10,
+          "hitChancePercent": 10,
+          "spreadPercent": -10
+        }
+      },
+      "price": 200
+    },
+    {
+      "type": "mod",
+      "id": "IgstrelModEmitEco",
+      "name": {
+        "ru": "Новая деталь IgstrelModNew",
+        "en": "Economical emitter."
+      },
+      "desc": {
+        "ru": "Описание мода.",
+        "en": "Reduces energy consumption by 15%."
+      },
+      "params": {
+        "branch": "emitter",
+        "slotType": "mod",
+        "weight": 0.15,
+        "hotSwap": false,
+        "fieldTool": "none",
+        "stationPrice": 20,
+        "grants": {},
+        "modifiers": {
+          "energyPercent": -15,
+          "damagePercent": -2
+        }
+      },
+      "price": 250
+    },
+    {
+      "type": "mod",
+      "id": "IgstrelModEmitStable",
+      "name": {
+        "ru": "Стфбилизированный эммитер.",
+        "en": "Stable emitter."
+      },
+      "desc": {
+        "ru": "Немного повышает урон и снижает энергопотребление.",
+        "en": "Slightly increases damage and reduces power consumption."
+      },
+      "params": {
+        "branch": "emitter",
+        "slotType": "mod",
+        "weight": 0.25,
+        "hotSwap": false,
+        "fieldTool": "none",
+        "stationPrice": 20,
+        "grants": {},
+        "modifiers": {
+          "energyPercent": -5,
+          "damagePercent": 7,
+          "wearPercent": -3,
+          "noisePercent": 3,
+          "rangePercent": 5,
+          "critChancePercent": 2
+        }
+      },
+      "price": 250
     }
   ]
 }

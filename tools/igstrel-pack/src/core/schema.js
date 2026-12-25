@@ -12,6 +12,7 @@ import { inspectPng } from "../icons/png.js";
 
 export const SCHEMA_VERSION = 2;
 export const ID_PATTERN = /^[A-Za-z0-9]+(?:[._-][A-Za-z0-9]+)*$/;
+const ID_VERSION_PREFIX_PATTERN = /^[A-Za-z0-9]+$/;
 export const VERSION_PATTERN = /^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/;
 export const LANGUAGES = ["ru", "en"];
 export const SUPPORTED_TYPES = ["mod", "body", "battery", "magazine", "caliber", "ammoType"];
@@ -69,8 +70,43 @@ const DEFAULT_AMMO_NAME_TEMPLATE = Object.freeze({
     en: "Igstrel Needles ({caliber}, {ammo})",
 });
 
+export const PREFIX_TAGS = Object.freeze({
+    mod: "Mod",
+    body: "Body",
+    magazine: "Mag",
+    battery: "Battery",
+    caliber: "Caliber",
+    ammoType: "Ammo",
+});
+
+/** Types whose ID prefix is short (just the tag, no pack id). */
+export const SHORT_PREFIX_TYPES = Object.freeze(["caliber", "ammoType"]);
+
+/** Default prefix for an item type in a pack: `<PackId><Tag>`, or `<Tag>` for short types. */
+export function defaultPrefixForType(packId, type) {
+    const tag = PREFIX_TAGS[type] ?? "Item";
+    if (SHORT_PREFIX_TYPES.includes(type)) {
+        return tag;
+    }
+    return `${packId}${tag}`;
+}
+
+/** Full default ID for an item type: `<prefix><Suffix>` (caliber: `<PackId>Caliber<Suffix>`). */
+export function composeItemId(packId, type, suffix) {
+    return `${defaultPrefixForType(packId, type)}${suffix}`;
+}
+
+/** Splits an ID into its prefix part and suffix using the known prefix (if it matches). */
+export function splitIdWithPrefix(packId, type, id) {
+    const prefix = defaultPrefixForType(packId, type);
+    if (typeof id === "string" && id.startsWith(prefix)) {
+        return { prefix, suffix: id.slice(prefix.length), matches: true };
+    }
+    return { prefix, suffix: typeof id === "string" ? id : "", matches: false };
+}
+
 const ROOT_KEYS = new Set(["$schema", "schemaVersion", "pack", "items"]);
-const PACK_KEYS = new Set(["id", "name", "description", "author", "version"]);
+const PACK_KEYS = new Set(["id", "name", "description", "author", "version", "prefixes"]);
 const BASIC_ITEM_KEYS = new Set(["type", "id", "name", "params"]);
 const OPTIONAL_ITEM_KEYS = new Set(["desc", "icon", "price", "loot"]);
 const ICON_KEYS = new Set(["file", "reuse"]);
@@ -161,18 +197,18 @@ export const TYPE_FIELD_DESCRIPTORS = Object.freeze({
         "params.branchKey": { label: "Ключ ветки (авто)", kind: "string", advanced: true },
         "params.modifiers": { label: "Модификаторы", kind: "modifiers", default: {} },
         "params.grants": { label: "Разрешения", kind: "grants", options: Object.keys(BASE_CONTRACT.grants), default: {} },
-        "params.requiresAll": { label: "requiresAll (JSON-массив ID)", kind: "json", hint: '["IgstrelModCoilEfficient"]', default: [] },
-        "params.requiresAny": { label: "requiresAny (JSON-массив ID)", kind: "json", default: [] },
-        "params.conflicts": { label: "conflicts (JSON-массив ID)", kind: "json", default: [] },
+        "params.requiresAll": { label: "Требует моды (requiresAll)", kind: "refList", refType: "mod", default: [] },
+        "params.requiresAny": { label: "Требует любой из модов (requiresAny)", kind: "refList", refType: "mod", default: [] },
+        "params.conflicts": { label: "Конфликтует с модами (conflicts)", kind: "refList", refType: "mod", default: [] },
         "params.exclusiveGroup": { label: "Группа исключительности", kind: "string" },
         "params.platforms": { label: "Платформы (по умолчанию все)", kind: "checkList", options: BASE_CONTRACT.platforms, implicitAllOnEmpty: true },
-        "params.compatibleBodies": { label: "Совместимые корпуса (JSON-массив)", kind: "json" },
-        "params.compatibleCalibers": { label: "Совместимые калибры (JSON-массив)", kind: "json" },
+        "params.compatibleBodies": { label: "Совместимые корпуса", kind: "refList", refType: "body", default: [] },
+        "params.compatibleCalibers": { label: "Совместимые калибры", kind: "refList", refType: "caliber", default: [] },
         "params.caliberId": { label: "Калибр (для мода-калибра)", kind: "select", options: BASE_CONTRACT.calibers, dynamicOptions: "calibers", clearable: true },
     }),
     body: Object.freeze({
         "params.platform": { label: "Платформа", kind: "select", required: true, options: BASE_CONTRACT.platforms, default: "rifle" },
-        "params.calibers": { label: "Калибры", kind: "stringList", required: true, itemLabel: "калибр", suggestions: "calibers" },
+        "params.calibers": { label: "Калибры", kind: "refList", refType: "caliber", required: true },
         "params.slots": { label: "Слоты", kind: "slotCounts", default: {} },
         "params.rules": { label: "Правила", kind: "bodyRules", default: { allowLoadedMagSwap: false, batteryHotSwap: false, fireModes: ["Single"] } },
         "params.modifiers": { label: "Модификаторы", kind: "modifiers", default: {} },
@@ -386,6 +422,30 @@ function instantiateIcon(spec, itemId) {
         return { ...spec, iconName: spec.name };
     }
     return { ...spec, iconName: itemId };
+}
+
+function readPackPrefixes(raw, path, issues) {
+    if (raw === undefined) {
+        return undefined;
+    }
+    if (!isPlainObject(raw)) {
+        issues.push(error("invalid_type", path, "prefixes должен быть объектом { тип: префикс ID }."));
+        return undefined;
+    }
+    const result = {};
+    for (const [key, value] of Object.entries(raw)) {
+        if (!Object.hasOwn(PREFIX_TAGS, key)) {
+            issues.push(error("unknown_field", `${path}.${key}`, `Неизвестный тип детали "${key}" для префикса.`));
+        } else if (typeof value !== "string" || value.trim() === "") {
+            issues.push(error("invalid_value", `${path}.${key}`, "Префикс ID должен быть непустой строкой."));
+        } else if (!ID_VERSION_PREFIX_PATTERN.test(value)) {
+            issues.push(error("invalid_value", `${path}.${key}`,
+                "Префикс ID может содержать только A-Za-z0-9 (без пробелов, разделителей и кириллицы)."));
+        } else {
+            result[key] = value;
+        }
+    }
+    return result;
 }
 
 function readPrice(raw, path, issues) {
@@ -1060,6 +1120,7 @@ function preparePackInternal(input, options) {
 
     const packName = readLocalized(rawPack.name, "pack.name", issues, { required: true });
     const packDescription = readLocalized(rawPack.description, "pack.description", issues, { required: false });
+    const packPrefixes = readPackPrefixes(rawPack.prefixes, "pack.prefixes", issues);
 
     let author = "";
     if (rawPack.author !== undefined) {
@@ -1600,6 +1661,7 @@ function preparePackInternal(input, options) {
                 description: packDescription ?? null,
                 author,
                 version,
+                prefixes: packPrefixes,
             },
             parts,
             physicalItems,

@@ -13,7 +13,7 @@ import {
     textOf,
 } from "./helpers.js";
 
-const RIFLE_KIT_PATH = path.join(packageRoot, "examples", "rifle-kit", "pack.json");
+const RIFLE_KIT_PATH = path.join(packageRoot, "test", "fixtures", "rifle-kit", "pack.json");
 const DATA_PATH = "42.23/media/lua/shared/IgstrelPacks/IgstrelPackRifleD.lua";
 const SCRIPT_PATH = "42.23/media/scripts/IgstrelPackRifleD_items.txt";
 const LOOT_PATH = "42.23/media/lua/server/Items/IgstrelPackRifleD_Distributions.lua";

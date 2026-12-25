@@ -7,6 +7,15 @@ export const packageRoot = path.resolve(testDir, "..");
 export const repoRoot = path.resolve(packageRoot, "..", "..");
 export const examplePackPath = path.join(packageRoot, "examples", "coil-balanced", "pack.json");
 
+// The shared `examples/rifle-kit/pack.json` in the working tree can be edited by
+// the GUI (users add their own items there), so tests that depend on the exact
+// baseline fixture use a frozen snapshot instead.
+export const rifleKitFixturePath = path.join(testDir, "fixtures", "rifle-kit", "pack.json");
+
+export function readRifleKitFixture() {
+    return JSON.parse(fs.readFileSync(rifleKitFixturePath, "utf8"));
+}
+
 export function readExamplePack() {
     return JSON.parse(fs.readFileSync(examplePackPath, "utf8"));
 }

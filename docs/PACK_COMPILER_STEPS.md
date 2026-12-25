@@ -284,3 +284,42 @@
     `magazines`, добавлен `magazine_collision_skips_pack`); DOM-смоук проверяет
     форму магазина (dropdown калибра, ёмкость, вес, платформы, добавление
     магазина) и отсутствие поля `magazine` у калибра.
+- **26.12.2026 — проекты в GUI, префиксы ID, пикеры ссылок, копирование
+  библиотечных иконок.** Ветка `feature/pack-compiler` (поверх `dev`):
+  - сервер: `--projects-dir` (по умолчанию `<repo>/packs`), `GET /api/projects`
+    (группы `projects` — папки `packs/*`, `examples` — `examples/*`,
+    `other` — стартовый пак вне этих папок), `POST /api/projects/open`
+    (открываются только `pack.json` в `packs/<id>/`, `examples/<id>/` или
+    стартовый файл; выход за папки — 403, битый JSON — 400),
+    `POST /api/projects/create` (чистый `pack.json` с `items: []`,
+    `pack.prefixes`, пустая `packs/<id>/icons/`; ID/версия/префиксы
+    проверяются, существующая папка не перезаписывается),
+    `POST /api/icon-copy` (копирует иконку из `assets/icons/` в
+    `<проект>/icons/`), `/api/describe` отдаёт `prefixes`, `prefixTags`,
+    `base.mods`, `base.bodies`. Активный проект — состояние сервера (все
+    `/api/*` работают с ним);
+  - схема: `pack.prefixes` (`mod/body/magazine/battery/caliber/ammoType`,
+    только `A-Za-z0-9`), `PREFIX_TAGS`/`defaultPrefixForType` (калибры и типы
+    патронов — короткие префиксы `Caliber`/`Ammo`, остальные — `<PackId><Tag>`);
+  - GUI: выпадающий список проектов в шапке («Проекты»/«Примеры»/«Другое») +
+    «+ Новый проект» (диалог: ID, названия/описания RU/EN, автор, версия,
+    префиксы — автоматически от ID проекта, короткие можно менять),
+    подтверждение несохранённых правок «Сохранить / Не сохранять / Отмена»,
+    `beforeunload`; `pack.id` существующего проекта только для чтения; блок
+    «Префиксы ID…»; поле ID детали = плашка префикса + поле суффикса (полный ID
+    собирается по Enter/blur, каскадный `renameItemId` ссылок); у паков без
+    `pack.prefixes` ID вводится целиком; новые детали и копии получают
+    префиксные ID; при смене типа суффикс переносится под новый префикс;
+  - пикеры ссылок `refList` вместо JSON-массивов: `body.calibers`,
+    `mod.requiresAll/requiresAny/conflicts/compatibleBodies/compatibleCalibers` —
+    выпадающий список известных (база + пак, включая только что добавленные) +
+    `+` и список с «Удалить»;
+  - иконка из библиотеки `assets/icons/` копируется в `<проект>/icons/` и
+    пишется как `icons/<файл>.png` (раньше путь был невалиден для компилятора);
+  - тесты: Node 100/100 (новые `test/projects.test.js` — 6 тестов API проектов
+    и копирования иконок, +4 теста префиксов/`renameItemId`/`referenceChoices`
+    в `model-ops.test.js`); `types.test.js` переведён на замороженный снимок
+    `test/fixtures/rifle-kit/pack.json` (рабочий пример `examples/rifle-kit`
+    можно править через GUI); DOM-смоуки: прежний (виджеты форм) и новый
+    (проекты: создание по диалогу, префиксные ID, пикер калибров, каскад
+    переименования, переключение на пример, read-only `pack.id`) — OK.
