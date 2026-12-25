@@ -89,7 +89,16 @@ function IgstrelShoot.rollJam(weapon)
     if not ok or type(chance) ~= "number" or chance <= 0 then
         return false
     end
-    return (math.random() * 100) < chance
+    -- PZ Lua has no math.random; use the engine RNG (ZombRandFloat(0..100) or ZombRand(100)).
+    local roll = nil
+    if type(ZombRandFloat) == "function" then
+        roll = ZombRandFloat(0.0, 100.0)
+    elseif type(ZombRand) == "function" then
+        roll = ZombRand(100)
+    else
+        return false
+    end
+    return roll < chance
 end
 
 local function returnRoundToPlayer(player, state, ammoType)
