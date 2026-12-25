@@ -583,13 +583,20 @@ function renderLootField(container, { key, value, path, descriptor, onChange, fi
 
     const hint = document.createElement("div");
     hint.className = "field-hint";
-    hint.textContent = "Вес > 0 добавляет предмет в контейнер; пустое поле или 0 — убрать из контейнера. Сверху — подходящие для этого типа контейнеры.";
+    hint.textContent = "Вес — относительный (не проценты): шанс предмета ≈ вес / сумма весов всех предметов контейнера. "
+        + "Ориентир: 1–10 — как в базе, 10–20 — часто, меньше 1 — редко, больше 20 — очень часто. "
+        + "Вес > 0 добавляет предмет в контейнер; пусто или 0 — убрать.";
     wrap.append(hint);
 
     const listBox = document.createElement("div");
     listBox.className = "loot-list";
     wrap.append(listBox);
 
+    const weightTitle = "Относительный вес (не проценты): шанс ≈ вес / сумма весов контейнера. "
+        + "Ориентир: 1–10 как в базе, 10–20 часто, <1 редко, >20 очень часто. Пусто или 0 — убрать.";
+    const assignWeightHints = (input) => {
+        input.title = weightTitle;
+    };
     const extraRow = document.createElement("div");
     extraRow.className = "ref-add";
     const extraSelect = document.createElement("select");
@@ -599,9 +606,10 @@ function renderLootField(container, { key, value, path, descriptor, onChange, fi
     extraInput.type = "number";
     extraInput.step = "any";
     extraInput.min = "0";
-    extraInput.placeholder = "вес";
+    extraInput.placeholder = "вес 1–10";
     extraInput.className = "loot-weight";
     extraInput.dataset.lootAdd = "weight";
+    assignWeightHints(extraInput);
     extraRow.append(extraSelect, extraInput);
     wrap.append(extraRow);
 
@@ -661,9 +669,10 @@ function renderLootField(container, { key, value, path, descriptor, onChange, fi
             input.type = "number";
             input.step = "any";
             input.min = "0";
-            input.placeholder = "0";
+            input.placeholder = "1–10";
             input.className = "loot-weight";
             input.dataset.lootContainer = row.container;
+            input.title = weightTitle;
             input.value = row.weight === null ? "" : String(row.weight);
             input.addEventListener("input", () => {
                 applyWeight(row.container, input.value);
