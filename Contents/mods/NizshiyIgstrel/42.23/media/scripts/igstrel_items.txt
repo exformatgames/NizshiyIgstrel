@@ -182,8 +182,21 @@ module NizshiyIgstrel
         DisplayCategory = WeaponPart,
         ItemType = base:weaponpart,
         Weight = 0.3,
-        Icon = IgstrelMag,
+        Icon = IgstrelMagPistol,
         MetalValue = 5.0,
+        PartType = IgstrelMag,
+        MountOn = NizshiyIgstrel.Igstrel,
+        Tags = base:hasmetal;base:pistolmagazine,
+    }
+
+    item IgstrelMagPistolExt
+    {
+        DisplayName = Igstrel Magazine (Pistol Extended),
+        DisplayCategory = WeaponPart,
+        ItemType = base:weaponpart,
+        Weight = 0.45,
+        Icon = IgstrelMagPistolExt,
+        MetalValue = 7.0,
         PartType = IgstrelMag,
         MountOn = NizshiyIgstrel.Igstrel,
         Tags = base:hasmetal;base:pistolmagazine,
@@ -195,8 +208,21 @@ module NizshiyIgstrel
         DisplayCategory = WeaponPart,
         ItemType = base:weaponpart,
         Weight = 0.4,
-        Icon = IgstrelMag,
+        Icon = IgstrelMagRifleA,
         MetalValue = 6.0,
+        PartType = IgstrelMag,
+        MountOn = NizshiyIgstrel.IgstrelMk2,
+        Tags = base:hasmetal;base:riflemagazine,
+    }
+
+    item IgstrelMagRifleAExt
+    {
+        DisplayName = Igstrel Magazine (Rifle A Extended),
+        DisplayCategory = WeaponPart,
+        ItemType = base:weaponpart,
+        Weight = 0.5,
+        Icon = IgstrelMagRifleAExt,
+        MetalValue = 8.0,
         PartType = IgstrelMag,
         MountOn = NizshiyIgstrel.IgstrelMk2,
         Tags = base:hasmetal;base:riflemagazine,
@@ -501,7 +527,7 @@ module NizshiyIgstrel
         DisplayCategory = WeaponPart,
         ItemType = base:weaponpart,
         Weight = 0.4,
-        Icon = IgstrelMag,
+        Icon = IgstrelMagRifleB,
         MetalValue = 6.0,
         PartType = IgstrelMag,
         MountOn = NizshiyIgstrel.IgstrelMk2,
@@ -514,7 +540,7 @@ module NizshiyIgstrel
         DisplayCategory = WeaponPart,
         ItemType = base:weaponpart,
         Weight = 0.4,
-        Icon = IgstrelMag,
+        Icon = IgstrelMagRifleC,
         MetalValue = 6.0,
         PartType = IgstrelMag,
         MountOn = NizshiyIgstrel.IgstrelMk2,

@@ -6,6 +6,7 @@
 // ---------- ItemName.json: ключ = полный тип предмета ----------
 // RU:
 "NizshiyIgstrel.IgstrelMod<Name>": "Мод игстрела: <Имя>",
+"NizshiyIgstrel.IgstrelMag<Name>": "Магазин игстрела (<калибр>, <ёмкость>)",
 "NizshiyIgstrel.IgstrelMagRifle<X>": "Магазин игстрела (винтовка <X>)",
 "NizshiyIgstrel.IgstrelAmmoRifle<X>Simple": "Иглы игстрела (винтовка <X>, простые)",
 "NizshiyIgstrel.IgstrelAmmoRifle<X>Explosive": "Иглы игстрела (винтовка <X>, разрывные)",
@@ -16,6 +17,7 @@
 
 // EN:
 "NizshiyIgstrel.IgstrelMod<Name>": "Igstrel Mod: <Name text>",
+"NizshiyIgstrel.IgstrelMag<Name>": "Igstrel Magazine (<caliber>, <capacity>)",
 "NizshiyIgstrel.IgstrelMagRifle<X>": "Igstrel Magazine (Rifle <X>)",
 "NizshiyIgstrel.IgstrelAmmoRifle<X>Simple": "Igstrel Needles (Rifle <X>, Simple)",
 "NizshiyIgstrel.IgstrelAmmoRifle<X>Explosive": "Igstrel Needles (Rifle <X>, Explosive)",

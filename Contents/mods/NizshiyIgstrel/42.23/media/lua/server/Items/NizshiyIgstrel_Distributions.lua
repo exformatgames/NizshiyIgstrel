@@ -57,6 +57,7 @@ end
 addEntries("GunStorePistols", {
     { "NizshiyIgstrel.Igstrel", 6 },
     { "NizshiyIgstrel.IgstrelMagPistol", 10 },
+    { "NizshiyIgstrel.IgstrelMagPistolExt", 3 },
     { "NizshiyIgstrel.IgstrelBodyPistolStd", 6 },
     { "NizshiyIgstrel.IgstrelBodyPistolDual", 3 },
     { "NizshiyIgstrel.IgstrelBattery15", 4 },
@@ -74,6 +75,7 @@ addAmmo("GunStorePistols", PISTOL_AMMO, 8)
 addEntries("GunStoreRifles", {
     { "NizshiyIgstrel.IgstrelMk2", 4 },
     { "NizshiyIgstrel.IgstrelMagRifleA", 8 },
+    { "NizshiyIgstrel.IgstrelMagRifleAExt", 3 },
     { "NizshiyIgstrel.IgstrelMagRifleB", 4 },
     { "NizshiyIgstrel.IgstrelMagRifleC", 2 },
     { "NizshiyIgstrel.IgstrelBodyRifleStd", 5 },
@@ -94,7 +96,9 @@ addAmmo("GunStoreRifles", RIFLE_C_AMMO, 2)
 -- Gun store: magazines and ammo
 addEntries("GunStoreMagsAmmo", {
     { "NizshiyIgstrel.IgstrelMagPistol", 10 },
+    { "NizshiyIgstrel.IgstrelMagPistolExt", 4 },
     { "NizshiyIgstrel.IgstrelMagRifleA", 10 },
+    { "NizshiyIgstrel.IgstrelMagRifleAExt", 4 },
     { "NizshiyIgstrel.IgstrelMagRifleB", 6 },
     { "NizshiyIgstrel.IgstrelMagRifleC", 3 },
     { "NizshiyIgstrel.IgstrelBattery15", 5 },
@@ -116,6 +120,7 @@ addAmmo("GunStoreMagsAmmo", RIFLE_C_AMMO, 3)
 addEntries("PoliceStorageGuns", {
     { "NizshiyIgstrel.Igstrel", 8 },
     { "NizshiyIgstrel.IgstrelMagPistol", 10 },
+    { "NizshiyIgstrel.IgstrelMagPistolExt", 3 },
     { "NizshiyIgstrel.IgstrelBodyPistolStd", 4 },
     { "NizshiyIgstrel.IgstrelBodyPistolDual", 2 },
     { "NizshiyIgstrel.IgstrelStation", 1 },
@@ -126,6 +131,7 @@ addAmmo("PoliceStorageGuns", PISTOL_AMMO, 8)
 addEntries("ArmyStorageGuns", {
     { "NizshiyIgstrel.IgstrelMk2", 6 },
     { "NizshiyIgstrel.IgstrelMagRifleA", 8 },
+    { "NizshiyIgstrel.IgstrelMagRifleAExt", 3 },
     { "NizshiyIgstrel.IgstrelMagRifleB", 6 },
     { "NizshiyIgstrel.IgstrelMagRifleC", 3 },
     { "NizshiyIgstrel.IgstrelBodyRifleStd", 5 },

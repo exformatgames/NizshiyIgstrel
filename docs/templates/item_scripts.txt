@@ -15,22 +15,24 @@ item IgstrelMod<Name>
     Tags = base:hasmetal,
 }
 
-// ---------- 2. Магазин нового калибра ----------
+// ---------- 2. Магазин нового калибра (или второй магазин того же калибра) ----------
 item IgstrelMagRifle<X>
 {
     DisplayName = Igstrel Magazine (Rifle <X>),
     DisplayCategory = WeaponPart,
     ItemType = base:weaponpart,
     Weight = 0.4,
-    Icon = IgstrelMag,
+    Icon = IgstrelMag,          // своя иконка: IgstrelMagRifle<X> + Item_IgstrelMagRifle<X>.png (tools/make_mag_icon.ps1)
     MetalValue = 6.0,
     PartType = IgstrelMag,
     MountOn = NizshiyIgstrel.IgstrelMk2,
     Tags = base:hasmetal;base:riflemagazine,
 }
 // Пистолетный вариант: MountOn = NizshiyIgstrel.Igstrel, тег base:pistolmagazine.
-// Ёмкость и базовый вес магазина задаются в IgstrelCalibers.MAG_CAPACITY / MAG_BASE_WEIGHT
-// (вес с патронами считается как baseWeight + ammo * weightPerRound калибра).
+// Магазин — отдельная сущность в IgstrelMagazineTypes.LIST (itemType, caliberId, capacity, baseWeight);
+// Weight скрипта = baseWeight. Вес с патронами считается как baseWeight + ammo * weightPerRound калибра.
+// Для второго магазина того же калибра: своя запись в IgstrelMagazineTypes, свой предмет, свой Icon/ItemName
+// (см. docs/templates/magazine_entry.lua и tools/make_mag_icon.ps1).
 
 // ---------- 3. Патроны нового калибра (4 типа; ID строго IgstrelAmmo<ammoPrefix><Type>) ----------
 item IgstrelAmmoRifle<X>Simple
