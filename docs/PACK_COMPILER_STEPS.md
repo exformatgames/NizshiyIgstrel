@@ -164,3 +164,10 @@
   вызовы `apply()` в `IgstrelClient.lua` и `IgstrelServer.lua`, контракт
   [`PACK_PROTOCOL.md`](PACK_PROTOCOL.md) и офлайн-тесты на Kahlua из
   `projectzomboid.jar` (16/16). В игре шаг пока не запускался.
+- **25.12.2026 — шаг 2 выполнен (офлайн).** Добавлен `tools/igstrel-pack/`:
+  ядро валидации/сборки, снимок контракта базы, Lua-эмиттер, скрипты предметов,
+  переводы, `mod.info`, PNG-заглушки иконок и постера, манифест, CLI
+  `validate`/`compile`/`list-types`, пример `examples/coil-balanced/pack.json`.
+  Поддерживается тип `mod`; 39 Node-тестов проходят. Сгенерированный Lua
+  проверен Kahlua-загрузчиком базы: `apply()` — 1/1, `contentCheck` — 0 ошибок,
+  0 предупреждений. Запуск самой игры остаётся ручной проверкой.

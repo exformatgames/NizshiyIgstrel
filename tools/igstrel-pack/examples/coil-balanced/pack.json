@@ -1,0 +1,48 @@
+{
+  "schemaVersion": 2,
+  "pack": {
+    "id": "IgstrelPackCoils",
+    "name": {
+      "ru": "Игстрел: контуры",
+      "en": "Igstrel: Coils"
+    },
+    "description": {
+      "ru": "Пример контент-пака: один новый мод для «Низшего: Игстрел».",
+      "en": "Example content pack: one new mod for Nizshiy: Igstrel."
+    },
+    "author": "exformat",
+    "version": "0.1.0"
+  },
+  "items": [
+    {
+      "type": "mod",
+      "id": "IgstrelModCoilBalanced",
+      "name": {
+        "ru": "Мод игстрела: балансир контура",
+        "en": "Igstrel Mod: Balanced Coil"
+      },
+      "desc": {
+        "ru": "Контур: стоимость выстрела C −5%. Ставится в поле с отвёрткой.",
+        "en": "Coil: shot cost C −5%. Installed in the field with a screwdriver."
+      },
+      "params": {
+        "branch": "coil",
+        "slotType": "mod",
+        "weight": 0.15,
+        "hotSwap": true,
+        "fieldTool": "screwdriver",
+        "modifiers": {
+          "energyPercent": -5
+        },
+        "requiresAll": [
+          "IgstrelModCoilEfficient"
+        ],
+        "conflicts": [
+          "IgstrelModCoilOverdrive"
+        ],
+        "exclusiveGroup": "coilTune",
+        "stationPrice": 80
+      }
+    }
+  ]
+}

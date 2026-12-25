@@ -1,0 +1,9 @@
+name=Игстрел: контуры
+id=IgstrelPackCoils
+author=exformat
+modversion=0.1.0
+versionMin=42.23.0
+description=Пример контент-пака: один новый мод для «Низшего: Игстрел».
+description=Example content pack: one new mod for Nizshiy: Igstrel.
+require=NizshiyIgstrel
+poster=poster.png
