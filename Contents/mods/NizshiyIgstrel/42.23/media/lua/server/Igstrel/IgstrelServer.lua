@@ -416,6 +416,7 @@ function IgstrelServer.dispatchCommand(player, command, args)
         if not ok then
             log("setFireMode rejected weapon=" .. tostring(weapon:getFullType())
                 .. " mode=" .. tostring(args.mode) .. " reason=" .. tostring(reason))
+            IgstrelServer.pushState(player, weapon)
             return false, reason
         end
         log("setFireMode weapon=" .. tostring(weapon:getFullType()) .. " mode=" .. tostring(args.mode))

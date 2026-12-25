@@ -73,6 +73,22 @@ function IgstrelHooks.install()
                 vanillaRack(player, gun, shift)
             elseif shift and gun:isSelectFire() then
                 vanillaRack(player, gun, shift)
+                local newMode = nil
+                if type(gun.getFireMode) == "function" then
+                    local okMode, value = pcall(function()
+                        return gun:getFireMode()
+                    end)
+                    if okMode then
+                        newMode = value
+                    end
+                end
+                if (newMode == "Single" or newMode == "Auto")
+                    and IgstrelClient ~= nil and type(IgstrelClient.sendCommand) == "function" then
+                    IgstrelClient.sendCommand(player, "setFireMode", {
+                        weaponId = gun:getID(),
+                        mode = newMode,
+                    })
+                end
             end
         end)
     end
