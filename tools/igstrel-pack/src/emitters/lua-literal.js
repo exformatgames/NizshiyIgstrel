@@ -55,6 +55,16 @@ function isPlainObject(value) {
     return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
+function luaTableKey(key) {
+    if (typeof key === "number") {
+        return `[${luaNumber(key)}]`;
+    }
+    if (typeof key === "string") {
+        return luaKey(key);
+    }
+    throw new TypeError(`Unsupported Lua table key: ${typeof key}`);
+}
+
 /**
  * @param {unknown} value string | number | boolean | null | Array | plain object
  * @param {number} [level]
@@ -82,6 +92,17 @@ export function toLua(value, level = 0) {
         const body = value.map((entry) => `${nextPad}${toLua(entry, level + 1)},`).join("\n");
         return `{\n${body}\n${pad}}`;
     }
+    if (value instanceof Map) {
+        const entries = [...value.entries()];
+        if (entries.length === 0) {
+            return "{}";
+        }
+        const nextPad = "    ".repeat(level + 1);
+        const body = entries
+            .map(([key, entry]) => `${nextPad}${luaTableKey(key)} = ${toLua(entry, level + 1)},`)
+            .join("\n");
+        return `{\n${body}\n${pad}}`;
+    }
     if (isPlainObject(value)) {
         const entries = Object.entries(value).filter(([, entry]) => entry !== undefined);
         if (entries.length === 0) {
@@ -89,7 +110,7 @@ export function toLua(value, level = 0) {
         }
         const nextPad = "    ".repeat(level + 1);
         const body = entries
-            .map(([key, entry]) => `${nextPad}${luaKey(key)} = ${toLua(entry, level + 1)},`)
+            .map(([key, entry]) => `${nextPad}${luaTableKey(key)} = ${toLua(entry, level + 1)},`)
             .join("\n");
         return `{\n${body}\n${pad}}`;
     }

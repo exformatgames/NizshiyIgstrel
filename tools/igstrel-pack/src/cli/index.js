@@ -145,7 +145,11 @@ function commandCompile(positionals, values) {
 }
 
 function commandListTypes(values) {
-    const types = SUPPORTED_TYPES.map((id) => ({ id, ...ITEM_TYPE_INFO[id] }));
+    const types = SUPPORTED_TYPES.map((id) => ({
+        id,
+        title: ITEM_TYPE_INFO[id].title,
+        description: ITEM_TYPE_INFO[id].description,
+    }));
     if (values.json) {
         emitJson({ ok: true, command: "list-types", types });
     } else {

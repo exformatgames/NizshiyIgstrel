@@ -1,20 +1,25 @@
 /**
- * Emits the generated IgstrelPacks registration file for the "mod" type.
+ * Emits the generated IgstrelPacks registration file (protocol v2).
  */
 
 import { BASE_CONTRACT } from "../core/base-contract.js";
 import { GENERATOR_NAME, GENERATOR_VERSION, PROTOCOL_VERSION } from "../version.js";
 import { luaString, toLua } from "./lua-literal.js";
-import { modTranslationKeys } from "./keys.js";
+import {
+    ammoTypeNameKey,
+    bodyNameKey,
+    caliberNameKey,
+    modTranslationKeys,
+} from "./keys.js";
 
-export function buildModEntry(pack, item) {
-    const params = item.params;
-    const keys = modTranslationKeys(pack, item);
+export function buildModEntry(pack, part) {
+    const params = part.params;
+    const keys = modTranslationKeys(pack, part);
     const entry = {
-        id: item.id,
+        id: part.id,
         nameKey: keys.nameKey,
         descriptionKey: keys.descriptionKey,
-        itemType: `${BASE_CONTRACT.baseModId}.${item.id}`,
+        itemType: `${BASE_CONTRACT.baseModId}.${part.id}`,
         weight: params.weight,
         slotType: params.slotType,
         branch: params.branch,
@@ -46,22 +51,135 @@ export function buildModEntry(pack, item) {
     return entry;
 }
 
+function buildBodyEntry(pack, part) {
+    const params = part.params;
+    return {
+        id: part.id,
+        nameKey: bodyNameKey(pack, part.id),
+        itemType: `${BASE_CONTRACT.baseModId}.${part.id}`,
+        platform: params.platform,
+        calibers: params.calibers,
+        slots: params.slots,
+        rules: params.rules,
+        modifiers: params.modifiers,
+        weight: params.weight,
+        branches: params.branches,
+    };
+}
+
+function buildCaliberData(pack, caliberParts) {
+    const list = {};
+    const magToCaliber = {};
+    const magCapacity = {};
+    const magBaseWeight = {};
+    for (const part of caliberParts) {
+        const params = part.params;
+        const magazine = params.magazine;
+        const magazineType = `${BASE_CONTRACT.baseModId}.${magazine.id}`;
+        list[part.id] = {
+            id: part.id,
+            nameKey: caliberNameKey(pack, part.id),
+            piercingN: params.piercingN,
+            magazineType,
+            weightPerRound: params.weightPerRound,
+            ammoPrefix: params.ammoPrefix,
+        };
+        magToCaliber[magazineType] = part.id;
+        magCapacity[magazineType] = magazine.capacity;
+        magBaseWeight[magazineType] = magazine.weight;
+    }
+    return {
+        LIST: list,
+        MAG_TO_CALIBER: magToCaliber,
+        MAG_CAPACITY: magCapacity,
+        MAG_BASE_WEIGHT: magBaseWeight,
+    };
+}
+
+export function buildCatalog(model) {
+    return model.physicalItems
+        .filter((item) => item.price !== undefined)
+        .map((item) => ({
+            itemType: `${BASE_CONTRACT.baseModId}.${item.id}`,
+            price: item.price,
+            category: item.category,
+        }));
+}
+
+export function buildPackData(model) {
+    const mods = model.parts.filter((part) => part.type === "mod");
+    const bodies = model.parts.filter((part) => part.type === "body");
+    const calibers = model.parts.filter((part) => part.type === "caliber");
+    const ammoTypes = model.parts.filter((part) => part.type === "ammoType");
+    const batteries = model.parts.filter((part) => part.type === "battery");
+
+    const data = { protocolVersion: PROTOCOL_VERSION };
+
+    if (mods.length > 0) {
+        const list = {};
+        for (const part of mods) {
+            list[part.id] = buildModEntry(model.pack, part);
+        }
+        data.mods = {
+            ORDER: mods.map((part) => part.id),
+            LIST: list,
+        };
+    }
+
+    if (bodies.length > 0) {
+        const list = {};
+        for (const part of bodies) {
+            list[part.id] = buildBodyEntry(model.pack, part);
+        }
+        data.bodies = { LIST: list };
+    }
+
+    if (calibers.length > 0) {
+        data.calibers = buildCaliberData(model.pack, calibers);
+    }
+
+    if (ammoTypes.length > 0) {
+        const types = {};
+        for (const part of ammoTypes) {
+            types[part.id] = {
+                id: part.id,
+                nameKey: ammoTypeNameKey(model.pack, part.id),
+            };
+        }
+        data.ammo = {
+            TYPES: types,
+            ORDER: ammoTypes.map((part) => part.id),
+        };
+    }
+
+    if (batteries.length > 0) {
+        const capacities = new Map();
+        const byCapacity = new Map();
+        for (const part of batteries) {
+            const itemType = `${BASE_CONTRACT.baseModId}.${part.id}`;
+            const centi = part.params.capacityUnits * 100;
+            capacities.set(itemType, centi);
+            byCapacity.set(centi, itemType);
+        }
+        data.batteries = {
+            CAPACITIES: capacities,
+            ITEM_BY_CAPACITY: byCapacity,
+        };
+    }
+
+    const catalog = buildCatalog(model);
+    if (catalog.length > 0) {
+        data.economy = { CATALOG: catalog };
+    }
+
+    return data;
+}
+
 export function emitLuaData(model) {
-    const mods = model.items.filter((item) => item.type === "mod");
-    if (mods.length === 0) {
+    const data = buildPackData(model);
+    if (Object.keys(data).length === 1) {
         return null;
     }
-    const list = {};
-    for (const item of mods) {
-        list[item.id] = buildModEntry(model.pack, item);
-    }
-    const data = {
-        protocolVersion: PROTOCOL_VERSION,
-        mods: {
-            ORDER: mods.map((item) => item.id),
-            LIST: list,
-        },
-    };
     const packKey = luaString(model.pack.id);
     const content = [
         `-- Generated by ${GENERATOR_NAME} ${GENERATOR_VERSION}. Do not edit by hand.`,

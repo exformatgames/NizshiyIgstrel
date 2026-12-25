@@ -5,23 +5,23 @@
 детерминированная (без времени сборки), поэтому одинаковый `pack.json` даёт
 байт-в-байт одинаковые файлы.
 
-**Статус:** шаг 2 — работает тип детали `mod` (моды и навесное). Остальные типы,
-`--dry-run`, чистка устаревших файлов по манифесту, `--base` и GUI появятся на
-следующих шагах. Поля `price` и `loot` пока намеренно считаются ошибкой
-`unsupported_field`, чтобы не игнорироваться молча.
+**Статус:** шаг 3 — поддерживаются все типы данных первой версии: `mod`, `body`,
+`battery`, `caliber` (вместе с магазином и патронами) и `ammoType`, а также
+сахар `price`/`loot`. `--dry-run`, чистка устаревших файлов по манифесту и
+`--base` — следующий шаг; GUI — после него.
 
 ## Быстрый старт
 
 Из корня репозитория (нужен Node.js 20+):
 
 ```powershell
-node tools/igstrel-pack/src/cli/index.js validate tools/igstrel-pack/examples/coil-balanced/pack.json
-node tools/igstrel-pack/src/cli/index.js compile tools/igstrel-pack/examples/coil-balanced/pack.json
+node tools/igstrel-pack/src/cli/index.js validate tools/igstrel-pack/examples/rifle-kit/pack.json
+node tools/igstrel-pack/src/cli/index.js compile tools/igstrel-pack/examples/rifle-kit/pack.json
 ```
 
 `compile` без `--out` ищет `Contents/mods` вверх от папки `pack.json` и собирает
-пак в `Contents/mods/<PackId>/`. Для примера это `Contents/mods/IgstrelPackCoils/`.
-Можно задать корень мода явно:
+пак в `Contents/mods/<PackId>/`. Для примера `rifle-kit` это
+`Contents/mods/IgstrelPackRifleD/`. Можно задать корень мода явно:
 
 ```powershell
 node tools/igstrel-pack/src/cli/index.js compile path\to\pack.json --out path\to\Contents\mods\MyPack
@@ -41,9 +41,14 @@ compile  <pack.json> [--out <папка мода>] [--json]
 list-types [--json]
 ```
 
-## `pack.json` (schemaVersion 2)
+Примеры:
 
-Пример — [`examples/coil-balanced/pack.json`](examples/coil-balanced/pack.json).
+- [`examples/coil-balanced/pack.json`](examples/coil-balanced/pack.json) — один мод;
+- [`examples/rifle-kit/pack.json`](examples/rifle-kit/pack.json) — все пять типов:
+  АКБ 60 ед., корпус под Rifle D, калибр с магазином и патронами, новый тип
+  патрона и мод-калибр, плюс цены и лут.
+
+## Общая структура `pack.json` (schemaVersion 2)
 
 ```json
 {
@@ -61,11 +66,7 @@ list-types [--json]
       "id": "IgstrelModCoilBalanced",
       "name": { "ru": "Мод игстрела: балансир контура", "en": "Igstrel Mod: Balanced Coil" },
       "desc": { "ru": "Стоимость выстрела C −5%.", "en": "Shot cost C −5%." },
-      "params": {
-        "branch": "coil",
-        "weight": 0.15,
-        "modifiers": { "energyPercent": -5 }
-      }
+      "params": { "branch": "coil", "weight": 0.15, "modifiers": { "energyPercent": -5 } }
     }
   ]
 }
@@ -74,79 +75,209 @@ list-types [--json]
 Обязательные данные:
 
 - `schemaVersion` ровно `2`;
-- `pack.id` по правилам ID (`A-Za-z0-9`, одиночные разделители `. _ -`);
+- `pack.id` по правилам ID: `A-Za-z0-9`, одиночные разделители `. _ -`;
 - `pack.name.ru` и `pack.name.en` — непустые строки;
-- у каждой детали — `type`, `id`, `name.ru`, `name.en`, `desc.ru`, `desc.en`
-  (для `mod` описание обязательно) и `params.branch`, `params.weight`.
+- у каждой детали — `type`, `id`, `name.ru`, `name.en` и `params`.
 
 Опции `pack`:
 
 - `description` — если задан, нужны оба языка; попадает в `mod.info` двумя
   строками `description=` (RU, затем EN);
 - `author` — необязателен, одна строка;
-- `version` — необязателен, по умолчанию `0.1.0`, формат `X.Y.Z` с суффиксом
+- `version` — необязателен, `0.1.0` по умолчанию, формат `X.Y.Z` с суффиксом
   после `-`/`+`.
 
 Поле `pack.name` в `mod.info` записывается по-русски (как у базового мода);
-оба языка лежат в переводах.
+оба языка лежат в переводах. Неизвестные поля и опечатки — ошибки, а не тихий
+пропуск.
 
-### Параметры `mod`
+Доступные поля верхнего уровня детали:
 
-Неизвестные поля и опечатки — ошибки, а не тихий пропуск.
+| Тип | `desc` | `icon` | `price` / `loot` |
+|---|---|---|---|
+| `mod` | обязателен | да | да |
+| `body` | нет | да | да |
+| `battery` | нет | да | да |
+| `caliber` | нет | нет (иконки у вложенных магазина/патронов) | нет (цены/лут у вложенных) |
+| `ammoType` | нет | да (для всех своих патронов) | да (для всех своих патронов) |
 
-| Параметр | Значение по умолчанию | Примечание |
+Все ID должны быть уникальны среди сущностей и типов предметов базы и пака.
+Компилятор проверяет те же коллизии, что и загрузчик `IgstrelPacks`, поэтому
+пак не будет молча пропущен в игре из-за совпадения ID, ёмкости АКБ или записи
+каталога.
+
+## Типы деталей
+
+### `mod` — мод или навесное
+
+| Параметр | По умолчанию | Примечание |
 |---|---|---|
 | `branch` | обязателен | `emitter`, `coil`, `power`, `stabilizer`, `caliber`, `muzzle`, `scope`, `stock` |
-| `slotType` | `"mod"` | `mod`, `muzzle`, `scope`, `stock`, `magazine`, `battery` |
-| `weight` | обязателен | кг, `> 0`; синхронизируется с `Weight` скрипта предмета |
+| `slotType` | `"mod"` | слот, который есть хотя бы у одного корпуса базы или пака |
+| `weight` | обязателен | кг, `> 0`; синхронизируется с `Weight` скрипта |
 | `hotSwap` | `false` | установка/снятие в поле |
 | `fieldTool` | `"none"` | `"none"` или `"screwdriver"` |
-| `stationPrice` | `0` | цена установки на станции, кредиты |
-| `modifiers` | `{}` | известные ключи `IgstrelStats.MODIFIER_KEYS`, значения — числа |
+| `stationPrice` | `0` | цена установки на станции |
+| `modifiers` | `{}` | ключи `IgstrelStats.MODIFIER_KEYS`, значения — числа |
 | `grants` | `{}` | пока только `batteryHotSwap: true/false` |
-| `requiresAll` | `[]` | ID модов из базы или этого пака |
-| `requiresAny` | `[]` | то же |
-| `conflicts` | `[]` | то же, без ссылки на себя |
-| `exclusiveGroup` | не задан | непустая строка |
+| `requiresAll`, `requiresAny`, `conflicts` | `[]` | ID модов базы или этого пака, без ссылки на себя |
+| `exclusiveGroup` | нет | непустая строка |
 | `platforms` | все | `pistol`, `rifle` |
-| `compatibleBodies` | все | ID корпусов базы |
-| `compatibleCalibers` | все | ID калибров базы |
-| `caliberId` | не задан | для мода-калибра; должен поддерживаться совместимым корпусом |
+| `compatibleBodies` | все | ID корпусов базы или пака |
+| `compatibleCalibers` | все | ID калибров базы или пака |
+| `caliberId` | нет | для мода-калибра; должен поддерживаться совместимым корпусом |
 
-Значения таблицы модификаторов и допустимые ветки/слоты проверяются по
-снимку контракта базы в [`src/core/base-contract.js`](src/core/base-contract.js).
-При изменении этих данных в базе снимок нужно обновлять; окончательная
-проверка всё равно происходит в игре (`IgstrelContent.validate`).
+У мода обязателен `desc`. Если корпус пака задаёт новый слот (например
+`slots.grip`), мод может использовать `slotType: "grip"`.
 
-### Иконка
+### `body` — корпус
 
-Поле `icon` у детали необязательно:
+`params`:
 
-- нет или `null` — генерируется детерминированная заглушка 32×32 (цвет по типу
-  детали + 1–3 буквы из ID); имя иконки в скрипте — `id` детали;
+| Параметр | По умолчанию | Примечание |
+|---|---|---|
+| `platform` | обязателен | `pistol` или `rifle` |
+| `calibers` | обязателен | непустой список ID калибров базы или пака |
+| `slots` | все слоты базы = 0 | `{ magazine, battery, mod, muzzle, scope, stock }`; можно добавить свой слот, например `grip: 1` |
+| `rules` | см. ниже | `allowLoadedMagSwap=false`, `batteryHotSwap=false`, `fireModes=["Single"]` |
+| `modifiers` | `{}` | те же ключи, что у мода |
+| `weight` | обязателен | кг, `> 0`; синхронизируется с `Weight` скрипта |
+| `branches` | все ветки базы | список известных веток (описательное поле корпуса) |
+
+`rules.fireModes` — непустой список из `"Single"` и/или `"Auto"`. Число слотов —
+целое `>= 0`. Новый слот становится доступен модам только если значение `> 0`.
+`desc`, `icon`, `price`, `loot` — на верхнем уровне детали (кроме `desc`).
+Корпус генерирует `PartType = IgstrelBody`, `MountOn` по платформе; вес
+корпуса в данных и в скрипте одинаковый. Каждый новый калибр должен быть
+поддержан хотя бы одним корпусом базы или пака.
+
+### `battery` — АКБ
+
+`params`:
+
+- `capacityUnits` — обязательное целое `>= 1`, ёмкость в единицах (1 ед. = 100
+  сотых; в Lua попадёт `capacityUnits * 100`);
+- `weight` — обязательный вес в кг, `> 0`; равен `Weight` скрипта;
+- `mountOn` — необязательный список платформ (`pistol`, `rifle`), по умолчанию
+  все; превращается в `MountOn` скрипта.
+
+Генерируются обе записи `IgstrelConfig.BATTERY_CAPACITIES` /
+`BATTERY_ITEM_BY_CAPACITY`, скрипт `base:weaponpart` с
+`PartType = IgstrelBattery`, `ItemName`, иконка. Ёмкость должна быть уникальной
+среди базы и пака.
+
+### `caliber` — новый калибр, магазин и патроны
+
+Верхнеуровневые `icon`, `price`, `loot`, `desc` не поддерживаются: всё, что
+относится к предметам, задаётся во вложенных объектах. `name` — отображаемое
+название калибра (RU/EN).
+
+`params`:
+
+| Поле | Описание |
+|---|---|
+| `piercingN` | обязательное целое `>= 1` |
+| `weightPerRound` | обязательный вес одного патрона, кг, `> 0` |
+| `ammoPrefix` | необязателен; по умолчанию равен `id`. ID патрона = `IgstrelAmmo<ammoPrefix><AmmoTypeId>` |
+| `magazine` | обязательный объект магазина |
+| `ammo` | необязательные настройки патронов и переопределения по типам |
+
+`magazine`: `id`, `name.ru/en`, `capacity` (целое `> 0`), `weight` (`> 0`),
+`icon`, `price`, `loot`. Из него получаются `MAG_TO_CALIBER`, `MAG_CAPACITY`,
+`MAG_BASE_WEIGHT`, скрипт `base:weaponpart` с `PartType = IgstrelMag` и
+`MountOn` по платформам корпусов, которые поддерживают калибр. Теги
+`base:pistolmagazine` / `base:riflemagazine` выбираются по этим платформам.
+
+`ammo`:
+
+| Поле | Описание |
+|---|---|
+| `name` | шаблон названия патронов, обязан содержать `{ammo}`; доступен также `{caliber}` |
+| `icon` | иконка по умолчанию для патронов **базовых** типов |
+| `price` | цена по умолчанию для всех генерируемых патронов калибра |
+| `loot` | лут по умолчанию для всех генерируемых патронов калибра |
+| `types.<AmmoTypeId>` | переопределения для конкретного типа: `name`, `icon`, `price`, `loot` |
+
+Для калибра создаётся магазин и патроны **для каждого типа** из итогового
+`IgstrelAmmo.ORDER` (4 базовых + новые `ammoType` этого пака), имена по
+умолчанию — шаблон `Иглы игстрела ({caliber}, {ammo})` /
+`Igstrel Needles ({caliber}, {ammo})`. Подстановки локализованы: `{caliber}` —
+`name` калибра, `{ammo}` — название типа патрона.
+
+Приоритет свойств генерируемого патрона:
+
+- имя: `ammo.types[T].name` → `ammo.name` → `ammoType.params.nameTemplate` →
+  шаблон по умолчанию;
+- иконка: `ammo.types[T].icon` → (если `T` — новый тип из пака) иконка его
+  `ammoType` → (для базовых типов) `ammo.icon` → заглушка;
+- цена: `ammo.types[T].price` → `price` нового `ammoType` → `ammo.price` → нет
+  записи в каталоге;
+- лут: `ammo.types[T].loot` заменяет всё; иначе складываются `loot` нового
+  `ammoType` и `ammo.loot`.
+
+Один калибр — один магазин: так устроены данные базы (`caliber.magazineType`
+ссылается ровно на один предмет). Калибр обязан поддерживаться хотя бы одним
+корпусом базы или пака (обычно — новым корпусом из этого же пака).
+
+### `ammoType` — новый тип патрона
+
+`name` — короткая подпись типа (RU/EN), попадает в `IG_UI` и в подстановку
+`{ammo}`. Верхнеуровневые `icon`, `price`, `loot` применяются ко всем патронам
+этого типа во всех калибрах. `params.nameTemplate` — необязательный шаблон имени
+предмета, обязан содержать `{caliber}` (доступен и `{ammo}`). По умолчанию —
+`Иглы игстрела ({caliber}, {ammo})` / `Igstrel Needles ({caliber}, {ammo})`.
+
+Компилятор создаёт предметы `IgstrelAmmo<ammoPrefix><TypeId>` для **каждого**
+калибра базы и пака и добавляет тип в `TYPES` и `ORDER`. Для базовых типов
+патронов такое расширение не генерируется: их предметы уже существуют.
+Новый тип — это данные и предметы; отдельной боевой механики в базе он не
+добавляет.
+
+## `icon`, `price`, `loot`
+
+Поле `icon` необязательно (у `mod`, `body`, `battery`, `ammoType`):
+
+- нет или `null` — детерминированная заглушка 32×32 (цвет по типу детали +
+  1–3 буквы из ID); имя иконки в скрипте — `id` предмета. У `ammoType`
+  заглушка создаётся для каждого порождённого предмета-патрона;
 - `{ "file": "icons/coil_balanced.png" }` — путь относительно папки
-  `pack.json`; PNG копируется в `common/media/textures/Item_<id>.png`.
-  Если размер не 32×32 — предупреждение, не ошибка;
-- `{ "reuse": "IgstrelModMuzzle" }` — имя существующей иконки базы или иконки,
-  которую генерирует другая деталь пака; файл не создаётся.
+  `pack.json`; PNG копируется в `common/media/textures/Item_<id>.png`;
+  размер не 32×32 — предупреждение, не ошибка;
+- `{ "reuse": "IgstrelModMuzzle" }` — имя иконки базы или иконки, которую
+  генерирует другая деталь пака; файл не создаётся.
 
 Пути с `..`, абсолютные пути, отсутствующий или битый PNG — ошибки.
 
-### Переводы
+`price` (число `> 0`) добавляет предмет в `IgstrelEconomy.CATALOG`; категория
+выводится из типа: `mod` (или `attachment` для `slotType != "mod"`), `body`,
+`battery`, `magazine`, `ammo`. Для `caliber` цена магазина и патронов задаётся
+во вложенных объектах.
+
+`loot` — массив `{ "container": "<имя ProceduralDistributions>", "weight": число > 0 }`.
+Неизвестный контейнер — предупреждение, повтор контейнера в одном списке —
+ошибка. Если лут есть хотя бы у одного предмета, создаётся
+`42.23/media/lua/server/Items/<PackId>_Distributions.lua`; иначе файла нет.
+
+## Переводы
 
 Генератор сам создаёт ключи:
 
-- `ItemName`: `NizshiyIgstrel.<id>` для каждого мода;
-- `IG_UI`: `IGUI_IgstrelPack_<PackId>_<id>_Name` и `..._Desc`;
-- ветка использует существующий ключ базы (`IGUI_Igstrel_Branch_Coil` и т.п.).
+- `ItemName`: `NizshiyIgstrel.<id>` для каждого физического предмета (моды,
+  корпуса, АКБ, магазины, патроны);
+- `IG_UI`:
+  - `mod`: `IGUI_IgstrelPack_<PackId>_<id>_Name` и `..._Desc`;
+  - `body`: `IGUI_IgstrelPack_<PackId>_<id>_Name`;
+  - `caliber`: `IGUI_IgstrelPack_<PackId>_Caliber_<id>`;
+  - `ammoType`: `IGUI_IgstrelPack_<PackId>_Ammo_<id>`;
+  - ветка использует существующий ключ базы (`IGUI_Igstrel_Branch_Coil` и т.п.).
 
 `%` в тексте пишите как обычно (`−5%`): генератор запишет `%%` для `getText`.
-Уже удвоенный `%%` сохраняется как есть. Файлы переводов лежат в
-`Translate/RU/` и `Translate/EN/` с префиксом `<PackId>_`.
+Уже удвоенный `%%` сохраняется как есть. Файлы лежат в `Translate/RU/` и
+`Translate/EN/` с префиксом `<PackId>_`.
 
 ## Что генерируется
 
-Для пака с одним модом — 10 файлов в папке мода:
+Для пака с одним модом — 10 файлов; полный пример `rifle-kit` — 15.
 
 ```text
 pack.manifest.json
@@ -158,7 +289,8 @@ pack.manifest.json
 42.23/media/lua/shared/Translate/RU/<PackId>_IG_UI.json
 42.23/media/lua/shared/Translate/EN/<PackId>_ItemName.json
 42.23/media/lua/shared/Translate/EN/<PackId>_IG_UI.json
-common/media/textures/Item_<id>.png
+42.23/media/lua/server/Items/<PackId>_Distributions.lua   (если задан loot)
+common/media/textures/Item_<id>.png                       (для не-reuse иконок)
 ```
 
 `mod.info` и `poster.png` лежат внутри `42.23/` — так же, как у базового мода
@@ -175,9 +307,11 @@ cd tools\igstrel-pack
 node --test
 ```
 
-Тесты покрывают валидацию `pack.json`, эмиттеры, манифест, детерминизм,
-заглушки PNG, пользовательские и переиспользуемые иконки и CLI. Сгенерированный
-`IgstrelPackCoils.lua` дополнительно проверен офлайн-загрузчиком базы на
-Kahlua из `projectzomboid.jar` (см. [`test/lua/README.md`](test/lua/README.md)):
-`apply()` применяет пак, `IgstrelContent.validate()` возвращает 0 ошибок и
-0 предупреждений. Запуск самой игры в этот шаг не входил.
+55 Node-тестов покрывают все пять типов, валидацию и негативные случаи,
+эмиттеры, манифест, детерминизм, PNG-заглушки, иконки и CLI. Сгенерированные
+`IgstrelPackCoils.lua` и `IgstrelPackRifleD.lua` дополнительно проверены
+офлайн-загрузчиком базы на Kahlua из `projectzomboid.jar`
+(см. [`test/lua/README.md`](test/lua/README.md)): `apply()` применяет пак,
+`IgstrelContent.validate()` возвращает 0 ошибок и 0 предупреждений, а
+сгенерированный файл лута исполняется с подставным `ProceduralDistributions`.
+Запуск самой игры в этот шаг не входил.

@@ -2,7 +2,7 @@ import { makeItemPlaceholder, makePackPoster } from "../icons/placeholder.js";
 
 export function emitItemIcons(model) {
     const files = [];
-    for (const item of model.items) {
+    for (const item of model.physicalItems) {
         if (item.icon.kind === "reuse") {
             continue;
         }
@@ -10,7 +10,7 @@ export function emitItemIcons(model) {
         if (item.icon.kind === "file") {
             bytes = item.icon.data;
         } else {
-            bytes = makeItemPlaceholder(item.type, item.id);
+            bytes = makeItemPlaceholder(item.kind, item.id);
         }
         files.push({
             path: `common/media/textures/Item_${item.id}.png`,

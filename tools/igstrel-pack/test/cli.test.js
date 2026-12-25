@@ -112,11 +112,15 @@ test("compile does not write files when validation fails", (t) => {
     assert.equal(fs.existsSync(outDir), false);
 });
 
-test("list-types prints only the supported mod type", () => {
+test("list-types prints all supported detail types", () => {
     const result = runCli(["list-types"]);
     assert.equal(result.status, 0, result.stderr);
     assert.match(result.stdout, / mod — /);
-    assert.equal(result.stdout.includes(" body — "), false);
+    assert.match(result.stdout, / body — /);
+    assert.match(result.stdout, / battery — /);
+    assert.match(result.stdout, / caliber — /);
+    assert.match(result.stdout, / ammoType — /);
+    assert.equal(result.stdout.includes(" weapon — "), false);
 });
 
 test("--help prints usage and unknown commands exit with code 2", () => {

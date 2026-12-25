@@ -1,14 +1,85 @@
 /**
- * Emits the PZ item scripts for generated "mod" items.
+ * Emits the PZ item scripts for all generated physical items.
  */
 
 import { BASE_CONTRACT } from "../core/base-contract.js";
 import { GENERATOR_NAME, GENERATOR_VERSION } from "../version.js";
 import { luaNumber } from "./lua-literal.js";
 
+function scriptProperties(item) {
+    const properties = [`DisplayName = ${item.id}`];
+    switch (item.kind) {
+        case "mod":
+            properties.push(
+                "DisplayCategory = WeaponPart",
+                "ItemType = base:normal",
+                `Weight = ${luaNumber(item.weight)}`,
+                `Icon = ${item.icon.iconName}`,
+                "MetalValue = 6.0",
+                "Tags = base:hasmetal",
+            );
+            break;
+        case "body":
+            properties.push(
+                "DisplayCategory = WeaponPart",
+                "ItemType = base:weaponpart",
+                `Weight = ${luaNumber(item.weight)}`,
+                `Icon = ${item.icon.iconName}`,
+                "MetalValue = 12.0",
+                "PartType = IgstrelBody",
+                `MountOn = ${BASE_CONTRACT.platformWeapons[item.platform]}`,
+                "Tags = base:hasmetal",
+            );
+            break;
+        case "battery":
+            properties.push(
+                "DisplayCategory = WeaponPart",
+                "ItemType = base:weaponpart",
+                `Weight = ${luaNumber(item.weight)}`,
+                `Icon = ${item.icon.iconName}`,
+                "MetalValue = 15.0",
+                "PartType = IgstrelBattery",
+                `MountOn = ${item.mountOnPlatforms.map((platform) => BASE_CONTRACT.platformWeapons[platform]).join(";")}`,
+                "Tags = base:hasmetal",
+            );
+            break;
+        case "magazine": {
+            const tags = ["base:hasmetal"];
+            if (item.mountOnPlatforms.includes("pistol")) {
+                tags.push("base:pistolmagazine");
+            }
+            if (item.mountOnPlatforms.includes("rifle")) {
+                tags.push("base:riflemagazine");
+            }
+            properties.push(
+                "DisplayCategory = WeaponPart",
+                "ItemType = base:weaponpart",
+                `Weight = ${luaNumber(item.weight)}`,
+                `Icon = ${item.icon.iconName}`,
+                "MetalValue = 6.0",
+                "PartType = IgstrelMag",
+                `MountOn = ${item.mountOnPlatforms.map((platform) => BASE_CONTRACT.platformWeapons[platform]).join(";")}`,
+                `Tags = ${tags.join(";")}`,
+            );
+            break;
+        }
+        case "ammo":
+            properties.push(
+                "DisplayCategory = Ammo",
+                "ItemType = base:normal",
+                `Weight = ${luaNumber(item.weight)}`,
+                `Icon = ${item.icon.iconName}`,
+                "Tags = base:ammo;base:hasmetal",
+            );
+            break;
+        default:
+            throw new Error(`Unknown physical item kind: ${item.kind}`);
+    }
+    return properties;
+}
+
 export function emitItemScripts(model) {
-    const mods = model.items.filter((item) => item.type === "mod");
-    if (mods.length === 0) {
+    if (model.physicalItems.length === 0) {
         return null;
     }
     const lines = [
@@ -21,20 +92,12 @@ export function emitItemScripts(model) {
         "    }",
         "",
     ];
-    for (const item of mods) {
-        lines.push(
-            `    item ${item.id}`,
-            "    {",
-            `        DisplayName = ${item.id},`,
-            "        DisplayCategory = WeaponPart,",
-            "        ItemType = base:normal,",
-            `        Weight = ${luaNumber(item.params.weight)},`,
-            `        Icon = ${item.icon.iconName},`,
-            "        MetalValue = 6.0,",
-            "        Tags = base:hasmetal,",
-            "    }",
-            "",
-        );
+    for (const item of model.physicalItems) {
+        lines.push(`    item ${item.id}`, "    {");
+        for (const property of scriptProperties(item)) {
+            lines.push(`        ${property},`);
+        }
+        lines.push("    }", "");
     }
     lines.push("}", "");
     return {

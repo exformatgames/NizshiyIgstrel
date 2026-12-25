@@ -168,17 +168,17 @@ test("icon.reuse accepts base or generated icons and rejects unknown names", () 
 });
 
 test("unsupported types/fields and empty packs are reported", () => {
-    const body = cloneExamplePack();
-    body.items[0].type = "body";
-    assert.equal(hasIssue(validatePack(body), "unsupported_item_type"), true);
-
-    const price = cloneExamplePack();
-    price.items[0].price = 100;
-    assert.equal(findIssue(validatePack(price), "unsupported_field").path, "items[0].price");
+    const weapon = cloneExamplePack();
+    weapon.items[0].type = "weapon";
+    assert.equal(hasIssue(validatePack(weapon), "unsupported_item_type"), true);
 
     const unknown = cloneExamplePack();
     unknown.items[0].params.mystery = 1;
     assert.equal(findIssue(validatePack(unknown), "unknown_field").path, "items[0].params.mystery");
+
+    const unknownItem = cloneExamplePack();
+    unknownItem.items[0].mystery = true;
+    assert.equal(findIssue(validatePack(unknownItem), "unknown_field").path, "items[0].mystery");
 
     const empty = cloneExamplePack();
     empty.items = [];

@@ -60,6 +60,7 @@ const ITEM_ID_PREFIXES = {
     body: ["IgstrelBody"],
     caliber: [],
     ammoType: [],
+    ammo: ["IgstrelAmmo"],
     magazine: ["IgstrelMag"],
     battery: ["IgstrelBattery"],
     platform: [],

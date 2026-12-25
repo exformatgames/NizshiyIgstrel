@@ -4,7 +4,12 @@
  */
 
 import { BASE_CONTRACT } from "../core/base-contract.js";
-import { modTranslationKeys } from "./keys.js";
+import {
+    ammoTypeNameKey,
+    bodyNameKey,
+    caliberNameKey,
+    modTranslationKeys,
+} from "./keys.js";
 
 export function escapePercents(text) {
     return text.replace(/%%/g, "\u0000").replace(/%/g, "%%").replace(/\u0000/g, "%%");
@@ -15,17 +20,26 @@ function json(value) {
 }
 
 export function emitTranslations(model) {
-    const mods = model.items.filter((item) => item.type === "mod");
     const files = [];
     const languageDirs = { ru: "RU", en: "EN" };
     for (const language of ["ru", "en"]) {
         const itemNames = {};
         const ui = {};
-        for (const item of mods) {
+        for (const item of model.physicalItems) {
             itemNames[`${BASE_CONTRACT.baseModId}.${item.id}`] = escapePercents(item.name[language]);
-            const keys = modTranslationKeys(model.pack, item);
-            ui[keys.nameKey] = escapePercents(item.name[language]);
-            ui[keys.descriptionKey] = escapePercents(item.desc[language]);
+        }
+        for (const part of model.parts) {
+            if (part.type === "mod") {
+                const keys = modTranslationKeys(model.pack, part);
+                ui[keys.nameKey] = escapePercents(part.name[language]);
+                ui[keys.descriptionKey] = escapePercents(part.desc[language]);
+            } else if (part.type === "body") {
+                ui[bodyNameKey(model.pack, part.id)] = escapePercents(part.name[language]);
+            } else if (part.type === "caliber") {
+                ui[caliberNameKey(model.pack, part.id)] = escapePercents(part.name[language]);
+            } else if (part.type === "ammoType") {
+                ui[ammoTypeNameKey(model.pack, part.id)] = escapePercents(part.name[language]);
+            }
         }
         if (Object.keys(itemNames).length > 0) {
             files.push({

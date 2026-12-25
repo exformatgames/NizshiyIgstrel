@@ -100,11 +100,61 @@ const BASE_ICONS = [
     "IgstrelStation",
 ];
 
+const CALIBER_INFO = {
+    Pistol: {
+        name: { ru: "Пистолетный", en: "Pistol" },
+        ammoPrefix: "Pistol",
+        weightPerRound: 0.02,
+    },
+    RifleA: {
+        name: { ru: "Винтовочный A", en: "Rifle A" },
+        ammoPrefix: "RifleA",
+        weightPerRound: 0.03,
+    },
+    RifleB: {
+        name: { ru: "Винтовочный B", en: "Rifle B" },
+        ammoPrefix: "RifleB",
+        weightPerRound: 0.03,
+    },
+    RifleC: {
+        name: { ru: "Винтовочный C", en: "Rifle C" },
+        ammoPrefix: "RifleC",
+        weightPerRound: 0.03,
+    },
+};
+
+const AMMO_TYPE_INFO = {
+    Simple: { label: { ru: "Простой", en: "Simple" }, icon: "IgstrelAmmoSimple" },
+    Explosive: { label: { ru: "Разрывной", en: "Explosive" }, icon: "IgstrelAmmoExplosive" },
+    Incendiary: { label: { ru: "Зажигательный", en: "Incendiary" }, icon: "IgstrelAmmoIncendiary" },
+    ArmorPiercing: { label: { ru: "Бронебойный", en: "Armor-Piercing" }, icon: "IgstrelAmmoArmorPiercing" },
+};
+
+const PLATFORM_WEAPONS = {
+    pistol: "NizshiyIgstrel.Igstrel",
+    rifle: "NizshiyIgstrel.IgstrelMk2",
+};
+
 const BODIES = [
-    { id: "IgstrelBodyPistolStd", calibers: ["Pistol"] },
-    { id: "IgstrelBodyPistolDual", calibers: ["Pistol"] },
-    { id: "IgstrelBodyRifleStd", calibers: ["RifleA", "RifleB"] },
-    { id: "IgstrelBodyRifleDual", calibers: ["RifleA", "RifleB", "RifleC"] },
+    { id: "IgstrelBodyPistolStd", platform: "pistol", calibers: ["Pistol"] },
+    { id: "IgstrelBodyPistolDual", platform: "pistol", calibers: ["Pistol"] },
+    { id: "IgstrelBodyRifleStd", platform: "rifle", calibers: ["RifleA", "RifleB"] },
+    { id: "IgstrelBodyRifleDual", platform: "rifle", calibers: ["RifleA", "RifleB", "RifleC"] },
+];
+
+const BASE_BATTERY_CAPACITIES = {
+    "NizshiyIgstrel.IgstrelBattery15": 1500,
+    "NizshiyIgstrel.IgstrelBattery30": 3000,
+    "NizshiyIgstrel.IgstrelBattery45": 4500,
+};
+
+const BASE_LOOT_CONTAINERS = [
+    "GunStorePistols",
+    "GunStoreRifles",
+    "GunStoreMagsAmmo",
+    "PoliceStorageGuns",
+    "ArmyStorageGuns",
+    "ArmyStorageAmmunition",
 ];
 
 const BASE_ITEM_IDS = [
@@ -128,6 +178,23 @@ const BASE_ITEM_IDS = [
     "IgstrelWeightCarrier",
 ];
 
+const BASE_CATALOG_ITEM_IDS = [
+    "Igstrel",
+    "IgstrelMk2",
+    "IgstrelMagPistol",
+    "IgstrelMagRifleA",
+    "IgstrelMagRifleB",
+    "IgstrelMagRifleC",
+    ...CALIBER_IDS.flatMap((caliber) =>
+        AMMO_TYPE_IDS.map((ammoType) => `IgstrelAmmo${caliber}${ammoType}`)),
+    "IgstrelBattery15",
+    "IgstrelBattery30",
+    "IgstrelBattery45",
+    ...BODY_IDS,
+    ...MOD_IDS,
+    "IgstrelStation",
+];
+
 export const BASE_CONTRACT = Object.freeze({
     baseModId: BASE_MOD_ID,
     targetVersionMin: "42.23.0",
@@ -135,17 +202,24 @@ export const BASE_CONTRACT = Object.freeze({
     mods: Object.freeze(MOD_IDS),
     bodies: Object.freeze(BODIES.map((body) => Object.freeze({
         id: body.id,
+        platform: body.platform,
         calibers: Object.freeze(body.calibers.slice()),
     }))),
     calibers: Object.freeze(CALIBER_IDS),
+    caliberInfo: Object.freeze(CALIBER_INFO),
     ammoTypes: Object.freeze(AMMO_TYPE_IDS),
+    ammoTypeInfo: Object.freeze(AMMO_TYPE_INFO),
     platforms: Object.freeze(PLATFORM_IDS),
+    platformWeapons: Object.freeze(PLATFORM_WEAPONS),
     branches: Object.freeze(BRANCH_KEYS),
     slotTypes: Object.freeze(SLOT_TYPES),
     modifiers: Object.freeze(MODIFIER_KEYS),
     grants: Object.freeze(GRANT_KEYS),
     icons: Object.freeze(BASE_ICONS),
     itemTypes: Object.freeze(BASE_ITEM_IDS.map((id) => `${BASE_MOD_ID}.${id}`)),
+    catalogItemTypes: Object.freeze(BASE_CATALOG_ITEM_IDS.map((id) => `${BASE_MOD_ID}.${id}`)),
+    batteryCapacities: Object.freeze(BASE_BATTERY_CAPACITIES),
+    lootContainers: Object.freeze(BASE_LOOT_CONTAINERS),
     entityIds: Object.freeze([
         ...MOD_IDS,
         ...BODY_IDS,

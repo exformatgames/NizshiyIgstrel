@@ -1,8 +1,9 @@
 /**
  * pack.json schema v2: validation and normalization.
  *
- * Step 2 supports the "mod" item type. Unknown fields are errors so a typo
- * cannot silently change generated content. Validation never writes files.
+ * Supported item types: mod, body, battery, caliber (magazine + ammo items)
+ * and ammoType (ammo items for every caliber). Unknown fields are errors so a
+ * typo cannot silently change generated content. Validation never writes files.
  */
 
 import { BASE_CONTRACT } from "./base-contract.js";
@@ -13,19 +14,50 @@ export const SCHEMA_VERSION = 2;
 export const ID_PATTERN = /^[A-Za-z0-9]+(?:[._-][A-Za-z0-9]+)*$/;
 export const VERSION_PATTERN = /^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/;
 export const LANGUAGES = ["ru", "en"];
-export const SUPPORTED_TYPES = ["mod"];
+export const SUPPORTED_TYPES = ["mod", "body", "battery", "caliber", "ammoType"];
 
 export const ITEM_TYPE_INFO = Object.freeze({
     mod: Object.freeze({
         title: "Мод / навесное",
         description: "Физический предмет в IgstrelMods: модификатор, навесное или мод-калибр.",
     }),
+    body: Object.freeze({
+        title: "Корпус",
+        description: "Корпус: платформа, калибры, слоты, правила, модификаторы и ветки.",
+    }),
+    battery: Object.freeze({
+        title: "АКБ",
+        description: "Сменный аккумулятор для слотов АКБ корпуса.",
+    }),
+    caliber: Object.freeze({
+        title: "Калибр",
+        description: "Новый калибр вместе с магазином и патронами для всех типов патронов.",
+    }),
+    ammoType: Object.freeze({
+        title: "Тип патрона",
+        description: "Новый тип патрона и его предметы для всех калибров (база + пак).",
+    }),
+});
+
+const TYPE_FLAGS = {
+    mod: { desc: true, icon: true, sugar: true },
+    body: { desc: false, icon: true, sugar: true },
+    battery: { desc: false, icon: true, sugar: true },
+    caliber: { desc: false, icon: false, sugar: false },
+    ammoType: { desc: false, icon: true, sugar: true },
+};
+
+const DEFAULT_AMMO_NAME_TEMPLATE = Object.freeze({
+    ru: "Иглы игстрела ({caliber}, {ammo})",
+    en: "Igstrel Needles ({caliber}, {ammo})",
 });
 
 const ROOT_KEYS = new Set(["$schema", "schemaVersion", "pack", "items"]);
 const PACK_KEYS = new Set(["id", "name", "description", "author", "version"]);
-const ITEM_KEYS = new Set(["type", "id", "name", "desc", "params", "icon"]);
+const BASIC_ITEM_KEYS = new Set(["type", "id", "name", "params"]);
+const OPTIONAL_ITEM_KEYS = new Set(["desc", "icon", "price", "loot"]);
 const ICON_KEYS = new Set(["file", "reuse"]);
+const LOOT_KEYS = new Set(["container", "weight"]);
 const MOD_PARAM_KEYS = new Set([
     "branch",
     "slotType",
@@ -44,6 +76,22 @@ const MOD_PARAM_KEYS = new Set([
     "stationPrice",
     "weight",
 ]);
+const BODY_PARAM_KEYS = new Set([
+    "platform",
+    "calibers",
+    "slots",
+    "rules",
+    "modifiers",
+    "weight",
+    "branches",
+]);
+const BODY_RULE_KEYS = new Set(["allowLoadedMagSwap", "batteryHotSwap", "fireModes"]);
+const BATTERY_PARAM_KEYS = new Set(["capacityUnits", "weight", "mountOn"]);
+const CALIBER_PARAM_KEYS = new Set(["piercingN", "weightPerRound", "ammoPrefix", "magazine", "ammo"]);
+const MAGAZINE_KEYS = new Set(["id", "name", "capacity", "weight", "icon", "price", "loot"]);
+const AMMO_OPTION_KEYS = new Set(["name", "icon", "price", "loot", "types"]);
+const AMMO_OVERRIDE_KEYS = new Set(["name", "icon", "price", "loot"]);
+const AMMO_TYPE_PARAM_KEYS = new Set(["nameTemplate"]);
 const RESERVED_PACK_IDS = new Set([
     "apply",
     "getReport",
@@ -52,6 +100,7 @@ const RESERVED_PACK_IDS = new Set([
     "NizshiyIgstrel",
 ]);
 const MOD_LIST_FIELDS = ["requiresAll", "requiresAny", "conflicts"];
+const SLOT_KEY_PATTERN = /^[a-z][A-Za-z0-9_]*$/;
 
 const isPlainObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value)
     && (Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null);
@@ -90,6 +139,25 @@ function readLocalized(raw, path, issues, { required }) {
             issues.push(error("empty_translation", `${path}.${language}`, `Перевод для "${language}" пустой.`));
         } else {
             result[language] = value;
+        }
+    }
+    return result;
+}
+
+function readTemplate(raw, path, issues, placeholders) {
+    const result = readLocalized(raw, path, issues, { required: true });
+    if (result === undefined) {
+        return undefined;
+    }
+    for (const language of LANGUAGES) {
+        if (result[language] === undefined) {
+            continue;
+        }
+        for (const placeholder of placeholders) {
+            if (!result[language].includes(`{${placeholder}}`)) {
+                issues.push(error("invalid_value", `${path}.${language}`,
+                    `Шаблон должен содержать подстановку {${placeholder}}.`));
+            }
         }
     }
     return result;
@@ -154,46 +222,45 @@ function readAssetBytes(readAsset, path) {
     }
 }
 
-function normalizeIcon(rawIcon, itemPath, itemId, readAsset, issues) {
-    const iconPath = `${itemPath}.icon`;
+function readIconSpec(rawIcon, iconPath, readAsset, issues) {
     if (rawIcon === undefined || rawIcon === null) {
-        return { kind: "placeholder", iconName: itemId };
+        return { kind: "placeholder", path: iconPath };
     }
     if (!isPlainObject(rawIcon)) {
         issues.push(error("invalid_type", iconPath, "Ожидается null, { file: \"...\" } или { reuse: \"...\" }."));
-        return { kind: "placeholder", iconName: itemId };
+        return { kind: "placeholder", path: iconPath };
     }
     addUnknownFields(rawIcon, ICON_KEYS, iconPath, issues);
     const hasFile = rawIcon.file !== undefined;
     const hasReuse = rawIcon.reuse !== undefined;
     if (hasFile && hasReuse) {
         issues.push(error("invalid_value", iconPath, "Нельзя указывать одновременно file и reuse."));
-        return { kind: "placeholder", iconName: itemId };
+        return { kind: "placeholder", path: iconPath };
     }
     if (!hasFile && !hasReuse) {
         issues.push(error("invalid_value", iconPath, "Нужно указать file, reuse или null для заглушки."));
-        return { kind: "placeholder", iconName: itemId };
+        return { kind: "placeholder", path: iconPath };
     }
 
     if (hasReuse) {
         if (typeof rawIcon.reuse !== "string" || rawIcon.reuse.trim() === ""
             || !/^[A-Za-z0-9_.-]+$/.test(rawIcon.reuse)) {
             issues.push(error("invalid_value", `${iconPath}.reuse`, "Имя переиспользуемой иконки должно быть непустым и без пробелов."));
-            return { kind: "placeholder", iconName: itemId };
+            return { kind: "placeholder", path: iconPath };
         }
-        return { kind: "reuse", name: rawIcon.reuse, iconName: rawIcon.reuse };
+        return { kind: "reuse", name: rawIcon.reuse, path: iconPath };
     }
 
     const normalizedPath = normalizeAssetPath(rawIcon.file);
     if (normalizedPath === null) {
         issues.push(error("invalid_icon_path", `${iconPath}.file`,
             "Путь к иконке должен быть относительным, внутри папки pack.json, без \"..\"."));
-        return { kind: "placeholder", iconName: itemId };
+        return { kind: "placeholder", path: iconPath };
     }
     const data = readAssetBytes(readAsset, normalizedPath);
     if (data === null) {
         issues.push(error("icon_file_missing", `${iconPath}.file`, `Файл иконки не найден: ${normalizedPath}.`));
-        return { kind: "placeholder", iconName: itemId };
+        return { kind: "placeholder", path: iconPath };
     }
     const info = inspectPng(data);
     if (!info.ok) {
@@ -202,13 +269,124 @@ function normalizeIcon(rawIcon, itemPath, itemId, readAsset, issues) {
         issues.push(warning("icon_size", `${iconPath}.file`,
             `Иконка ${normalizedPath} имеет размер ${info.width}x${info.height}; рекомендуется 32x32.`));
     }
-    return { kind: "file", file: normalizedPath, data, iconName: itemId };
+    return { kind: "file", file: normalizedPath, data, path: iconPath };
 }
 
-/**
- * Validate mod params and fill defaults. Returns an internal normalized object
- * (also used by emitters when validation has no errors).
- */
+function instantiateIcon(spec, itemId) {
+    if (spec.kind === "reuse") {
+        return { ...spec, iconName: spec.name };
+    }
+    return { ...spec, iconName: itemId };
+}
+
+function readPrice(raw, path, issues) {
+    if (raw === undefined) {
+        return undefined;
+    }
+    if (!isFiniteNumber(raw)) {
+        issues.push(error("invalid_type", path, "Цена должна быть числом."));
+        return undefined;
+    }
+    if (raw <= 0) {
+        issues.push(error("invalid_value", path, "Цена должна быть больше нуля."));
+        return undefined;
+    }
+    return raw;
+}
+
+function readLoot(raw, path, contract, issues) {
+    if (raw === undefined) {
+        return undefined;
+    }
+    if (!Array.isArray(raw)) {
+        issues.push(error("invalid_type", path, "loot должен быть массивом { container, weight }."));
+        return undefined;
+    }
+    const result = [];
+    const seenContainers = new Set();
+    for (let index = 0; index < raw.length; index += 1) {
+        const entry = raw[index];
+        const entryPath = `${path}[${index}]`;
+        if (!isPlainObject(entry)) {
+            issues.push(error("invalid_type", entryPath, "Элемент loot должен быть объектом { container, weight }."));
+            continue;
+        }
+        addUnknownFields(entry, LOOT_KEYS, entryPath, issues);
+        let ok = true;
+        if (typeof entry.container !== "string" || entry.container.trim() === "") {
+            issues.push(error("invalid_type", `${entryPath}.container`, "container должен быть непустой строкой."));
+            ok = false;
+        } else if (seenContainers.has(entry.container)) {
+            issues.push(error("duplicate_loot_container", `${entryPath}.container`,
+                `Контейнер "${entry.container}" уже указан для этой детали.`));
+            ok = false;
+        }
+        if (!isFiniteNumber(entry.weight)) {
+            issues.push(error("invalid_type", `${entryPath}.weight`, "weight должен быть числом."));
+            ok = false;
+        } else if (entry.weight <= 0) {
+            issues.push(error("invalid_value", `${entryPath}.weight`, "weight должен быть больше нуля."));
+            ok = false;
+        }
+        if (typeof entry.container === "string" && entry.container.trim() !== ""
+            && !contract.lootContainers.includes(entry.container)) {
+            issues.push(warning("unknown_loot_container", `${entryPath}.container`,
+                `Контейнер "${entry.container}" не входит в снимок известных контейнеров базы.`));
+        }
+        if (!ok) {
+            continue;
+        }
+        seenContainers.add(entry.container);
+        result.push({ container: entry.container, weight: entry.weight, path: entryPath });
+    }
+    return result;
+}
+
+function readModifiers(raw, path, contract, issues) {
+    if (raw === undefined) {
+        return {};
+    }
+    if (!isPlainObject(raw)) {
+        issues.push(error("invalid_type", path, "Ожидается объект { ключ: число }."));
+        return {};
+    }
+    const result = {};
+    for (const [key, value] of Object.entries(raw)) {
+        const valuePath = `${path}.${key}`;
+        if (!contract.modifiers.includes(key)) {
+            issues.push(error("unknown_modifier", valuePath,
+                `Неизвестный модификатор "${key}". Доступны: ${contract.modifiers.join(", ")}.`));
+        } else if (!isFiniteNumber(value)) {
+            issues.push(error("invalid_type", valuePath, "Значение модификатора должно быть конечным числом."));
+        } else {
+            result[key] = value;
+        }
+    }
+    return result;
+}
+
+function readGrants(raw, path, contract, issues) {
+    if (raw === undefined) {
+        return {};
+    }
+    if (!isPlainObject(raw)) {
+        issues.push(error("invalid_type", path, "grants должен быть объектом { ключ: boolean }."));
+        return {};
+    }
+    const result = {};
+    for (const [key, value] of Object.entries(raw)) {
+        const valuePath = `${path}.${key}`;
+        if (!contract.grants.includes(key)) {
+            issues.push(error("unknown_grant", valuePath, `Неизвестное разрешение "${key}".`));
+        } else if (typeof value !== "boolean") {
+            issues.push(error("invalid_type", valuePath, "Значение grants должно быть boolean."));
+        } else {
+            result[key] = value;
+        }
+    }
+    return result;
+}
+
 function readModParams(rawParams, paramsPath, contract, issues) {
     if (rawParams === undefined) {
         rawParams = {};
@@ -218,10 +396,8 @@ function readModParams(rawParams, paramsPath, contract, issues) {
         return null;
     }
     addUnknownFields(rawParams, MOD_PARAM_KEYS, paramsPath, issues);
-
     const result = {};
 
-    // branch + branchKey
     if (rawParams.branch === undefined) {
         issues.push(error("required_field", `${paramsPath}.branch`, "Укажите ветку мода (branch)."));
     } else if (typeof rawParams.branch !== "string" || rawParams.branch.trim() === "") {
@@ -234,18 +410,15 @@ function readModParams(rawParams, paramsPath, contract, issues) {
         result.branchKey = contract.branches[rawParams.branch];
     }
 
-    // slotType
     const slotType = rawParams.slotType === undefined ? "mod" : rawParams.slotType;
     if (typeof slotType !== "string" || slotType.trim() === "") {
         issues.push(error("invalid_type", `${paramsPath}.slotType`, "slotType должен быть непустой строкой."));
-    } else if (!contract.slotTypes.includes(slotType)) {
-        issues.push(error("unknown_slot_type", `${paramsPath}.slotType`,
-            `Неизвестный тип слота "${slotType}". Доступны: ${contract.slotTypes.join(", ")}.`));
     } else {
+        // Checked against slots provided by base + pack bodies after all items
+        // are read, because a pack body may define a new slot.
         result.slotType = slotType;
     }
 
-    // weight
     if (rawParams.weight === undefined) {
         issues.push(error("required_field", `${paramsPath}.weight`, "Укажите вес предмета в кг (weight > 0)."));
     } else if (!isFiniteNumber(rawParams.weight)) {
@@ -256,7 +429,6 @@ function readModParams(rawParams, paramsPath, contract, issues) {
         result.weight = rawParams.weight;
     }
 
-    // booleans / enums with defaults
     const hotSwap = rawParams.hotSwap === undefined ? false : rawParams.hotSwap;
     if (typeof hotSwap !== "boolean") {
         issues.push(error("invalid_type", `${paramsPath}.hotSwap`, "hotSwap должен быть true или false."));
@@ -280,46 +452,8 @@ function readModParams(rawParams, paramsPath, contract, issues) {
         result.stationPrice = stationPrice;
     }
 
-    // modifiers
-    const rawModifiers = rawParams.modifiers === undefined ? {} : rawParams.modifiers;
-    const modifiers = {};
-    if (!isPlainObject(rawModifiers)) {
-        issues.push(error("invalid_type", `${paramsPath}.modifiers`, "modifiers должен быть объектом { ключ: число }."));
-    } else {
-        for (const [key, value] of Object.entries(rawModifiers)) {
-            const valuePath = `${paramsPath}.modifiers.${key}`;
-            if (!contract.modifiers.includes(key)) {
-                issues.push(error("unknown_modifier", valuePath,
-                    `Неизвестный модификатор "${key}". Доступны: ${contract.modifiers.join(", ")}.`));
-            } else if (!isFiniteNumber(value)) {
-                issues.push(error("invalid_type", valuePath, "Значение модификатора должно быть конечным числом."));
-            } else {
-                modifiers[key] = value;
-            }
-        }
-    }
-    result.modifiers = modifiers;
-
-    // grants
-    const rawGrants = rawParams.grants === undefined ? {} : rawParams.grants;
-    const grants = {};
-    if (!isPlainObject(rawGrants)) {
-        issues.push(error("invalid_type", `${paramsPath}.grants`, "grants должен быть объектом { ключ: boolean }."));
-    } else {
-        for (const [key, value] of Object.entries(rawGrants)) {
-            const valuePath = `${paramsPath}.grants.${key}`;
-            if (!contract.grants.includes(key)) {
-                issues.push(error("unknown_grant", valuePath, `Неизвестное разрешение "${key}".`));
-            } else if (typeof value !== "boolean") {
-                issues.push(error("invalid_type", valuePath, "Значение grants должно быть boolean."));
-            } else {
-                grants[key] = value;
-            }
-        }
-    }
-    result.grants = grants;
-
-    // references / lists
+    result.modifiers = readModifiers(rawParams.modifiers, `${paramsPath}.modifiers`, contract, issues);
+    result.grants = readGrants(rawParams.grants, `${paramsPath}.grants`, contract, issues);
     result.requiresAll = readStringList(rawParams.requiresAll, `${paramsPath}.requiresAll`, issues) ?? [];
     result.requiresAny = readStringList(rawParams.requiresAny, `${paramsPath}.requiresAny`, issues) ?? [];
     result.conflicts = readStringList(rawParams.conflicts, `${paramsPath}.conflicts`, issues) ?? [];
@@ -350,62 +484,414 @@ function readModParams(rawParams, paramsPath, contract, issues) {
     return result;
 }
 
-function validateReferences(item, itemPath, allModIds, contract, contractSets, issues) {
-    if (item.params === null) {
-        return;
+function readSlots(raw, path, contract, issues) {
+    const result = {};
+    for (const slotType of contract.slotTypes) {
+        result[slotType] = 0;
     }
-    const paramsPath = `${itemPath}.params`;
+    if (raw === undefined) {
+        return result;
+    }
+    if (!isPlainObject(raw)) {
+        issues.push(error("invalid_type", path, "slots должен быть объектом { слот: целое >= 0 }."));
+        return result;
+    }
+    for (const [slotType, value] of Object.entries(raw)) {
+        const valuePath = `${path}.${slotType}`;
+        if (!SLOT_KEY_PATTERN.test(slotType)) {
+            issues.push(error("invalid_value", valuePath,
+                "Имя слота должно начинаться со строчной латинской буквы и содержать A-Za-z0-9_."));
+        } else if (!isFiniteNumber(value) || !Number.isInteger(value) || value < 0) {
+            issues.push(error("invalid_value", valuePath, "Число слотов должно быть целым неотрицательным числом."));
+        } else {
+            result[slotType] = value;
+        }
+    }
+    return result;
+}
+
+function readRules(raw, path, issues) {
+    const result = {
+        allowLoadedMagSwap: false,
+        batteryHotSwap: false,
+        fireModes: ["Single"],
+    };
+    if (raw === undefined) {
+        return result;
+    }
+    if (!isPlainObject(raw)) {
+        issues.push(error("invalid_type", path, "rules должен быть объектом."));
+        return result;
+    }
+    addUnknownFields(raw, BODY_RULE_KEYS, path, issues);
+    for (const key of ["allowLoadedMagSwap", "batteryHotSwap"]) {
+        if (raw[key] === undefined) {
+            continue;
+        }
+        if (typeof raw[key] !== "boolean") {
+            issues.push(error("invalid_type", `${path}.${key}`, `${key} должен быть true или false.`));
+        } else {
+            result[key] = raw[key];
+        }
+    }
+    if (raw.fireModes !== undefined) {
+        const modes = readStringList(raw.fireModes, `${path}.fireModes`, issues);
+        if (modes !== undefined) {
+            if (modes.length === 0) {
+                issues.push(error("invalid_value", `${path}.fireModes`, "fireModes не может быть пустым."));
+            } else {
+                for (let index = 0; index < modes.length; index += 1) {
+                    if (modes[index] !== "Single" && modes[index] !== "Auto") {
+                        issues.push(error("invalid_value", `${path}.fireModes[${index}]`,
+                            "Режим огня должен быть \"Single\" или \"Auto\"."));
+                    }
+                }
+                result.fireModes = modes;
+            }
+        }
+    }
+    return result;
+}
+
+function readBodyParams(rawParams, paramsPath, contract, issues) {
+    if (rawParams === undefined) {
+        rawParams = {};
+    }
+    if (!isPlainObject(rawParams)) {
+        issues.push(error("invalid_type", paramsPath, "Параметры корпуса должны быть объектом."));
+        return null;
+    }
+    addUnknownFields(rawParams, BODY_PARAM_KEYS, paramsPath, issues);
+    const result = {};
+
+    if (rawParams.platform === undefined) {
+        issues.push(error("required_field", `${paramsPath}.platform`, "Укажите платформу корпуса (platform)."));
+    } else if (typeof rawParams.platform !== "string") {
+        issues.push(error("invalid_type", `${paramsPath}.platform`, "platform должен быть строкой."));
+    } else if (!contract.platforms.includes(rawParams.platform)) {
+        issues.push(error("unknown_platform", `${paramsPath}.platform`,
+            `Неизвестная платформа "${rawParams.platform}". Доступны: ${contract.platforms.join(", ")}.`));
+    } else {
+        result.platform = rawParams.platform;
+    }
+
+    if (rawParams.calibers === undefined) {
+        issues.push(error("required_field", `${paramsPath}.calibers`, "Укажите список совместимых калибров."));
+    } else {
+        const calibers = readStringList(rawParams.calibers, `${paramsPath}.calibers`, issues);
+        if (calibers !== undefined) {
+            if (calibers.length === 0) {
+                issues.push(error("invalid_value", `${paramsPath}.calibers`, "Список калибров не может быть пустым."));
+            } else {
+                result.calibers = calibers;
+            }
+        }
+    }
+
+    result.slots = readSlots(rawParams.slots, `${paramsPath}.slots`, contract, issues);
+    result.rules = readRules(rawParams.rules, `${paramsPath}.rules`, issues);
+    result.modifiers = readModifiers(rawParams.modifiers, `${paramsPath}.modifiers`, contract, issues);
+
+    if (rawParams.weight === undefined) {
+        issues.push(error("required_field", `${paramsPath}.weight`, "Укажите вес корпуса в кг (weight > 0)."));
+    } else if (!isFiniteNumber(rawParams.weight)) {
+        issues.push(error("invalid_type", `${paramsPath}.weight`, "weight должен быть числом."));
+    } else if (rawParams.weight <= 0) {
+        issues.push(error("invalid_value", `${paramsPath}.weight`, "weight должен быть больше нуля."));
+    } else {
+        result.weight = rawParams.weight;
+    }
+
+    const branchIds = Object.keys(contract.branches);
+    if (rawParams.branches === undefined) {
+        result.branches = branchIds;
+    } else {
+        const branches = readStringList(rawParams.branches, `${paramsPath}.branches`, issues);
+        if (branches !== undefined) {
+            for (let index = 0; index < branches.length; index += 1) {
+                if (!Object.hasOwn(contract.branches, branches[index])) {
+                    issues.push(error("unknown_branch", `${paramsPath}.branches[${index}]`,
+                        `Неизвестная ветка "${branches[index]}". Доступны: ${branchIds.join(", ")}.`));
+                }
+            }
+            result.branches = branches;
+        }
+    }
+
+    return result;
+}
+
+function readBatteryParams(rawParams, paramsPath, contract, issues) {
+    if (rawParams === undefined) {
+        rawParams = {};
+    }
+    if (!isPlainObject(rawParams)) {
+        issues.push(error("invalid_type", paramsPath, "Параметры АКБ должны быть объектом."));
+        return null;
+    }
+    addUnknownFields(rawParams, BATTERY_PARAM_KEYS, paramsPath, issues);
+    const result = {};
+
+    if (rawParams.capacityUnits === undefined) {
+        issues.push(error("required_field", `${paramsPath}.capacityUnits`, "Укажите ёмкость АКБ в единицах (целое > 0)."));
+    } else if (!isFiniteNumber(rawParams.capacityUnits) || !Number.isInteger(rawParams.capacityUnits)) {
+        issues.push(error("invalid_value", `${paramsPath}.capacityUnits`, "capacityUnits должен быть целым числом единиц."));
+    } else if (rawParams.capacityUnits <= 0) {
+        issues.push(error("invalid_value", `${paramsPath}.capacityUnits`, "capacityUnits должен быть больше нуля."));
+    } else {
+        result.capacityUnits = rawParams.capacityUnits;
+    }
+
+    if (rawParams.weight === undefined) {
+        issues.push(error("required_field", `${paramsPath}.weight`, "Укажите вес АКБ в кг (weight > 0)."));
+    } else if (!isFiniteNumber(rawParams.weight)) {
+        issues.push(error("invalid_type", `${paramsPath}.weight`, "weight должен быть числом."));
+    } else if (rawParams.weight <= 0) {
+        issues.push(error("invalid_value", `${paramsPath}.weight`, "weight должен быть больше нуля."));
+    } else {
+        result.weight = rawParams.weight;
+    }
+
+    if (rawParams.mountOn === undefined) {
+        result.mountOn = contract.platforms.slice();
+    } else {
+        const mountOn = readStringList(rawParams.mountOn, `${paramsPath}.mountOn`, issues);
+        if (mountOn !== undefined) {
+            for (let index = 0; index < mountOn.length; index += 1) {
+                if (!contract.platforms.includes(mountOn[index])) {
+                    issues.push(error("unknown_platform", `${paramsPath}.mountOn[${index}]`,
+                        `Неизвестная платформа "${mountOn[index]}". Доступны: ${contract.platforms.join(", ")}.`));
+                }
+            }
+            result.mountOn = mountOn;
+        }
+    }
+
+    return result;
+}
+
+function readCaliberParams(rawParams, paramsPath, itemId, contract, readAsset, issues) {
+    if (rawParams === undefined) {
+        rawParams = {};
+    }
+    if (!isPlainObject(rawParams)) {
+        issues.push(error("invalid_type", paramsPath, "Параметры калибра должны быть объектом."));
+        return null;
+    }
+    addUnknownFields(rawParams, CALIBER_PARAM_KEYS, paramsPath, issues);
+    const result = {};
+
+    if (rawParams.piercingN === undefined) {
+        issues.push(error("required_field", `${paramsPath}.piercingN`, "Укажите piercingN — целое число целей для бронебойного действия."));
+    } else if (!isFiniteNumber(rawParams.piercingN) || !Number.isInteger(rawParams.piercingN)) {
+        issues.push(error("invalid_value", `${paramsPath}.piercingN`, "piercingN должен быть целым числом."));
+    } else if (rawParams.piercingN < 1) {
+        issues.push(error("invalid_value", `${paramsPath}.piercingN`, "piercingN должен быть не меньше 1."));
+    } else {
+        result.piercingN = rawParams.piercingN;
+    }
+
+    if (rawParams.weightPerRound === undefined) {
+        issues.push(error("required_field", `${paramsPath}.weightPerRound`, "Укажите вес одного патрона в кг."));
+    } else if (!isFiniteNumber(rawParams.weightPerRound)) {
+        issues.push(error("invalid_type", `${paramsPath}.weightPerRound`, "weightPerRound должен быть числом."));
+    } else if (rawParams.weightPerRound <= 0) {
+        issues.push(error("invalid_value", `${paramsPath}.weightPerRound`, "weightPerRound должен быть больше нуля."));
+    } else {
+        result.weightPerRound = rawParams.weightPerRound;
+    }
+
+    const ammoPrefix = rawParams.ammoPrefix === undefined ? itemId : rawParams.ammoPrefix;
+    if (typeof ammoPrefix !== "string" || ammoPrefix.trim() === "") {
+        issues.push(error("invalid_type", `${paramsPath}.ammoPrefix`, "ammoPrefix должен быть непустой строкой."));
+    } else if (!ID_PATTERN.test(ammoPrefix)) {
+        issues.push(error("invalid_id", `${paramsPath}.ammoPrefix`,
+            "ammoPrefix может содержать A-Za-z0-9 и одиночные разделители . _ -."));
+    } else {
+        result.ammoPrefix = ammoPrefix;
+    }
+
+    // Magazine is always generated together with a new caliber.
+    const magPath = `${paramsPath}.magazine`;
+    const emptyMagazine = {
+        id: "",
+        name: { ru: "", en: "" },
+        capacity: 0,
+        weight: 0,
+        icon: { kind: "placeholder", path: `${magPath}.icon` },
+    };
+    const magRaw = rawParams.magazine;
+    let magazine = emptyMagazine;
+    if (magRaw === undefined) {
+        issues.push(error("required_field", magPath, "Для калибра нужен вложенный magazine."));
+    } else if (!isPlainObject(magRaw)) {
+        issues.push(error("invalid_type", magPath, "magazine должен быть объектом."));
+    } else {
+        addUnknownFields(magRaw, MAGAZINE_KEYS, magPath, issues);
+        magazine = { id: "", name: { ru: "", en: "" }, capacity: 0, weight: 0 };
+
+        if (typeof magRaw.id !== "string" || magRaw.id.trim() === "") {
+            issues.push(error("required_field", `${magPath}.id`, "Укажите id магазина."));
+        } else if (!ID_PATTERN.test(magRaw.id)) {
+            issues.push(error("invalid_id", `${magPath}.id`, "Некорректный id магазина."));
+        } else {
+            magazine.id = magRaw.id;
+        }
+        const name = readLocalized(magRaw.name, `${magPath}.name`, issues, { required: true });
+        if (name !== undefined) {
+            magazine.name = name;
+        }
+        if (magRaw.capacity === undefined) {
+            issues.push(error("required_field", `${magPath}.capacity`, "Укажите ёмкость магазина."));
+        } else if (!isFiniteNumber(magRaw.capacity) || !Number.isInteger(magRaw.capacity)) {
+            issues.push(error("invalid_value", `${magPath}.capacity`, "capacity должна быть целым числом."));
+        } else if (magRaw.capacity <= 0) {
+            issues.push(error("invalid_value", `${magPath}.capacity`, "capacity должна быть больше нуля."));
+        } else {
+            magazine.capacity = magRaw.capacity;
+        }
+        if (magRaw.weight === undefined) {
+            issues.push(error("required_field", `${magPath}.weight`, "Укажите вес магазина в кг."));
+        } else if (!isFiniteNumber(magRaw.weight)) {
+            issues.push(error("invalid_type", `${magPath}.weight`, "weight должен быть числом."));
+        } else if (magRaw.weight <= 0) {
+            issues.push(error("invalid_value", `${magPath}.weight`, "weight должен быть больше нуля."));
+        } else {
+            magazine.weight = magRaw.weight;
+        }
+        magazine.icon = readIconSpec(magRaw.icon, `${magPath}.icon`, readAsset, issues);
+        magazine.price = readPrice(magRaw.price, `${magPath}.price`, issues);
+        magazine.loot = readLoot(magRaw.loot, `${magPath}.loot`, contract, issues);
+    }
+    result.magazine = magazine;
+
+    // Optional settings for generated ammo items of this caliber.
+    const ammoPath = `${paramsPath}.ammo`;
+    const ammo = { types: {} };
+    const ammoRaw = rawParams.ammo;
+    if (ammoRaw !== undefined) {
+        if (!isPlainObject(ammoRaw)) {
+            issues.push(error("invalid_type", ammoPath, "ammo должен быть объектом настроек патронов калибра."));
+        } else {
+            addUnknownFields(ammoRaw, AMMO_OPTION_KEYS, ammoPath, issues);
+            if (ammoRaw.name !== undefined) {
+                ammo.name = readTemplate(ammoRaw.name, `${ammoPath}.name`, issues, ["ammo"]);
+            }
+            if (ammoRaw.icon !== undefined) {
+                ammo.icon = readIconSpec(ammoRaw.icon, `${ammoPath}.icon`, readAsset, issues);
+            }
+            ammo.price = readPrice(ammoRaw.price, `${ammoPath}.price`, issues);
+            ammo.loot = readLoot(ammoRaw.loot, `${ammoPath}.loot`, contract, issues);
+
+            if (ammoRaw.types !== undefined) {
+                if (!isPlainObject(ammoRaw.types)) {
+                    issues.push(error("invalid_type", `${ammoPath}.types`, "types должен быть объектом { id типа: настройки }."));
+                } else {
+                    for (const [typeId, overrideRaw] of Object.entries(ammoRaw.types)) {
+                        const overridePath = `${ammoPath}.types.${typeId}`;
+                        if (!isPlainObject(overrideRaw)) {
+                            issues.push(error("invalid_type", overridePath, "Настройки типа патрона должны быть объектом."));
+                            continue;
+                        }
+                        addUnknownFields(overrideRaw, AMMO_OVERRIDE_KEYS, overridePath, issues);
+                        const override = {};
+                        if (overrideRaw.name !== undefined) {
+                            override.name = readLocalized(overrideRaw.name, `${overridePath}.name`, issues, { required: true });
+                        }
+                        if (overrideRaw.icon !== undefined) {
+                            override.icon = readIconSpec(overrideRaw.icon, `${overridePath}.icon`, readAsset, issues);
+                        }
+                        override.price = readPrice(overrideRaw.price, `${overridePath}.price`, issues);
+                        override.loot = readLoot(overrideRaw.loot, `${overridePath}.loot`, contract, issues);
+                        ammo.types[typeId] = override;
+                    }
+                }
+            }
+        }
+    }
+    result.ammo = ammo;
+    return result;
+}
+
+function readAmmoTypeParams(rawParams, paramsPath, issues) {
+    if (rawParams === undefined) {
+        rawParams = {};
+    }
+    if (!isPlainObject(rawParams)) {
+        issues.push(error("invalid_type", paramsPath, "Параметры типа патрона должны быть объектом."));
+        return null;
+    }
+    addUnknownFields(rawParams, AMMO_TYPE_PARAM_KEYS, paramsPath, issues);
+    const result = {};
+    if (rawParams.nameTemplate === undefined) {
+        result.nameTemplate = { ...DEFAULT_AMMO_NAME_TEMPLATE };
+    } else {
+        const template = readTemplate(rawParams.nameTemplate, `${paramsPath}.nameTemplate`, issues, ["caliber"]);
+        result.nameTemplate = template ?? { ...DEFAULT_AMMO_NAME_TEMPLATE };
+    }
+    return result;
+}
+
+function validateModReferences(part, sets, issues) {
+    const params = part.params;
+    const paramsPath = `${part.itemPath}.params`;
+
     for (const field of MOD_LIST_FIELDS) {
-        const list = item.params[field] || [];
+        const list = params[field] || [];
         for (let index = 0; index < list.length; index += 1) {
             const reference = list[index];
             const referencePath = `${paramsPath}.${field}[${index}]`;
-            if (reference === item.id) {
+            if (reference === part.id) {
                 issues.push(error("self_reference", referencePath, "Мод не может ссылаться на себя."));
-            } else if (!allModIds.has(reference)) {
+            } else if (!sets.modIds.has(reference)) {
                 issues.push(error("unknown_mod_reference", referencePath,
                     `Мод "${reference}" не найден ни в базе, ни в этом паке.`));
             }
         }
     }
 
-    if (item.params.platforms !== undefined) {
-        for (let index = 0; index < item.params.platforms.length; index += 1) {
-            const value = item.params.platforms[index];
-            if (!contract.platforms.includes(value)) {
+    if (params.platforms !== undefined) {
+        for (let index = 0; index < params.platforms.length; index += 1) {
+            const value = params.platforms[index];
+            if (!sets.contract.platforms.includes(value)) {
                 issues.push(error("unknown_platform", `${paramsPath}.platforms[${index}]`,
-                    `Неизвестная платформа "${value}". Доступны: ${contract.platforms.join(", ")}.`));
+                    `Неизвестная платформа "${value}". Доступны: ${sets.contract.platforms.join(", ")}.`));
             }
         }
     }
 
-    if (item.params.compatibleBodies !== undefined) {
-        for (let index = 0; index < item.params.compatibleBodies.length; index += 1) {
-            const value = item.params.compatibleBodies[index];
-            if (!contractSets.bodyIds.has(value)) {
+    if (params.compatibleBodies !== undefined) {
+        for (let index = 0; index < params.compatibleBodies.length; index += 1) {
+            const value = params.compatibleBodies[index];
+            if (!sets.bodyIds.has(value)) {
                 issues.push(error("unknown_body_reference", `${paramsPath}.compatibleBodies[${index}]`,
-                    `Корпус "${value}" не найден среди известных корпусов.`));
+                    `Корпус "${value}" не найден среди корпусов базы и пака.`));
             }
         }
     }
 
-    if (item.params.compatibleCalibers !== undefined) {
-        for (let index = 0; index < item.params.compatibleCalibers.length; index += 1) {
-            const value = item.params.compatibleCalibers[index];
-            if (!contractSets.caliberIds.has(value)) {
+    if (params.compatibleCalibers !== undefined) {
+        for (let index = 0; index < params.compatibleCalibers.length; index += 1) {
+            const value = params.compatibleCalibers[index];
+            if (!sets.caliberIds.has(value)) {
                 issues.push(error("unknown_caliber_reference", `${paramsPath}.compatibleCalibers[${index}]`,
                     `Калибр "${value}" не найден.`));
             }
         }
     }
 
-    if (item.params.caliberId !== undefined) {
-        const caliberId = item.params.caliberId;
-        if (!contractSets.caliberIds.has(caliberId)) {
+    if (!sets.slotTypes.has(params.slotType)) {
+        issues.push(error("unknown_slot_type", `${paramsPath}.slotType`,
+            `Слот "${params.slotType}" не предусмотрен ни одним корпусом базы или пака.`));
+    }
+
+    if (params.caliberId !== undefined) {
+        const caliberId = params.caliberId;
+        if (!sets.caliberIds.has(caliberId)) {
             issues.push(error("unknown_caliber_reference", `${paramsPath}.caliberId`, `Калибр "${caliberId}" не найден.`));
         } else {
-            const compatibleBodies = item.params.compatibleBodies;
-            const supported = contract.bodies.some((body) =>
+            const compatibleBodies = params.compatibleBodies;
+            const supported = sets.bodies.some((body) =>
                 body.calibers.includes(caliberId)
                 && (compatibleBodies === undefined || compatibleBodies.includes(body.id)));
             if (!supported) {
@@ -416,13 +902,17 @@ function validateReferences(item, itemPath, allModIds, contract, contractSets, i
     }
 }
 
-/**
- * Validate pack.json and build the normalized model for emitters.
- * @param {unknown} input parsed pack.json
- * @param {{readAsset?: (path: string) => Uint8Array | null, contract?: typeof BASE_CONTRACT}} [options]
- * @returns {{model: object | null, issues: Array<{severity:string,code:string,path:string,message:string}>}}
- */
-export function preparePack(input, options = {}) {
+function resolveAmmoName(template, caliber, ammoType) {
+    const result = {};
+    for (const language of LANGUAGES) {
+        result[language] = template[language]
+            .split("{caliber}").join(caliber.name[language])
+            .split("{ammo}").join(ammoType.label[language]);
+    }
+    return result;
+}
+
+function preparePackInternal(input, options) {
     const issues = [];
     const contract = options.contract ?? BASE_CONTRACT;
     const readAsset = typeof options.readAsset === "function" ? options.readAsset : () => null;
@@ -431,10 +921,8 @@ export function preparePack(input, options = {}) {
         issues.push(error("invalid_pack", "$", "Корень pack.json должен быть JSON-объектом."));
         return { model: null, issues };
     }
-
     if (input.schemaVersion !== SCHEMA_VERSION) {
-        issues.push(error("unsupported_schema_version", "schemaVersion",
-            `Ожидается schemaVersion = ${SCHEMA_VERSION}.`));
+        issues.push(error("unsupported_schema_version", "schemaVersion", `Ожидается schemaVersion = ${SCHEMA_VERSION}.`));
         return { model: null, issues };
     }
     addUnknownFields(input, ROOT_KEYS, "$", issues);
@@ -492,20 +980,7 @@ export function preparePack(input, options = {}) {
         issues.push(warning("empty_pack", "items", "Пак не содержит ни одной детали."));
     }
 
-    const contractSets = {
-        bodyIds: new Set(contract.bodies.map((body) => body.id)),
-        caliberIds: new Set(contract.calibers),
-    };
-    const baseModIds = new Set(contract.mods);
-    const baseEntityIds = new Set(contract.entityIds);
-    const baseItemTypes = new Set(contract.itemTypes);
-    const baseIcons = new Set(contract.icons);
-
-    const items = [];
-    const packModIds = new Set();
-    const packEntityIds = new Set();
-    const packItemTypes = new Set();
-
+    const parts = [];
     for (let index = 0; index < rawItems.length; index += 1) {
         const rawItem = rawItems[index];
         const itemPath = `items[${index}]`;
@@ -513,24 +988,33 @@ export function preparePack(input, options = {}) {
             issues.push(error("invalid_type", itemPath, "Деталь должна быть JSON-объектом."));
             continue;
         }
-
-        for (const key of Object.keys(rawItem)) {
-            if (key === "price" || key === "loot") {
-                issues.push(error("unsupported_field", `${itemPath}.${key}`,
-                    `Поле "${key}" пока не поддерживается (появится на следующем шаге).`));
-            } else if (!ITEM_KEYS.has(key)) {
-                issues.push(error("unknown_field", `${itemPath}.${key}`, `Неизвестное поле "${key}".`));
-            }
-        }
-
         if (typeof rawItem.type !== "string" || rawItem.type.trim() === "") {
             issues.push(error("required_field", `${itemPath}.type`, "Укажите type детали."));
             continue;
         }
-        if (!SUPPORTED_TYPES.includes(rawItem.type)) {
+        const type = rawItem.type;
+        if (!SUPPORTED_TYPES.includes(type)) {
             issues.push(error("unsupported_item_type", `${itemPath}.type`,
-                `Тип "${rawItem.type}" пока не поддерживается. Доступно: ${SUPPORTED_TYPES.join(", ")}.`));
+                `Тип "${type}" пока не поддерживается. Доступно: ${SUPPORTED_TYPES.join(", ")}.`));
             continue;
+        }
+        const flags = TYPE_FLAGS[type];
+        const allowed = new Set(BASIC_ITEM_KEYS);
+        if (flags.desc) allowed.add("desc");
+        if (flags.icon) allowed.add("icon");
+        if (flags.sugar) {
+            allowed.add("price");
+            allowed.add("loot");
+        }
+        for (const key of Object.keys(rawItem)) {
+            if (allowed.has(key)) {
+                continue;
+            }
+            if (OPTIONAL_ITEM_KEYS.has(key)) {
+                issues.push(error("unsupported_field", `${itemPath}.${key}`, `Поле "${key}" не поддерживается для типа "${type}".`));
+            } else {
+                issues.push(error("unknown_field", `${itemPath}.${key}`, `Неизвестное поле "${key}".`));
+            }
         }
 
         let id = "";
@@ -543,75 +1027,425 @@ export function preparePack(input, options = {}) {
             id = rawItem.id;
         }
 
-        const itemType = id === "" ? "" : `${contract.baseModId}.${id}`;
-        if (id !== "") {
-            if (baseEntityIds.has(id)) {
-                issues.push(error("entity_id_collision", `${itemPath}.id`,
-                    `ID "${id}" уже используется сущностью базового мода.`));
-            } else if (packEntityIds.has(id)) {
-                issues.push(error("duplicate_item_id", `${itemPath}.id`, `ID "${id}" уже встречается в этом паке.`));
-            }
-            if (baseItemTypes.has(itemType)) {
-                issues.push(error("item_type_collision", `${itemPath}.id`,
-                    `Тип предмета "${itemType}" уже существует в базовом моде.`));
-            }
-            packEntityIds.add(id);
-            packItemTypes.add(itemType);
-            packModIds.add(id);
+        const name = readLocalized(rawItem.name, `${itemPath}.name`, issues, { required: true });
+        let desc;
+        if (flags.desc) {
+            desc = readLocalized(rawItem.desc, `${itemPath}.desc`, issues, { required: true });
         }
 
-        const name = readLocalized(rawItem.name, `${itemPath}.name`, issues, { required: true });
-        const desc = readLocalized(rawItem.desc, `${itemPath}.desc`, issues, { required: true });
-        const params = readModParams(rawItem.params, `${itemPath}.params`, contract, issues);
-        const icon = normalizeIcon(rawItem.icon, itemPath, id, readAsset, issues);
+        const paramsPath = `${itemPath}.params`;
+        let params;
+        switch (type) {
+            case "mod":
+                params = readModParams(rawItem.params, paramsPath, contract, issues);
+                break;
+            case "body":
+                params = readBodyParams(rawItem.params, paramsPath, contract, issues);
+                break;
+            case "battery":
+                params = readBatteryParams(rawItem.params, paramsPath, contract, issues);
+                break;
+            case "caliber":
+                params = readCaliberParams(rawItem.params, paramsPath, id, contract, readAsset, issues);
+                break;
+            case "ammoType":
+                params = readAmmoTypeParams(rawItem.params, paramsPath, issues);
+                break;
+            default:
+                params = null;
+        }
 
-        items.push({
-            type: "mod",
+        const icon = flags.icon ? readIconSpec(rawItem.icon, `${itemPath}.icon`, readAsset, issues) : undefined;
+        const price = flags.sugar ? readPrice(rawItem.price, `${itemPath}.price`, issues) : undefined;
+        const loot = flags.sugar ? readLoot(rawItem.loot, `${itemPath}.loot`, contract, issues) : undefined;
+
+        parts.push({
+            type,
             id,
             name: name ?? { ru: "", en: "" },
-            desc: desc ?? { ru: "", en: "" },
+            desc,
             params,
             icon,
+            price,
+            pricePath: `${itemPath}.price`,
+            loot,
+            itemPath,
         });
-    }
-
-    const allModIds = new Set([...baseModIds, ...packModIds]);
-    for (let index = 0; index < items.length; index += 1) {
-        validateReferences(items[index], `items[${index}]`, allModIds, contract, contractSets, issues);
-    }
-
-    const generatedIconNames = new Set();
-    for (const item of items) {
-        if (item.icon.kind !== "reuse" && item.id !== "") {
-            generatedIconNames.add(item.id);
-        }
-    }
-    for (let index = 0; index < items.length; index += 1) {
-        const item = items[index];
-        if (item.icon.kind === "reuse") {
-            if (!baseIcons.has(item.icon.name) && !generatedIconNames.has(item.icon.name)) {
-                issues.push(error("unknown_reuse_icon", `items[${index}].icon.reuse`,
-                    `Иконка "${item.icon.name}" не найдена ни в базе, ни среди генерируемых иконок пака.`));
-            }
-        }
     }
 
     if (hasErrors(issues)) {
         return { model: null, issues };
     }
 
-    const model = {
-        schemaVersion: SCHEMA_VERSION,
-        pack: {
-            id: packId,
-            name: packName,
-            description: packDescription ?? null,
-            author,
-            version,
-        },
-        items,
+    const mods = parts.filter((part) => part.type === "mod");
+    const bodyParts = parts.filter((part) => part.type === "body");
+    const batteries = parts.filter((part) => part.type === "battery");
+    const caliberParts = parts.filter((part) => part.type === "caliber");
+    const ammoTypeParts = parts.filter((part) => part.type === "ammoType");
+
+    // ===================== entity IDs and cross-references =====================
+    const baseEntityIds = new Set(contract.entityIds);
+    const seenEntityIds = new Map();
+    for (const part of parts) {
+        if (part.type === "battery") {
+            continue;
+        }
+        const path = `${part.itemPath}.id`;
+        if (baseEntityIds.has(part.id)) {
+            issues.push(error("entity_id_collision", path, `ID "${part.id}" уже используется сущностью базового мода.`));
+        }
+        if (seenEntityIds.has(part.id)) {
+            issues.push(error("duplicate_entity_id", path,
+                `ID "${part.id}" уже используется деталью items[${seenEntityIds.get(part.id).index}] этого пака.`));
+        } else {
+            seenEntityIds.set(part.id, { type: part.type, index: parts.indexOf(part) });
+        }
+    }
+
+    const finalBodies = [
+        ...contract.bodies.map((body) => ({
+            id: body.id,
+            platform: body.platform,
+            calibers: body.calibers,
+            source: "base",
+        })),
+        ...bodyParts.map((part) => ({
+            id: part.id,
+            platform: part.params.platform,
+            calibers: part.params.calibers,
+            source: "pack",
+            part,
+        })),
+    ];
+    const finalCalibers = [
+        ...contract.calibers.map((id) => {
+            const info = contract.caliberInfo[id];
+            return {
+                id,
+                name: info.name,
+                ammoPrefix: info.ammoPrefix,
+                weightPerRound: info.weightPerRound,
+                source: "base",
+            };
+        }),
+        ...caliberParts.map((part) => ({
+            id: part.id,
+            name: part.name,
+            ammoPrefix: part.params.ammoPrefix,
+            weightPerRound: part.params.weightPerRound,
+            source: "pack",
+            part,
+        })),
+    ];
+    const finalAmmoTypes = [
+        ...contract.ammoTypes.map((id) => {
+            const info = contract.ammoTypeInfo[id];
+            return { id, label: info.label, source: "base" };
+        }),
+        ...ammoTypeParts.map((part) => ({
+            id: part.id,
+            label: part.name,
+            source: "pack",
+            part,
+        })),
+    ];
+
+    const sets = {
+        contract,
+        modIds: new Set([...contract.mods, ...mods.map((part) => part.id)]),
+        bodyIds: new Set(finalBodies.map((body) => body.id)),
+        caliberIds: new Set(finalCalibers.map((caliber) => caliber.id)),
+        ammoTypeIds: new Set(finalAmmoTypes.map((type) => type.id)),
+        bodies: finalBodies,
+        slotTypes: new Set(contract.slotTypes),
     };
-    return { model, issues };
+    for (const part of bodyParts) {
+        for (const [slotType, count] of Object.entries(part.params.slots)) {
+            if (count > 0) {
+                sets.slotTypes.add(slotType);
+            }
+        }
+    }
+
+    for (const part of bodyParts) {
+        for (let index = 0; index < part.params.calibers.length; index += 1) {
+            const caliberId = part.params.calibers[index];
+            if (!sets.caliberIds.has(caliberId)) {
+                issues.push(error("unknown_caliber_reference", `${part.itemPath}.params.calibers[${index}]`,
+                    `Калибр "${caliberId}" не найден среди калибров базы и пака.`));
+            }
+        }
+    }
+    for (const part of caliberParts) {
+        const supported = finalBodies.some((body) => body.calibers.includes(part.id));
+        if (!supported) {
+            issues.push(error("caliber_not_supported_by_body", `${part.itemPath}.params`,
+                `Калибр "${part.id}" не поддерживается ни одним корпусом базы или пака.`));
+        }
+        for (const [typeId] of Object.entries(part.params.ammo.types)) {
+            if (!sets.ammoTypeIds.has(typeId)) {
+                issues.push(error("unknown_ammo_type", `${part.itemPath}.params.ammo.types.${typeId}`,
+                    `Тип патрона "${typeId}" не найден среди типов базы и пака.`));
+            }
+        }
+    }
+    for (const part of mods) {
+        validateModReferences(part, sets, issues);
+    }
+
+    // ===================== physical items =====================
+    const physicalItems = [];
+    const physicalById = new Map();
+    const baseItemTypes = new Set(contract.itemTypes);
+    const baseIcons = new Set(contract.icons);
+
+    function addPhysical(item) {
+        if (!ID_PATTERN.test(item.id)) {
+            issues.push(error("invalid_id", item.idPath ?? "$", `Некорректный id предмета "${item.id}".`));
+            return;
+        }
+        if (physicalById.has(item.id)) {
+            issues.push(error("duplicate_item_id", item.idPath ?? "$",
+                `ID предмета "${item.id}" уже используется в этом паке.`));
+            return;
+        }
+        const fullType = `${contract.baseModId}.${item.id}`;
+        if (baseItemTypes.has(fullType)) {
+            issues.push(error("item_type_collision", item.idPath ?? "$",
+                `Тип предмета "${fullType}" уже существует в базовом моде.`));
+            return;
+        }
+        physicalById.set(item.id, item);
+        physicalItems.push(item);
+    }
+
+    const claimedCapacities = new Set(Object.values(contract.batteryCapacities));
+    for (const part of parts) {
+        const params = part.params;
+        if (part.type === "mod") {
+            addPhysical({
+                id: part.id,
+                kind: "mod",
+                name: part.name,
+                icon: instantiateIcon(part.icon, part.id),
+                weight: params.weight,
+                price: part.price,
+                pricePath: part.pricePath,
+                loot: part.loot,
+                category: params.slotType === "mod" ? "mod" : "attachment",
+                idPath: `${part.itemPath}.id`,
+            });
+        } else if (part.type === "body") {
+            addPhysical({
+                id: part.id,
+                kind: "body",
+                name: part.name,
+                icon: instantiateIcon(part.icon, part.id),
+                weight: params.weight,
+                price: part.price,
+                pricePath: part.pricePath,
+                loot: part.loot,
+                category: "body",
+                platform: params.platform,
+                idPath: `${part.itemPath}.id`,
+            });
+        } else if (part.type === "battery") {
+            const capacityCenti = params.capacityUnits * 100;
+            if (claimedCapacities.has(capacityCenti)) {
+                issues.push(error("battery_capacity_collision", `${part.itemPath}.params.capacityUnits`,
+                    `Ёмкость ${params.capacityUnits} ед. уже занята другим аккумулятором (база или этот пак).`));
+            } else {
+                claimedCapacities.add(capacityCenti);
+            }
+            addPhysical({
+                id: part.id,
+                kind: "battery",
+                name: part.name,
+                icon: instantiateIcon(part.icon, part.id),
+                weight: params.weight,
+                price: part.price,
+                pricePath: part.pricePath,
+                loot: part.loot,
+                category: "battery",
+                capacityCenti,
+                mountOnPlatforms: params.mountOn,
+                idPath: `${part.itemPath}.id`,
+            });
+        }
+    }
+
+    function platformsForCaliber(caliberId) {
+        const platforms = new Set();
+        for (const body of finalBodies) {
+            if (body.calibers.includes(caliberId)) {
+                platforms.add(body.platform);
+            }
+        }
+        return contract.platforms.filter((platform) => platforms.has(platform));
+    }
+
+    for (const part of caliberParts) {
+        const magazine = part.params.magazine;
+        addPhysical({
+            id: magazine.id,
+            kind: "magazine",
+            name: magazine.name,
+            icon: instantiateIcon(magazine.icon, magazine.id),
+            weight: magazine.weight,
+            price: magazine.price,
+            pricePath: `${part.itemPath}.params.magazine.price`,
+            loot: magazine.loot,
+            category: "magazine",
+            mountOnPlatforms: platformsForCaliber(part.id),
+            idPath: `${part.itemPath}.params.magazine.id`,
+        });
+    }
+
+    for (const caliber of finalCalibers) {
+        for (const ammoType of finalAmmoTypes) {
+            if (caliber.source === "base" && ammoType.source === "base") {
+                continue;
+            }
+            const caliberPart = caliber.part;
+            const ammoTypePart = ammoType.part;
+            const override = caliberPart?.params.ammo.types[ammoType.id];
+            const overridePath = caliberPart === undefined
+                ? undefined
+                : `${caliberPart.itemPath}.params.ammo.types.${ammoType.id}`;
+
+            let template;
+            if (override?.name !== undefined) {
+                template = override.name;
+            } else if (caliberPart?.params.ammo.name !== undefined) {
+                template = caliberPart.params.ammo.name;
+            } else if (ammoTypePart?.params.nameTemplate !== undefined) {
+                template = ammoTypePart.params.nameTemplate;
+            } else {
+                template = DEFAULT_AMMO_NAME_TEMPLATE;
+            }
+            const name = resolveAmmoName(template, caliber, ammoType);
+
+            let iconSpec;
+            if (override?.icon !== undefined) {
+                iconSpec = override.icon;
+            } else if (ammoTypePart !== undefined) {
+                iconSpec = ammoTypePart.icon;
+            } else if (caliberPart?.params.ammo.icon !== undefined) {
+                iconSpec = caliberPart.params.ammo.icon;
+            } else {
+                iconSpec = { kind: "placeholder" };
+            }
+
+            let price;
+            let pricePath;
+            if (override?.price !== undefined) {
+                price = override.price;
+                pricePath = `${overridePath}.price`;
+            } else if (ammoTypePart?.price !== undefined) {
+                price = ammoTypePart.price;
+                pricePath = ammoTypePart.pricePath;
+            } else if (caliberPart?.params.ammo.price !== undefined) {
+                price = caliberPart.params.ammo.price;
+                pricePath = `${caliberPart.itemPath}.params.ammo.price`;
+            }
+
+            let loot;
+            if (override?.loot !== undefined) {
+                loot = override.loot;
+            } else {
+                const combined = [
+                    ...(ammoTypePart?.loot ?? []),
+                    ...(caliberPart?.params.ammo.loot ?? []),
+                ];
+                loot = combined.length > 0 ? combined : undefined;
+            }
+
+            const ammoId = `IgstrelAmmo${caliber.ammoPrefix}${ammoType.id}`;
+            addPhysical({
+                id: ammoId,
+                kind: "ammo",
+                name,
+                icon: instantiateIcon(iconSpec, ammoId),
+                weight: caliber.weightPerRound,
+                price,
+                pricePath,
+                loot,
+                category: "ammo",
+                caliberId: caliber.id,
+                ammoTypeId: ammoType.id,
+                idPath: caliberPart !== undefined
+                    ? `${caliberPart.itemPath}.params.ammoPrefix`
+                    : `${ammoTypePart.itemPath}.id`,
+            });
+        }
+    }
+
+    // ===================== catalog / icon reuse =====================
+    const baseCatalog = new Set(contract.catalogItemTypes);
+    const seenCatalog = new Set();
+    for (const item of physicalItems) {
+        if (item.price === undefined) {
+            continue;
+        }
+        const fullType = `${contract.baseModId}.${item.id}`;
+        if (baseCatalog.has(fullType) || seenCatalog.has(fullType)) {
+            issues.push(error("catalog_item_collision", item.pricePath ?? item.idPath,
+                `Предмет "${fullType}" уже есть в каталоге экономики.`));
+        } else {
+            seenCatalog.add(fullType);
+        }
+    }
+
+    const generatedIconNames = new Set(
+        physicalItems.filter((item) => item.icon.kind !== "reuse").map((item) => item.id),
+    );
+    const reportedReusePaths = new Set();
+    for (const item of physicalItems) {
+        if (item.icon.kind !== "reuse") {
+            continue;
+        }
+        const reuseName = item.icon.name;
+        if (baseIcons.has(reuseName) || generatedIconNames.has(reuseName)) {
+            continue;
+        }
+        const path = `${item.icon.path ?? "icon"}.reuse`;
+        if (reportedReusePaths.has(path)) {
+            continue;
+        }
+        reportedReusePaths.add(path);
+        issues.push(error("unknown_reuse_icon", path,
+            `Иконка "${reuseName}" не найдена ни в базе, ни среди генерируемых иконок пака.`));
+    }
+
+    if (hasErrors(issues)) {
+        return { model: null, issues };
+    }
+
+    return {
+        model: {
+            schemaVersion: SCHEMA_VERSION,
+            pack: {
+                id: packId,
+                name: packName,
+                description: packDescription ?? null,
+                author,
+                version,
+            },
+            parts,
+            physicalItems,
+        },
+        issues,
+    };
+}
+
+/**
+ * Validate pack.json and build the normalized model for emitters.
+ * @param {unknown} input parsed pack.json
+ * @param {{readAsset?: (path: string) => Uint8Array | null, contract?: typeof BASE_CONTRACT}} [options]
+ * @returns {{model: object | null, issues: Array<{severity:string,code:string,path:string,message:string}>}}
+ */
+export function preparePack(input, options = {}) {
+    return preparePackInternal(input, options);
 }
 
 export function validatePack(input, options = {}) {
