@@ -15,7 +15,8 @@
 | Названия предметов | `42.23/media/lua/shared/Translate/RU/ItemName.json` и `EN/ItemName.json` | ключ = полный тип `NizshiyIgstrel.<ItemId>` |
 | UI/строки/причины | `42.23/media/lua/shared/Translate/RU/IG_UI.json` и `EN/IG_UI.json` | ключи `IGUI_Igstrel_...` |
 | Дерево модов | `42.23/media/lua/shared/Igstrel/IgstrelMods.lua` | `IgstrelMods.ORDER` + `IgstrelMods.LIST` |
-| Калибры | `42.23/media/lua/shared/Igstrel/IgstrelCalibers.lua` | `IgstrelCalibers.LIST` + `MAG_TO_CALIBER`, `MAG_CAPACITY`, `MAG_BASE_WEIGHT` |
+| Калибры | `42.23/media/lua/shared/Igstrel/IgstrelCalibers.lua` | `IgstrelCalibers.LIST` (патрон: `piercingN`, `weightPerRound`, `ammoPrefix`) |
+| Магазины | `42.23/media/lua/shared/Igstrel/IgstrelMagazineTypes.lua` | `IgstrelMagazineTypes.ORDER` + `LIST` (`itemType`, `caliberId`, `capacity`, `baseWeight`) |
 | Типы патронов | `42.23/media/lua/shared/Igstrel/IgstrelAmmo.lua` | `TYPES`, `ORDER`, `getItemType` (схема ID) |
 | Корпуса (слоты/правила/модификаторы/вес) | `42.23/media/lua/shared/Igstrel/IgstrelBodies.lua` | `IgstrelBodies.LIST` |
 | Платформы/оружие/АКБ | `42.23/media/lua/shared/Igstrel/IgstrelConfig.lua` | `PLATFORMS`, `WEAPON_TO_PLATFORM`, `BATTERY_CAPACITIES`, `PART_TYPE_*` |
@@ -148,41 +149,22 @@ item IgstrelModCoilBalanced
 
 ## 2. Магазины и патроны (калибры)
 
-Магазин в моде — физический предмет `base:weaponpart` с `PartType = IgstrelMag` в инвентаре; на оружии слоты динамические: `IgstrelMag1..N` (N = `body.slots.magazine`), `PartType` слота назначается кодом при установке. Магазин универсален в рамках калибра; ёмкость и базовый вес задаются магазином в `IgstrelCalibers.MAG_CAPACITY` / `MAG_BASE_WEIGHT`, вес патронов — `weightPerRound` калибра. Вес магазина в инвентаре = `baseWeight + ammo × weightPerRound` (динамически через `setWeight`/`setActualWeight`).
+Магазин — **отдельная сущность** (реестр `IgstrelMagazineTypes`): физический предмет `base:weaponpart` с `PartType = IgstrelMag` в инвентаре; на оружии слоты динамические: `IgstrelMag1..N` (N = `body.slots.magazine`), `PartType` слота назначается кодом при установке. Калибр задаёт только патрон (`piercingN`, `weightPerRound`, `ammoPrefix`), а магазин — к какому калибру подходит, ёмкость и базовый вес. **В одном калибре может быть сколько угодно магазинов разной ёмкости/веса/цены/иконки.** Вес магазина в инвентаре = `baseWeight + ammo × weightPerRound` (динамически через `setWeight`/`setActualWeight`).
 
 ### 2.1. Новый калибр (например, `RifleD`)
 
-1) `IgstrelCalibers.lua`:
+1) `IgstrelCalibers.lua` (только патрон, без магазина):
 ```lua
 IgstrelCalibers.LIST.RifleD = {
     id = "RifleD",
     nameKey = "IGUI_Igstrel_Caliber_RifleD",
     piercingN = 5,
-    magazineType = "NizshiyIgstrel.IgstrelMagRifleD",
     weightPerRound = 0.03,
     ammoPrefix = "RifleD",
 },
-IgstrelCalibers.MAG_TO_CALIBER["NizshiyIgstrel.IgstrelMagRifleD"] = "RifleD",
-IgstrelCalibers.MAG_CAPACITY["NizshiyIgstrel.IgstrelMagRifleD"] = 3,
-IgstrelCalibers.MAG_BASE_WEIGHT["NizshiyIgstrel.IgstrelMagRifleD"] = 0.4,
 ```
 2) Разреши калибр корпусу в `IgstrelBodies.lua` (например, `IgstrelBodyRifleDual.calibers` добавить `"RifleD"`).
-3) Скрипты в `igstrel_items.txt`: магазин
-```text
-item IgstrelMagRifleD
-{
-    DisplayName = Igstrel Magazine (Rifle D),
-    DisplayCategory = WeaponPart,
-    ItemType = base:weaponpart,
-    Weight = 0.4,
-    Icon = IgstrelMag,
-    MetalValue = 6.0,
-    PartType = IgstrelMag,
-    MountOn = NizshiyIgstrel.IgstrelMk2,
-    Tags = base:hasmetal;base:riflemagazine,
-}
-```
-и 8 патронов по схеме `IgstrelAmmoRifleD<Type>` (`Simple`, `Explosive`, `Incendiary`, `ArmorPiercing`):
+3) Патроны: 8 предметов по схеме `IgstrelAmmoRifleD<Type>` (`Simple`, `Explosive`, `Incendiary`, `ArmorPiercing`):
 ```text
 item IgstrelAmmoRifleDSimple
 {
@@ -195,7 +177,7 @@ item IgstrelAmmoRifleDSimple
 }
 ```
 (остальные три типа — с иконками `IgstrelAmmoExplosive`, `IgstrelAmmoIncendiary`, `IgstrelAmmoArmorPiercing`; `IgstrelAmmo.getItemType` собирает имя как `"NizshiyIgstrel.IgstrelAmmo" .. ammoPrefix .. typeId`, поэтому ID должны точно совпадать).
-4) Иконки: можно переиспользовать `IgstrelMag`, `IgstrelAmmo*`; если нужны свои — создай `Item_...png`.
+4) Магазин для нового калибра (минимум один) — см. §2.3: запись в `IgstrelMagazineTypes`, скрипт предмета, иконка, `ItemName`.
 5) Переводы `ItemName.json` (RU/EN) для магазина и всех 8 патронов; `IG_UI.json` — `IGUI_Igstrel_Caliber_RifleD`.
 6) Если калибр должен переключаться модом — добавь мод-калибр (`caliberId = "RifleD"`, `compatibleBodies`, конфликты/группа `caliber`) и его предмет/иконку/переводы (см. §1).
 7) Каталог станции и лут — по желанию (`IgstrelEconomy.CATALOG`, `NizshiyIgstrel_Distributions.lua`).
@@ -204,9 +186,43 @@ item IgstrelAmmoRifleDSimple
 
 `IgstrelAmmo.TYPES` + `ORDER` (добавить запись с `nameKey`), перевод `IGUI_Igstrel_Ammo_<Type>`, предметы `IgstrelAmmo<Prefix><Type>` для каждого калибра (или только нужных), переводы `ItemName`. Эффекты типов патронов (застревание/урон/поджог/пробитие) пока не подключены к выстрелу — если нужны, логика добавляется в `IgstrelShoot`/`IgstrelHooks` (`OnWeaponHitCharacter`).
 
-### 2.3. Изменение ёмкости/веса магазина
+### 2.3. Новый магазин (в т.ч. второй магазин того же калибра)
 
-Ёмкость и базовый вес задаются по предмету магазина: `IgstrelCalibers.MAG_CAPACITY[itemType]` и `MAG_BASE_WEIGHT[itemType]`. Поменяй значение (например, 3 → 5) — новые и существующие магазины нормализуются под новую ёмкость при следующем `IgstrelMagazines.normalize` (патроны сверх ёмкости обрезаются). Для магазина другой ёмкости в том же калибре заведи отдельный предмет магазина и добавь его в `MAG_TO_CALIBER`/`MAG_CAPACITY`/`MAG_BASE_WEIGHT` (пока в мод-контенте таких нет).
+1) `IgstrelMagazineTypes.lua` — добавь ID в `ORDER` и запись в `LIST` (пример — расширенный магазин на 8 патронов для `Pistol`):
+```lua
+IgstrelMagazineTypes.ORDER = { ..., "IgstrelMagPistolExt", ... }
+IgstrelMagazineTypes.LIST.IgstrelMagPistolExt = {
+    id = "IgstrelMagPistolExt",
+    itemType = "NizshiyIgstrel.IgstrelMagPistolExt",
+    caliberId = "Pistol",      -- к какому калибру подходит
+    capacity = 8,              -- патронов
+    baseWeight = 0.45,         -- кг без патронов
+},
+```
+2) Скрипт предмета в `igstrel_items.txt` (`Weight` = `baseWeight`, `Icon` — имя своей иконки):
+```text
+item IgstrelMagPistolExt
+{
+    DisplayName = Igstrel Magazine (Pistol, Extended),
+    DisplayCategory = WeaponPart,
+    ItemType = base:weaponpart,
+    Weight = 0.45,
+    Icon = IgstrelMagPistolExt,
+    MetalValue = 5.0,
+    PartType = IgstrelMag,
+    MountOn = NizshiyIgstrel.Igstrel,
+    Tags = base:hasmetal;base:pistolmagazine,
+}
+```
+3) Иконка: `common/media/textures/Item_IgstrelMagPistolExt.png`, 32×32 ARGB. Можно сгенерировать готовую иконку (цвет калибра, деления = ёмкость):
+   `powershell -ExecutionPolicy Bypass -File tools/make_mag_icon.ps1 -Name IgstrelMagPistolExt -Color '#F0B450' -Capacity 8 -Style ext`
+   Либо временно поставить `Icon = IgstrelMag` (общая иконка `Item_IgstrelMag.png`).
+4) Переводы `ItemName.json` (RU/EN) для `NizshiyIgstrel.IgstrelMagPistolExt` (в названии удобно указывать калибр и ёмкость: «Магазин игстрела (пистолет, 8)»).
+5) По желанию: `IgstrelEconomy.CATALOG` (цена), `NizshiyIgstrel_Distributions.lua` (лут), debug-подменю «выдать магазин (тест)» подхватит магазин автоматически по калибру.
+
+### 2.4. Изменение ёмкости/веса магазина
+
+Ёмкость и базовый вес задаются записью магазина в `IgstrelMagazineTypes.LIST` (`capacity`, `baseWeight`). Поменяй значение (например, 3 → 5) — новые и существующие магазины нормализуются под новую ёмкость при следующем `IgstrelMagazines.normalize` (патроны сверх ёмкости обрезаются). Для магазина другой ёмкости в том же калибре заведи **отдельную запись** магазина и отдельный предмет (см. §2.3) — калибр трогать не нужно. Старые карты `IgstrelCalibers.MAG_TO_CALIBER` / `MAG_CAPACITY` / `MAG_BASE_WEIGHT` и поле `caliber.magazineType` удалены (их наличие — ошибка `contentCheck`).
 
 ---
 
@@ -336,7 +352,8 @@ item IgstrelBodyRifleLight
 - в логе: `[Igstrel] contentCheck OK errors=0 warnings=0 checkedItems=...`; при проблемах — `contentCheck FAILED ...` и строки `contentCheck error: ...` / `contentCheck warn: ...`;
 - что проверяется:
   - `IgstrelMods.ORDER` ↔ `LIST` (дубли, пропуски, `id`), обязательные поля модов, ссылки `requiresAll`/`requiresAny`/`conflicts` на существующие моды, `exclusiveGroup`, `platforms`/`compatibleBodies`/`compatibleCalibers`, `caliberId` (существует и поддерживается хотя бы одним совместимым корпусом), `hotSwap`/`fieldTool`/`weight`/`stationPrice`, `slotType` (непустая строка; для типизированных слотов — обеспечивается хотя бы одним корпусом), ключи и числа `modifiers` (известные `IgstrelStats.MODIFIER_KEYS`), ключи/булевы значения `grants`, отсутствие удалённых держателей АКБ (`IgstrelModBatteryHolder`, `IgstrelModBatteryHolderII`);
-  - калибры: `nameKey`, `weightPerRound`, `ammoPrefix`, `magazineType` ↔ `MAG_TO_CALIBER`, `MAG_CAPACITY` и `MAG_BASE_WEIGHT` для магазина (целое > 0 / число > 0), существование предмета магазина и его `ItemName`, наличие всех 4 типов патронов по схеме `IgstrelAmmo<ammoPrefix><Type>`, поддержка каждого калибра хотя бы одним корпусом;
+  - калибры: `nameKey`, `weightPerRound`, `ammoPrefix`, отсутствие устаревших `magazineType`/`MAG_TO_CALIBER`/`MAG_CAPACITY`/`MAG_BASE_WEIGHT`, наличие всех 4 типов патронов по схеме `IgstrelAmmo<ammoPrefix><Type>`, поддержка каждого калибра хотя бы одним корпусом, минимум один магазин в `IgstrelMagazineTypes` для каждого калибра;
+  - магазины (`IgstrelMagazineTypes`): `ORDER` ↔ `LIST` (дубли, пропуски, `id`), непустой `itemType` (уникальный среди магазинов, существует в скриптах и имеет `ItemName`), существующий `caliberId`, `capacity` — целое > 0, `baseWeight` > 0;
   - типы патронов: `TYPES` ↔ `ORDER`, `nameKey`;
   - корпуса: `nameKey`, `itemType`, платформа, калибры (существуют), `slots` (неотрицательные целые, обязательны `magazine`/`battery`/`mod`), `rules` (`allowLoadedMagSwap`/`batteryHotSwap` — булевы, `fireModes` — непустой список `Single`/`Auto`), `modifiers` (ключи/числа), `weight` > 0;
   - платформы: `itemType`, `WEAPON_TO_PLATFORM` ↔ `PLATFORMS`, `defaultBody` (существует, та же платформа), `defaultCaliber` поддерживается корпусом, `fixedCaliber`;
@@ -369,7 +386,9 @@ item IgstrelBodyRifleLight
 - Новый типизированный слот навесного (`slotType`) не добавлен в `slots` ни одного корпуса — установка всегда `slot_full`, `contentCheck` выдаст ошибку.
 - У мода нет физического предмета в инвентаре (или `itemType` не совпадает со скриптом) — установка блокируется `missing_item`.
 - Вес в записи мода (`weight`) не совпадает с `Weight` скрипта предмета — формула веса оружия и инвентарь будут расходиться.
-- Забыт `MAG_CAPACITY`/`MAG_BASE_WEIGHT`/`weightPerRound` для нового калибра — `contentCheck` выдаст ошибку, вес/ёмкость будут нулевыми.
+- Забыт `weightPerRound` у калибра или запись магазина в `IgstrelMagazineTypes` (`capacity`/`baseWeight`) — `contentCheck` выдаст ошибку, вес/ёмкость будут нулевыми.
+- Магазин добавлен в `IgstrelMagazineTypes.LIST`, но не в `ORDER`, или наоборот — `contentCheck` выдаст ошибку/предупреждение; не появится в debug-подменю.
+- Второй магазин того же калибра пытаются добавить через `IgstrelCalibers` — старые поля `magazineType`/`MAG_TO_CALIBER`/`MAG_CAPACITY`/`MAG_BASE_WEIGHT` удалены, магазины живут только в `IgstrelMagazineTypes`.
 - Цена/лут добавлены только в один язык/контейнер; лут не проверен на новом мире.
 
 ## 11. Шаблоны
@@ -378,6 +397,7 @@ item IgstrelBodyRifleLight
 - `mod_entry.lua` — запись мода для `IgstrelMods.LIST` (+ напоминание про `ORDER`);
 - `caliber_entry.lua` — калибр, маг/патроны и мод-калибр;
 - `body_entry.lua` — корпус;
+- `magazine_entry.lua` — запись магазина для `IgstrelMagazineTypes` (+ скрипт/иконка/перевод);
 - `item_scripts.txt` — скрипты предметов (мод/навесное, магазин, патроны, АКБ, корпус, станция);
 - `translations.txt` — ключи `ItemName.json` и `IG_UI.json` для RU/EN;
 - `templates/README.md` — порядок работы и список плейсхолдеров.
