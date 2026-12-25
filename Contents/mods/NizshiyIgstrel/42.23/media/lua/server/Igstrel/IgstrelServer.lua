@@ -944,8 +944,13 @@ function IgstrelServer.dispatchCommand(player, command, args)
             return false, "weapon_not_found"
         end
         local state = IgstrelState.normalize(weapon)
-        local caliber = IgstrelCalibers.get(state and state.caliberId)
-        local magazineType = (caliber and caliber.magazineType) or (args and args.magType)
+        local magazineType = args and args.magType
+        if not magazineType and state then
+            local defs = IgstrelMagazineTypes.listByCaliber(state.caliberId)
+            if #defs > 0 then
+                magazineType = defs[1].itemType
+            end
+        end
         if not magazineType then
             return false, "no_magazine_type"
         end

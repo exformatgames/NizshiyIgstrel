@@ -1,4 +1,6 @@
 -- Nizshiy: Igstrel - magazines as physical items (schema v2: N body slots).
+-- Magazine definitions (caliber compatibility, capacity, base weight) live in
+-- IgstrelMagazineTypes.lua; a caliber may have several magazines.
 -- Magazine item state lives in item:getModData().Igstrel:
 --   { version = 1, caliberId, ammoType, ammo, capacity, baseWeight }
 -- Dynamic PartType slots on the weapon: "IgstrelMag1" .. "IgstrelMagN"
@@ -8,6 +10,7 @@
 
 require "Igstrel/IgstrelConfig"
 require "Igstrel/IgstrelCalibers"
+require "Igstrel/IgstrelMagazineTypes"
 require "Igstrel/IgstrelAmmo"
 require "Igstrel/IgstrelState"
 require "Igstrel/IgstrelBodies"
@@ -65,22 +68,28 @@ function IgstrelMagazines.isMagazine(item)
     if not fullType then
         return false
     end
-    return IgstrelCalibers.MAG_TO_CALIBER[fullType] ~= nil
+    return IgstrelMagazineTypes.getByItemType(fullType) ~= nil
 end
 
-function IgstrelMagazines.getCaliber(item)
+-- Magazine definition from IgstrelMagazineTypes for an inventory item.
+function IgstrelMagazines.getDefinition(item)
     local fullType = itemFullType(item)
     if not fullType then
         return nil
     end
-    return IgstrelCalibers.MAG_TO_CALIBER[fullType]
+    return IgstrelMagazineTypes.getByItemType(fullType)
+end
+
+function IgstrelMagazines.getCaliber(item)
+    local def = IgstrelMagazines.getDefinition(item)
+    return def and def.caliberId or nil
 end
 
 local function defaultData(item)
-    local fullType = itemFullType(item)
-    local caliberId = fullType and IgstrelCalibers.MAG_TO_CALIBER[fullType] or nil
-    local capacity = fullType and IgstrelCalibers.MAG_CAPACITY[fullType] or 0
-    local baseWeight = fullType and IgstrelCalibers.MAG_BASE_WEIGHT[fullType] or nil
+    local def = IgstrelMagazines.getDefinition(item)
+    local caliberId = def and def.caliberId or nil
+    local capacity = def and def.capacity or 0
+    local baseWeight = def and def.baseWeight or nil
     if baseWeight == nil then
         local ok, value = pcall(function()
             return item:getWeight()

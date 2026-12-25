@@ -9,6 +9,7 @@
 require "Igstrel/IgstrelConfig"
 require "Igstrel/IgstrelMods"
 require "Igstrel/IgstrelCalibers"
+require "Igstrel/IgstrelMagazineTypes"
 require "Igstrel/IgstrelAmmo"
 require "Igstrel/IgstrelBodies"
 require "Igstrel/IgstrelEconomy"
@@ -330,22 +331,6 @@ function IgstrelContent.validate()
         if type(caliber.ammoPrefix) ~= "string" or caliber.ammoPrefix == "" then
             addIssue(issues, "error", context .. ": missing ammoPrefix")
         end
-        checkItem(issues, caliber.magazineType, context .. " magazine")
-        checkItemName(caliber.magazineType)
-        if IgstrelCalibers.MAG_TO_CALIBER[caliber.magazineType] ~= caliberId then
-            addIssue(issues, "error", context .. ": MAG_TO_CALIBER does not map " .. tostring(caliber.magazineType)
-                .. " back to " .. tostring(caliberId))
-        end
-        local capacity = IgstrelCalibers.MAG_CAPACITY[caliber.magazineType]
-        if type(capacity) ~= "number" or capacity <= 0 or capacity ~= math.floor(capacity) then
-            addIssue(issues, "error", context .. ": MAG_CAPACITY must be a positive integer for "
-                .. tostring(caliber.magazineType))
-        end
-        local baseWeight = IgstrelCalibers.MAG_BASE_WEIGHT[caliber.magazineType]
-        if type(baseWeight) ~= "number" or baseWeight <= 0 then
-            addIssue(issues, "error", context .. ": MAG_BASE_WEIGHT must be a positive number for "
-                .. tostring(caliber.magazineType))
-        end
         for _, ammoTypeId in ipairs(IgstrelAmmo.ORDER) do
             local ammoItem = IgstrelAmmo.getItemType(caliberId, ammoTypeId)
             if not ammoItem then
@@ -356,33 +341,6 @@ function IgstrelContent.validate()
             end
         end
     end
-    for magType, caliberId in pairs(IgstrelCalibers.MAG_TO_CALIBER) do
-        local caliber = IgstrelCalibers.LIST[caliberId]
-        if not caliber then
-            addIssue(issues, "error", "MAG_TO_CALIBER: " .. tostring(magType) .. " references unknown caliber " .. tostring(caliberId))
-        elseif caliber.magazineType ~= magType then
-            addIssue(issues, "error", "MAG_TO_CALIBER: " .. tostring(magType) .. " differs from caliber.magazineType")
-        end
-        checkItem(issues, magType, "magazine item " .. tostring(magType))
-        checkItemName(magType)
-        if IgstrelCalibers.MAG_CAPACITY[magType] == nil then
-            addIssue(issues, "error", "MAG_CAPACITY: missing entry for " .. tostring(magType))
-        end
-        if IgstrelCalibers.MAG_BASE_WEIGHT[magType] == nil then
-            addIssue(issues, "error", "MAG_BASE_WEIGHT: missing entry for " .. tostring(magType))
-        end
-    end
-    for magType in pairs(IgstrelCalibers.MAG_CAPACITY) do
-        if not IgstrelCalibers.MAG_TO_CALIBER[magType] then
-            addIssue(issues, "error", "MAG_CAPACITY: " .. tostring(magType) .. " is not in MAG_TO_CALIBER")
-        end
-    end
-    for magType in pairs(IgstrelCalibers.MAG_BASE_WEIGHT) do
-        if not IgstrelCalibers.MAG_TO_CALIBER[magType] then
-            addIssue(issues, "error", "MAG_BASE_WEIGHT: " .. tostring(magType) .. " is not in MAG_TO_CALIBER")
-        end
-    end
-
     -- ===================== Ammo types =====================
     local ammoOrderSeen = {}
     for _, typeId in ipairs(IgstrelAmmo.ORDER) do
