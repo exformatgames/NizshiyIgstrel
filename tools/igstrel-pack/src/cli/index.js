@@ -6,20 +6,32 @@ import { parseArgs } from "node:util";
 import { compilePack, validatePack } from "../core/compile.js";
 import { countIssues, error, formatIssue, formatIssues } from "../core/diagnostics.js";
 import { ITEM_TYPE_INFO, SUPPORTED_TYPES } from "../core/schema.js";
-import { createAssetReader, findDefaultOutDir, readJsonFile, writeCompiledFiles } from "./io.js";
+import { readBaseFacts } from "./base.js";
+import { createAssetReader, findDefaultOutDir, readJsonFile } from "./io.js";
+import { applyRebuildPlan, planRebuild, summarizePlan } from "./sync.js";
 
 const USAGE = [
     "igstrel-pack — компилятор контент-паков для «Низший: Игстрел»",
     "",
     "Команды:",
-    "  validate <pack.json> [--json]            проверить pack.json и иконки",
-    "  compile <pack.json> [--out <dir>] [--json]  собрать мод-пак",
-    "  list-types [--json]                      доступные типы деталей",
+    "  validate <pack.json> [--base <dir>] [--json]             проверить pack.json и иконки",
+    "  compile <pack.json> [--out <dir>] [--dry-run] [--base <dir>] [--json]",
+    "                                                           собрать мод-пак",
+    "  list-types [--json]                                     доступные типы деталей",
     "",
     "Для compile --out задаёт корень мода (папку с 42.23/ и common/).",
     "Без --out папка ищется как Contents/mods/<PackId> вверх от pack.json.",
-    "Плейсхолдеры <...> — обязательные аргументы.",
+    "--dry-run показывает добавленные/изменённые/удалённые файлы и ничего не пишет.",
+    "--base <dir> дополнительно сверяет коллизии с реальными файлами базы.",
 ].join("\n");
+
+const OPTION_DEFINITIONS = {
+    out: { type: "string" },
+    base: { type: "string" },
+    json: { type: "boolean" },
+    "dry-run": { type: "boolean" },
+    help: { type: "boolean", short: "h" },
+};
 
 function printUsage(stream = process.stdout) {
     stream.write(`${USAGE}\n`);
@@ -53,6 +65,17 @@ function loadAssetReader(packFile) {
     return createAssetReader(path.dirname(packFile));
 }
 
+function loadOptionalBase(values, issues) {
+    if (values.base === undefined) {
+        return null;
+    }
+    const loaded = readBaseFacts(values.base);
+    for (const entry of loaded.issues) {
+        issues.push(entry);
+    }
+    return loaded.facts;
+}
+
 function reportValidation(packFile, issues, asJson) {
     const counts = countIssues(issues);
     const ok = counts.errors === 0;
@@ -73,9 +96,58 @@ function commandValidate(positionals, values) {
     const loaded = loadPack(positionals[0]);
     const issues = [...loaded.issues];
     if (loaded.issues.length === 0) {
-        issues.push(...validatePack(loaded.value, { readAsset: loadAssetReader(loaded.absolute) }));
+        let baseFacts = null;
+        if (values.base !== undefined) {
+            const baseResult = readBaseFacts(values.base);
+            issues.push(...baseResult.issues);
+            baseFacts = baseResult.facts;
+        }
+        issues.push(...validatePack(loaded.value, {
+            readAsset: loadAssetReader(loaded.absolute),
+            baseFacts,
+        }));
     }
     return reportValidation(loaded.absolute, issues, Boolean(values.json));
+}
+
+function reportCompileFailure(packFile, issues, values, outDir = undefined, exitCode = 1) {
+    const counts = countIssues(issues);
+    if (values.json) {
+        const payload = {
+            ok: false,
+            command: "compile",
+            dryRun: Boolean(values["dry-run"]),
+            pack: packFile,
+            summary: counts,
+            issues,
+        };
+        if (outDir !== undefined) {
+            payload.outDir = outDir;
+        }
+        emitJson(payload);
+    } else {
+        printIssues(issues);
+        process.stdout.write(
+            `Сборка: ошибок ${counts.errors}, предупреждений ${counts.warnings}. `
+            + "Файлы не записаны.\n",
+        );
+    }
+    return exitCode;
+}
+
+function printChangeList(summary, stream = process.stdout) {
+    for (const entry of summary.added) {
+        stream.write(`+ ${entry}\n`);
+    }
+    for (const entry of summary.changed) {
+        stream.write(`~ ${entry}\n`);
+    }
+    for (const entry of summary.removed) {
+        stream.write(`- ${entry}\n`);
+    }
+    if (summary.added.length === 0 && summary.changed.length === 0 && summary.removed.length === 0) {
+        stream.write("Изменений нет.\n");
+    }
 }
 
 function commandCompile(positionals, values) {
@@ -83,28 +155,28 @@ function commandCompile(positionals, values) {
         process.stderr.write("compile: нужен ровно один путь к pack.json.\n");
         return 2;
     }
+    const dryRun = Boolean(values["dry-run"]);
     const loaded = loadPack(positionals[0]);
+    const preIssues = [...loaded.issues];
     if (loaded.issues.length > 0) {
-        const count = countIssues(loaded.issues);
-        if (values.json) {
-            emitJson({ ok: false, command: "compile", pack: loaded.absolute, summary: count, issues: loaded.issues });
-        } else {
-            printIssues(loaded.issues);
-            process.stdout.write(`Сборка: ошибок ${count.errors}, предупреждений ${count.warnings}. Файлы не записаны.\n`);
-        }
-        return 1;
+        return reportCompileFailure(loaded.absolute, preIssues, values);
     }
 
-    const compiled = compilePack(loaded.value, { readAsset: loadAssetReader(loaded.absolute) });
-    const counts = countIssues(compiled.issues);
-    if (counts.errors > 0) {
-        if (values.json) {
-            emitJson({ ok: false, command: "compile", pack: loaded.absolute, summary: counts, issues: compiled.issues });
-        } else {
-            printIssues(compiled.issues);
-            process.stdout.write(`Сборка: ошибок ${counts.errors}, предупреждений ${counts.warnings}. Файлы не записаны.\n`);
+    let baseFacts = null;
+    if (values.base !== undefined) {
+        const baseResult = readBaseFacts(values.base);
+        baseFacts = baseResult.facts;
+        if (baseResult.issues.length > 0) {
+            return reportCompileFailure(loaded.absolute, baseResult.issues, values);
         }
-        return 1;
+    }
+
+    const compiled = compilePack(loaded.value, {
+        readAsset: loadAssetReader(loaded.absolute),
+        baseFacts,
+    });
+    if (countIssues(compiled.issues).errors > 0) {
+        return reportCompileFailure(loaded.absolute, compiled.issues, values);
     }
 
     const outDir = values.out !== undefined
@@ -113,33 +185,77 @@ function commandCompile(positionals, values) {
     if (outDir === null) {
         const issue = error("out_dir_not_found", "--out",
             "Не найдена папка Contents/mods выше pack.json. Укажите --out <папка мода>.");
-        if (values.json) {
-            emitJson({ ok: false, command: "compile", pack: loaded.absolute, issues: [issue] });
-        } else {
-            process.stdout.write(`${formatIssue(issue)}\n`);
-        }
-        return 2;
+        return reportCompileFailure(loaded.absolute, [issue], values, undefined, 2);
     }
 
-    const stats = writeCompiledFiles(outDir, compiled.files);
+    let planResult;
+    try {
+        planResult = planRebuild(outDir, compiled.files, compiled.manifest.packId);
+    } catch (cause) {
+        return reportCompileFailure(loaded.absolute, [
+            ...compiled.issues,
+            error("output_plan_error", outDir, `Не удалось построить план пересборки: ${cause.message}`),
+        ], values, outDir);
+    }
+
+    const issues = [...compiled.issues, ...planResult.issues];
+    if (countIssues(issues).errors > 0 || planResult.plan === null) {
+        if (planResult.plan === null && !issues.some((entry) => entry.severity === "error")) {
+            issues.push(error("output_plan_error", outDir, "Не удалось построить план пересборки."));
+        }
+        return reportCompileFailure(loaded.absolute, issues, values, outDir);
+    }
+
+    const plan = planResult.plan;
+    const changes = summarizePlan(plan);
+    const counts = countIssues(issues);
+    if (!dryRun) {
+        try {
+            applyRebuildPlan(plan);
+        } catch (cause) {
+            return reportCompileFailure(loaded.absolute, [
+                ...issues,
+                error("output_write_error", outDir, `Ошибка записи: ${cause.message}`),
+            ], values, outDir);
+        }
+    }
+
+    const added = changes.added.length;
+    const changed = changes.changed.length;
+    const unchanged = changes.unchanged.length;
+    const removed = changes.removed.length;
     if (values.json) {
         emitJson({
             ok: true,
             command: "compile",
+            dryRun,
             pack: loaded.absolute,
             outDir,
-            fileCount: stats.total,
-            changed: stats.changed,
-            unchanged: stats.unchanged,
+            fileCount: plan.outputs.length,
+            added,
+            changed,
+            unchanged,
+            removed,
+            files: changes,
             summary: counts,
-            issues: compiled.issues,
+            issues,
         });
     } else {
-        printIssues(compiled.issues);
-        process.stdout.write(
-            `Собрано файлов: ${stats.total}; изменено: ${stats.changed}, без изменений: ${stats.unchanged}.\n`
-            + `Папка мода: ${outDir}\n`,
-        );
+        printIssues(issues);
+        printChangeList(changes);
+        if (dryRun) {
+            process.stdout.write(
+                `Dry-run: файлов ${plan.outputs.length}; будет добавлено ${added}, изменено ${changed}, `
+                + `без изменений ${unchanged}, удалено ${removed}. Файлы не записывались.\n`
+                + `Папка мода: ${outDir}\n`,
+            );
+        } else {
+            process.stdout.write(
+                `Собрано файлов: ${plan.outputs.length}; добавлено ${added}, изменено ${changed}, `
+                + `без изменений ${unchanged}, удалено ${removed}.\n`
+                + `Папка мода: ${outDir}\n`,
+            );
+        }
     }
     return 0;
 }
@@ -181,11 +297,7 @@ export function main(argv) {
         parsed = parseArgs({
             args: argv.slice(1),
             allowPositionals: true,
-            options: {
-                out: { type: "string" },
-                json: { type: "boolean" },
-                help: { type: "boolean", short: "h" },
-            },
+            options: OPTION_DEFINITIONS,
         });
     } catch (cause) {
         process.stderr.write(`${cause.message}\n\n`);

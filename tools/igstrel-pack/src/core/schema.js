@@ -916,6 +916,8 @@ function preparePackInternal(input, options) {
     const issues = [];
     const contract = options.contract ?? BASE_CONTRACT;
     const readAsset = typeof options.readAsset === "function" ? options.readAsset : () => null;
+    const baseFacts = options.baseFacts ?? null;
+    const factList = (key) => (Array.isArray(baseFacts?.[key]) ? baseFacts[key] : []);
 
     if (!isPlainObject(input)) {
         issues.push(error("invalid_pack", "$", "Корень pack.json должен быть JSON-объектом."));
@@ -1084,7 +1086,7 @@ function preparePackInternal(input, options) {
     const ammoTypeParts = parts.filter((part) => part.type === "ammoType");
 
     // ===================== entity IDs and cross-references =====================
-    const baseEntityIds = new Set(contract.entityIds);
+    const baseEntityIds = new Set([...contract.entityIds, ...factList("entityIds")]);
     const seenEntityIds = new Map();
     for (const part of parts) {
         if (part.type === "battery") {
@@ -1196,8 +1198,8 @@ function preparePackInternal(input, options) {
     // ===================== physical items =====================
     const physicalItems = [];
     const physicalById = new Map();
-    const baseItemTypes = new Set(contract.itemTypes);
-    const baseIcons = new Set(contract.icons);
+    const baseItemTypes = new Set([...contract.itemTypes, ...factList("itemTypes")]);
+    const baseIcons = new Set([...contract.icons, ...factList("icons")]);
 
     function addPhysical(item) {
         if (!ID_PATTERN.test(item.id)) {
@@ -1219,7 +1221,10 @@ function preparePackInternal(input, options) {
         physicalItems.push(item);
     }
 
-    const claimedCapacities = new Set(Object.values(contract.batteryCapacities));
+    const claimedCapacities = new Set([
+        ...Object.values(contract.batteryCapacities),
+        ...factList("capacities").filter((value) => typeof value === "number"),
+    ]);
     for (const part of parts) {
         const params = part.params;
         if (part.type === "mod") {
@@ -1381,7 +1386,7 @@ function preparePackInternal(input, options) {
     }
 
     // ===================== catalog / icon reuse =====================
-    const baseCatalog = new Set(contract.catalogItemTypes);
+    const baseCatalog = new Set([...contract.catalogItemTypes, ...factList("catalogItemTypes")]);
     const seenCatalog = new Set();
     for (const item of physicalItems) {
         if (item.price === undefined) {
