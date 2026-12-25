@@ -651,7 +651,7 @@ function IgstrelServer.dispatchCommand(player, command, args)
             critDamagePercent = 10,
             knockdownPercent = 10,
         }
-        local effective = IgstrelStats.computeEffective(base, testMods)
+        local effective = IgstrelStats.computeEffective(base, IgstrelStats.collectModifiers(nil, testMods))
         IgstrelStats.applyEffective(weapon, effective)
         log("statsTest applied"
             .. " recoil=" .. tostring(base.recoilDelay) .. "->" .. tostring(weapon:getRecoilDelay())

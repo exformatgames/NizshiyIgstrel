@@ -385,7 +385,7 @@ function IgstrelStats.setWeaponExtraWeight(weapon, extra)
     local ok = pcall(function()
         local part = weapon:getWeaponPart(IgstrelStats.WEIGHT_PART_TYPE)
         if not part and extra > 0 then
-            part = InventoryItemFactory.CreateItem(IgstrelStats.WEIGHT_CARRIER_ITEM)
+            part = instanceItem(IgstrelStats.WEIGHT_CARRIER_ITEM)
             if part then
                 weapon:setWeaponPart(part)
             end
