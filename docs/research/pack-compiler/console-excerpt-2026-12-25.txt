@@ -1,0 +1,47 @@
+LOG  : Mod          f:0> loading IgstrelPackRifleD
+LOG  : Mod          f:0> mod "IgstrelPackRifleD" overrides media/lua/shared/translate/en/ig_ui.json
+LOG  : Mod          f:0> mod "IgstrelPackRifleD" overrides media/lua/shared/translate/en/itemname.json
+LOG  : Mod          f:0> mod "IgstrelPackRifleD" overrides media/lua/shared/translate/ru/ig_ui.json
+LOG  : Mod          f:0> mod "IgstrelPackRifleD" overrides media/lua/shared/translate/ru/itemname.json
+LOG  : Lua          f:0> [Igstrel] packs applied=1 skipped=0
+LOG  : Lua          f:0> [Igstrel] hooks installed isClient=false isServer=false
+LOG  : Lua          f:0> [Igstrel] client lua-load ok mod=NizshiyIgstrel version=2 isClient=false isServer=false
+LOG  : Lua          f:0> [Igstrel] server lua-load ok mod=NizshiyIgstrel version=2 isClient=false isServer=false
+LOG  : Lua          f:0> [Igstrel] contentCheck OK errors=0 warnings=0 checkedItems=55
+LOG  : Lua          f:1012> [Igstrel] debugGiveCredits amount=1000 credits=3500
+LOG  : Lua          f:1285> [Igstrel] debugGiveCredits amount=1000 credits=4500
+LOG  : Lua          f:2058> [Igstrel] debugGiveStation type=NizshiyIgstrel.IgstrelStation id=477597581
+LOG  : Lua          f:2550> [Igstrel] placeStation x=2151 y=6091 z=1
+LOG  : Lua          f:2799> [Igstrel] station window open x=2151 y=6091 z=1
+LOG  : Lua          f:7778> [Igstrel] stationBuy item=NizshiyIgstrel.IgstrelBodyRifleD ok=true reason=ok price=240 credits=4260
+LOG  : Lua          f:8705> [Igstrel] stationBuy item=NizshiyIgstrel.IgstrelModCaliberRifleD ok=true reason=ok price=180 credits=4080
+LOG  : Lua          f:9445> [Igstrel] stationBuy item=NizshiyIgstrel.IgstrelMagRifleD ok=true reason=ok price=70 credits=4010
+LOG  : Lua          f:10704> [Igstrel] stationBuy item=NizshiyIgstrel.IgstrelAmmoRifleDSimple ok=true reason=ok price=3 credits=4007
+LOG  : Lua          f:12331> [Igstrel] stationSell ok=true reason=ok price=300 credits=4307
+LOG  : Lua          f:13096> [Igstrel] stationSell ok=true reason=ok price=90 credits=4397
+LOG  : Lua          f:14453> [Igstrel] stationSell ok=true reason=ok price=120 credits=4517
+LOG  : Lua          f:15092> [Igstrel] stationBuy item=NizshiyIgstrel.IgstrelAmmoRifleDPackSpecial ok=true reason=ok price=12 credits=4505
+LOG  : Lua          f:20575> [Igstrel] stationBuy item=NizshiyIgstrel.IgstrelModCaliberRifleD ok=true reason=ok price=180 credits=4325
+LOG  : Lua          f:25579> [Igstrel] stationBuy item=NizshiyIgstrel.IgstrelBattery60 ok=true reason=ok price=240 credits=4085
+LOG  : Lua          f:31295> [Igstrel] stationBuy item=NizshiyIgstrel.IgstrelBodyRifleD ok=true reason=ok price=240 credits=3845
+LOG  : Lua          f:32467> [Igstrel] stationBuy item=NizshiyIgstrel.IgstrelModCaliberRifleD ok=true reason=ok price=180 credits=3665
+LOG  : Lua          f:34238> [Igstrel] stationSell ok=true reason=ok price=90 credits=3755
+LOG  : Lua          f:35539> [Igstrel] stationBuy item=NizshiyIgstrel.IgstrelMk2 ok=true reason=ok price=600 credits=3155
+LOG  : Lua          f:36695> [Igstrel] stationSwapBody weapon=NizshiyIgstrel.IgstrelMk2 body=IgstrelBodyRifleD ok=true reason=ok detail=nil cost=30 credits=3125
+LOG  : Lua          f:37327> [Igstrel] mods window open weapon=NizshiyIgstrel.IgstrelMk2 mode=station width=680 height=560
+LOG  : Lua          f:40967> [Igstrel] stationModAction weapon=NizshiyIgstrel.IgstrelMk2 mod=IgstrelModCaliberRifleD action=install ok=true reason=ok detail=nil cost=100 credits=3025
+LOG  : Lua          f:46461> [Igstrel] stationLoadMag mag=NizshiyIgstrel.IgstrelMagRifleD type=Simple loaded=4 created=3 cost=16 reason=ok credits=3009
+LOG  : Lua          f:48269> [Igstrel] swapMag weapon=NizshiyIgstrel.IgstrelMk2 slot=IgstrelMag1 mag=NizshiyIgstrel.IgstrelMagRifleD ammo=4/4 ammoType=Simple
+LOG  : Lua          f:51279> [Igstrel] shot weapon=NizshiyIgstrel.IgstrelMk2 slot=IgstrelMag1 ammoType=Simple ammoLeft=3/4 cost=100 alloc={builtin:100} builtin=2900/3000 fireMode=Single magSelection=slot activeMagSlot=1 cycleNextSlot=1
+LOG  : Lua          f:51279> [Igstrel] hit attacker=IsoPlayer{  Name:null,  ID:15 } target=IsoZombie{  Name:null,  ID:141  StateFlags:zombie.popman.ZombieStateFlags{ { Initialized, CanWalk }}} damage=5.314370155334473 weapon=NizshiyIgstrel.IgstrelMk2
+LOG  : Lua          f:51634> [Igstrel] shot weapon=NizshiyIgstrel.IgstrelMk2 slot=IgstrelMag1 ammoType=Simple ammoLeft=2/4 cost=100 alloc={builtin:100} builtin=2800/3000 fireMode=Single magSelection=slot activeMagSlot=1 cycleNextSlot=1
+LOG  : Lua          f:51634> [Igstrel] hit attacker=IsoPlayer{  Name:null,  ID:15 } target=IsoZombie{  Name:null,  ID:57  StateFlags:zombie.popman.ZombieStateFlags{ { Initialized, CanWalk, CanCrawlUnderVehicle }}} damage=4.311607360839844 weapon=NizshiyIgstrel.IgstrelMk2
+LOG  : Lua          f:51909> [Igstrel] shot weapon=NizshiyIgstrel.IgstrelMk2 slot=IgstrelMag1 ammoType=Simple ammoLeft=1/4 cost=100 alloc={builtin:100} builtin=2700/3000 fireMode=Single magSelection=slot activeMagSlot=1 cycleNextSlot=1
+LOG  : Lua          f:51909> [Igstrel] hit attacker=IsoPlayer{  Name:null,  ID:15 } target=IsoZombie{  Name:null,  ID:157  StateFlags:zombie.popman.ZombieStateFlags{ { Initialized, CanWalk }}} damage=0.08618167787790298 weapon=NizshiyIgstrel.IgstrelMk2
+LOG  : Lua          f:52375> [Igstrel] shot weapon=NizshiyIgstrel.IgstrelMk2 slot=IgstrelMag1 ammoType=Simple ammoLeft=0/4 cost=100 alloc={builtin:100} builtin=2600/3000 fireMode=Single magSelection=slot activeMagSlot=1 cycleNextSlot=1
+LOG  : Lua          f:52375> [Igstrel] hit attacker=IsoPlayer{  Name:null,  ID:15 } target=IsoZombie{  Name:null,  ID:157  StateFlags:zombie.popman.ZombieStateFlags{ { Initialized, CanWalk }}} damage=0.0690264031291008 weapon=NizshiyIgstrel.IgstrelMk2
+LOG  : Lua          f:52593> [Igstrel] canShoot=false weapon=NizshiyIgstrel.IgstrelMk2 reason=empty_magazine
+LOG  : Lua          f:52675> [Igstrel] canShoot=false weapon=NizshiyIgstrel.IgstrelMk2 reason=empty_magazine
+LOG  : Lua          f:52943> [Igstrel] swapMagByR weapon=NizshiyIgstrel.IgstrelMk2 slot=IgstrelMag1 reason=detached mag=none ammo=0
+LOG  : Lua          f:53159> [Igstrel] canShoot=false weapon=NizshiyIgstrel.IgstrelMk2 reason=no_magazine
+LOG  : Lua          f:53251> [Igstrel] canShoot=false weapon=NizshiyIgstrel.IgstrelMk2 reason=no_magazine

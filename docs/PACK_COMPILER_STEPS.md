@@ -201,6 +201,17 @@
     `module NizshiyIgstrel`, из-за чего не загружался ни один предмет пака.
     Исправлено: заголовок в `/* ... */`; проверено парсером `projectzomboid.jar`.
   - Пак пересобран (`compile`), старая неверная папка перевода удалена
-    манифестом; Node-тесты 67/67, Kahlua-загрузчик 16/16. Игровой прогон
-    приёмочного чек-листа (торговля, установка, смена корпуса/калибра/АКБ,
-    save/load, затем MP) — следующий шаг.
+    манифестом; Node-тесты 67/67, Kahlua-загрузчик 16/16.
+- **25.12.2026 — шаг 5, SP-прогон приёмочного пака в игре пройден** (выдержка
+  лога — [`research/pack-compiler/console-excerpt-2026-12-25.txt`](research/pack-compiler/console-excerpt-2026-12-25.txt)).
+  Подтверждено по `console.txt`: `packs applied=1 skipped=0`,
+  `contentCheck OK errors=0 warnings=0 checkedItems=55`, ошибок Lua по моду нет.
+  На станции: покупка `IgstrelBodyRifleD`, `IgstrelModCaliberRifleD`,
+  `IgstrelMagRifleD`, `IgstrelAmmoRifleDSimple`, `IgstrelAmmoRifleDPackSpecial`,
+  `IgstrelBattery60`, продажа; `stationSwapBody` на `IgstrelBodyRifleD` ok;
+  установка мода-калибра ok (`stationModAction ... action=install cost=100`);
+  снаряжение магазина `IgstrelMagRifleD` (4 патрона Simple, `cost=16`);
+  `swapMag` и 4 выстрела (патроны 4→0, попадания); `empty_magazine`;
+  R-снятие магазина (`swapMagByR`) → `no_magazine`. Осталось проверить:
+  лут пака в новом мире, установку/расход новой АКБ 60 на оружии, save/load
+  и MP (второй клиент).
