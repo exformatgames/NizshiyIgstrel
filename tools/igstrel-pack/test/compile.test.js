@@ -18,10 +18,10 @@ import {
 
 const EXPECTED_PATHS = [
     "42.23/media/lua/shared/IgstrelPacks/IgstrelPackCoils.lua",
-    "42.23/media/lua/shared/Translate/EN/IgstrelPackCoils_IG_UI.json",
-    "42.23/media/lua/shared/Translate/EN/IgstrelPackCoils_ItemName.json",
-    "42.23/media/lua/shared/Translate/RU/IgstrelPackCoils_IG_UI.json",
-    "42.23/media/lua/shared/Translate/RU/IgstrelPackCoils_ItemName.json",
+    "42.23/media/lua/shared/Translate/EN/IG_UI.json",
+    "42.23/media/lua/shared/Translate/EN/ItemName.json",
+    "42.23/media/lua/shared/Translate/RU/IG_UI.json",
+    "42.23/media/lua/shared/Translate/RU/ItemName.json",
     "42.23/media/scripts/IgstrelPackCoils_items.txt",
     "42.23/mod.info",
     "42.23/poster.png",
@@ -42,10 +42,10 @@ test("generated text files match reviewed snapshots", () => {
     const result = compilePack(readExamplePack());
     const snapshotPaths = [
         "42.23/media/lua/shared/IgstrelPacks/IgstrelPackCoils.lua",
-        "42.23/media/lua/shared/Translate/EN/IgstrelPackCoils_IG_UI.json",
-        "42.23/media/lua/shared/Translate/EN/IgstrelPackCoils_ItemName.json",
-        "42.23/media/lua/shared/Translate/RU/IgstrelPackCoils_IG_UI.json",
-        "42.23/media/lua/shared/Translate/RU/IgstrelPackCoils_ItemName.json",
+        "42.23/media/lua/shared/Translate/EN/IG_UI.json",
+        "42.23/media/lua/shared/Translate/EN/ItemName.json",
+        "42.23/media/lua/shared/Translate/RU/IG_UI.json",
+        "42.23/media/lua/shared/Translate/RU/ItemName.json",
         "42.23/media/scripts/IgstrelPackCoils_items.txt",
         "42.23/mod.info",
     ];
@@ -60,14 +60,14 @@ test("translations escape literal percent and keep both languages", () => {
     assert.equal(escapePercents("C −5%%"), "C −5%%");
     const result = compilePack(readExamplePack());
     const ruUi = JSON.parse(textOf(result,
-        "42.23/media/lua/shared/Translate/RU/IgstrelPackCoils_IG_UI.json"));
+        "42.23/media/lua/shared/Translate/RU/IG_UI.json"));
     const enUi = JSON.parse(textOf(result,
-        "42.23/media/lua/shared/Translate/EN/IgstrelPackCoils_IG_UI.json"));
+        "42.23/media/lua/shared/Translate/EN/IG_UI.json"));
     const descKey = "IGUI_IgstrelPack_IgstrelPackCoils_IgstrelModCoilBalanced_Desc";
     assert.match(ruUi[descKey], /C −5%%\./);
     assert.match(enUi[descKey], /C −5%%\./);
     const itemNames = JSON.parse(textOf(result,
-        "42.23/media/lua/shared/Translate/RU/IgstrelPackCoils_ItemName.json"));
+        "42.23/media/lua/shared/Translate/RU/ItemName.json"));
     assert.equal(itemNames["NizshiyIgstrel.IgstrelModCoilBalanced"], "Мод игстрела: балансир контура");
 });
 

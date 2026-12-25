@@ -275,7 +275,8 @@ list-types [--json]
 
 `%` в тексте пишите как обычно (`−5%`): генератор запишет `%%` для `getText`.
 Уже удвоенный `%%` сохраняется как есть. Файлы лежат в `Translate/RU/` и
-`Translate/EN/` с префиксом `<PackId>_`.
+`Translate/EN/` пака под стандартными именами `ItemName.json` и `IG_UI.json`
+(другие имена PZ не загружает) и содержат только ключи пака.
 
 ## Что генерируется
 
@@ -287,10 +288,10 @@ pack.manifest.json
 42.23/poster.png
 42.23/media/scripts/<PackId>_items.txt
 42.23/media/lua/shared/IgstrelPacks/<PackId>.lua
-42.23/media/lua/shared/Translate/RU/<PackId>_ItemName.json
-42.23/media/lua/shared/Translate/RU/<PackId>_IG_UI.json
-42.23/media/lua/shared/Translate/EN/<PackId>_ItemName.json
-42.23/media/lua/shared/Translate/EN/<PackId>_IG_UI.json
+42.23/media/lua/shared/Translate/RU/ItemName.json
+42.23/media/lua/shared/Translate/RU/IG_UI.json
+42.23/media/lua/shared/Translate/EN/ItemName.json
+42.23/media/lua/shared/Translate/EN/IG_UI.json
 42.23/media/lua/server/Items/<PackId>_Distributions.lua   (если задан loot)
 common/media/textures/Item_<id>.png                       (для не-reuse иконок)
 ```

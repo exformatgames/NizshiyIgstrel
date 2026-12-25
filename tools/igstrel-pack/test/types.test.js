@@ -17,10 +17,10 @@ const RIFLE_KIT_PATH = path.join(packageRoot, "examples", "rifle-kit", "pack.jso
 const DATA_PATH = "42.23/media/lua/shared/IgstrelPacks/IgstrelPackRifleD.lua";
 const SCRIPT_PATH = "42.23/media/scripts/IgstrelPackRifleD_items.txt";
 const LOOT_PATH = "42.23/media/lua/server/Items/IgstrelPackRifleD_Distributions.lua";
-const RU_NAMES = "42.23/media/lua/shared/Translate/RU/IgstrelPackRifleD_ItemName.json";
-const EN_NAMES = "42.23/media/lua/shared/Translate/EN/IgstrelPackRifleD_ItemName.json";
-const RU_UI = "42.23/media/lua/shared/Translate/RU/IgstrelPackRifleD_IG_UI.json";
-const EN_UI = "42.23/media/lua/shared/Translate/EN/IgstrelPackRifleD_IG_UI.json";
+const RU_NAMES = "42.23/media/lua/shared/Translate/RU/ItemName.json";
+const EN_NAMES = "42.23/media/lua/shared/Translate/EN/ItemName.json";
+const RU_UI = "42.23/media/lua/shared/Translate/RU/IG_UI.json";
+const EN_UI = "42.23/media/lua/shared/Translate/EN/IG_UI.json";
 
 function readRifleKit() {
     return JSON.parse(fs.readFileSync(RIFLE_KIT_PATH, "utf8"));

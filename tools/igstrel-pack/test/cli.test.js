@@ -233,7 +233,7 @@ test("rebuild removes stale generated files but keeps foreign files", (t) => {
         "IgstrelPacks", "IgstrelPackCoils.lua"), "utf8");
     assert.equal(lua.includes("IgstrelModCoilBalancedII"), false);
     const names = fs.readFileSync(path.join(outDir, "42.23", "media", "lua", "shared",
-        "Translate", "RU", "IgstrelPackCoils_ItemName.json"), "utf8");
+        "Translate", "RU", "ItemName.json"), "utf8");
     assert.equal(names.includes("IgstrelModCoilBalancedII"), false);
     const manifest = JSON.parse(fs.readFileSync(path.join(outDir, "pack.manifest.json"), "utf8"));
     assert.equal(manifest.files.some((entry) => entry.path === EXTRA_ICON_B), false);

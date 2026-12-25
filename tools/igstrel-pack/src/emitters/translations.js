@@ -41,15 +41,18 @@ export function emitTranslations(model) {
                 ui[ammoTypeNameKey(model.pack, part.id)] = escapePercents(part.name[language]);
             }
         }
+        // PZ Translator loads only the fixed translation file names
+        // (ItemName.json, IG_UI.json, ...) from each mod's Translate folder.
+        // Every mod has its own folder, so keys from different mods merge.
         if (Object.keys(itemNames).length > 0) {
             files.push({
-                path: `42.23/media/lua/shared/Translate/${languageDirs[language]}/${model.pack.id}_ItemName.json`,
+                path: `42.23/media/lua/shared/Translate/${languageDirs[language]}/ItemName.json`,
                 content: json(itemNames),
             });
         }
         if (Object.keys(ui).length > 0) {
             files.push({
-                path: `42.23/media/lua/shared/Translate/${languageDirs[language]}/${model.pack.id}_IG_UI.json`,
+                path: `42.23/media/lua/shared/Translate/${languageDirs[language]}/IG_UI.json`,
                 content: json(ui),
             });
         }

@@ -1,0 +1,9 @@
+name=Игстрел: винтовка D
+id=IgstrelPackRifleD
+author=exformat
+modversion=0.1.0
+versionMin=42.23.0
+description=Пример полного пака: АКБ 60 ед., корпус под калибр D, новый калибр с магазином и патронами, новый тип патрона и мод-калибр.
+description=Full example pack: a 60-unit battery, a Rifle D body, a new caliber with magazine and ammo, a new ammo type and a caliber mod.
+require=NizshiyIgstrel
+poster=poster.png

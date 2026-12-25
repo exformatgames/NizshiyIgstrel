@@ -52,10 +52,10 @@ Contents/mods/<PackId>/
   poster.png                        (генерируется заглушкой, если не задан)
   42.23/media/scripts/<PackId>_items.txt
   42.23/media/lua/shared/IgstrelPacks/<PackId>.lua      ← регистрация данных для базы
-  42.23/media/lua/shared/Translate/RU/<PackId>_ItemName.json
-  42.23/media/lua/shared/Translate/EN/<PackId>_ItemName.json
-  42.23/media/lua/shared/Translate/RU/<PackId>_IG_UI.json
-  42.23/media/lua/shared/Translate/EN/<PackId>_IG_UI.json
+  42.23/media/lua/shared/Translate/RU/ItemName.json
+  42.23/media/lua/shared/Translate/EN/ItemName.json
+  42.23/media/lua/shared/Translate/RU/IG_UI.json
+  42.23/media/lua/shared/Translate/EN/IG_UI.json
   common/media/textures/Item_<Icon>.png                  (выбранные или заглушки)
   pack.manifest.json                                     (служебный, не для игры)
 ```
@@ -95,7 +95,7 @@ IgstrelPacks["<PackId>"] = {
 
 - Скрипты предметов — из `<PackId>_items.txt` (отдельный файл, базу не трогаем).
 - Иконки — из `common/media/textures/` пака (PZ грузит текстуры всех включённых модов); имена `Item_<Icon>.png` должны быть уникальны в рамках всех модов.
-- Переводы — отдельные файлы `<PackId>_ItemName.json` / `<PackId>_IG_UI.json` в `Translate/<lang>/` (PZ склеивает все JSON-файлы в папке переводов по ключам; отдельные имена исключают перезапись базовых файлов).
+- Переводы — только стандартные имена `ItemName.json` / `IG_UI.json` в `Translate/<lang>/` своего пака: `Translator` в PZ читает строго фиксированный список имён файлов из папки каждого мода (другие имена игнорируются), а папки у модов разные, поэтому ключи пака и базы объединяются без перезаписи. В пак попадают только его ключи.
 - `%` в переводах — генератор сам экранирует литеральный `%` в `%%`.
 
 ### 2.3. Правила ID и имён
