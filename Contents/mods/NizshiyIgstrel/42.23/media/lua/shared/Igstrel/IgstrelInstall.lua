@@ -1,14 +1,7 @@
--- Nizshiy: Igstrel - install/remove validation for station/field/electrical modes (Mod-2).
--- Contract (MODIFICATIONS 3 and 5):
---   IgstrelInstall.canInstall(weapon, modId, mode, player) -> ok, reason, detail
---   IgstrelInstall.install(weapon, modId, mode, player)
---   IgstrelInstall.canRemove(weapon, modId, mode, player) -> ok, reason, detail
---   IgstrelInstall.remove(weapon, modId, mode, player)
---   IgstrelInstall.canSwapBody(weapon, newBodyId, mode, player) -> ok, reason, detail
---   IgstrelInstall.canSwapBattery(weapon, holderId, inCombat, player) -> ok, reason
---   IgstrelInstall.attachBattery(player, weapon, slot, batteryItem, inCombat)
---   IgstrelInstall.detachBattery(player, weapon, slot, inCombat)
--- The same functions are also aliased on IgstrelMods / IgstrelEnergy.
+-- Nizshiy: Igstrel - install/remove/swap validation and execution (schema v2).
+-- Mods and attachments are physical items: installing removes the matching item
+-- from the inventory; removing/body swap returns an item to the inventory.
+-- No migration of old state; all state changes are server-side.
 
 require "Igstrel/IgstrelConfig"
 require "Igstrel/IgstrelMods"
@@ -32,6 +25,14 @@ local function listContains(list, value)
     return false
 end
 
+local function toInt(value, default)
+    local n = tonumber(value)
+    if n == nil then
+        return default or 0
+    end
+    return math.floor(n)
+end
+
 local function itemFullType(item)
     if not item or type(item.getFullType) ~= "function" then
         return nil
@@ -43,6 +44,90 @@ local function itemFullType(item)
         return fullType
     end
     return nil
+end
+
+local function setPartType(item, partType)
+    if item and type(item.setPartType) == "function" then
+        pcall(function()
+            item:setPartType(partType)
+        end)
+    end
+end
+
+local function reapplyStats(weapon, state, player)
+    if IgstrelStats == nil then
+        local ok, module = pcall(require, "Igstrel/IgstrelStats")
+        if ok then
+            IgstrelStats = module
+        end
+    end
+    if IgstrelStats and type(IgstrelStats.apply) == "function" then
+        IgstrelStats.apply(weapon, state, nil, player)
+    end
+end
+
+local function scanInventory(container, itemType, depth)
+    if not container or depth > 4 then
+        return nil, nil
+    end
+    local okItems, items = pcall(function()
+        return container:getItems()
+    end)
+    if not okItems or not items then
+        return nil, nil
+    end
+    local size = items:size()
+    for i = 0, size - 1 do
+        local item = items:get(i)
+        if item then
+            if itemFullType(item) == itemType then
+                return item, container
+            end
+            if type(item.getItemContainer) == "function" then
+                local okContainer, subContainer = pcall(function()
+                    return item:getItemContainer()
+                end)
+                if okContainer and subContainer ~= nil then
+                    local found, foundContainer = scanInventory(subContainer, itemType, depth + 1)
+                    if found then
+                        return found, foundContainer
+                    end
+                end
+            end
+        end
+    end
+    return nil, nil
+end
+
+function IgstrelInstall.findInventoryItemByType(player, itemType)
+    if not player or not itemType then
+        return nil, nil
+    end
+    local inventory = player:getInventory()
+    if not inventory then
+        return nil, nil
+    end
+    return scanInventory(inventory, itemType, 0)
+end
+
+local function removeFromContainer(container, item)
+    if not container or not item then
+        return false
+    end
+    container:Remove(item)
+    if type(sendRemoveItemFromContainer) == "function" then
+        pcall(function()
+            sendRemoveItemFromContainer(container, item)
+        end)
+    end
+    return true
+end
+
+local function addItemToInventory(player, itemType)
+    if not player or not itemType then
+        return nil
+    end
+    return player:getInventory():AddItem(itemType)
 end
 
 function IgstrelInstall.getElectricityLevel(player)
@@ -85,45 +170,28 @@ function IgstrelInstall.isElectricalAvailable(player)
     return IgstrelInstall.getElectricityLevel(player) >= IgstrelConfig.ELECTRICAL_LEVEL_THRESHOLD
 end
 
--- Temporary debug/station stand-in until Mod-4 adds physical station objects.
 function IgstrelInstall.isStationModeAvailable(player)
     return IgstrelConfig.DEBUG and IgstrelConfig.STATION_ACCESS_DEBUG
 end
 
--- Combat heuristic (open question MODIFICATIONS 11.5): attacking / starting an
--- attack / aiming counts as "in combat".
+-- Combat heuristic: attacking / starting an attack / aiming counts as in combat.
 function IgstrelInstall.isInCombat(player)
     if not player then
         return false
     end
-    if type(player.isAttacking) == "function" then
-        local ok, value = pcall(function()
-            return player:isAttacking()
-        end)
-        if ok and value then
-            return true
-        end
-    end
-    if type(player.isAttackStarted) == "function" then
-        local ok, value = pcall(function()
-            return player:isAttackStarted()
-        end)
-        if ok and value then
-            return true
-        end
-    end
-    if type(player.isAiming) == "function" then
-        local ok, value = pcall(function()
-            return player:isAiming()
-        end)
-        if ok and value then
-            return true
+    for _, method in ipairs({ "isAttacking", "isAttackStarted", "isAiming" }) do
+        if type(player[method]) == "function" then
+            local ok, value = pcall(function()
+                return player[method](player)
+            end)
+            if ok and value then
+                return true
+            end
         end
     end
     return false
 end
 
--- Mode rules shared by install and remove.
 function IgstrelInstall.canUseMode(mod, mode, player, allowStation)
     if mode == "station" then
         if not allowStation and not IgstrelInstall.isStationModeAvailable(player) then
@@ -217,6 +285,31 @@ local function findConflict(mod, mods)
     return nil
 end
 
+local function countInstalledBySlotType(state, slotType, excludeModId)
+    local count = 0
+    if type(state.mods) ~= "table" then
+        return 0
+    end
+    for modId, installed in pairs(state.mods) do
+        if installed and modId ~= excludeModId then
+            local mod = IgstrelMods.LIST[modId]
+            if mod and IgstrelMods.getSlotType(mod) == slotType then
+                count = count + 1
+            end
+        end
+    end
+    return count
+end
+
+function IgstrelInstall.getSlotLimit(state, slotType)
+    local body = state and IgstrelBodies.get(state.bodyId) or nil
+    if not body then
+        return 0
+    end
+    local slots = IgstrelBodies.getSlots(body)
+    return toInt(slots[slotType], 0)
+end
+
 function IgstrelInstall.canInstall(weapon, modId, mode, player, allowStation)
     if not IgstrelState.isWeapon(weapon) then
         return false, "not_weapon"
@@ -241,6 +334,12 @@ function IgstrelInstall.canInstall(weapon, modId, mode, player, allowStation)
         return false, compatReason, modId
     end
 
+    local slotType = IgstrelMods.getSlotType(mod)
+    local limit = IgstrelInstall.getSlotLimit(state, slotType)
+    if limit <= 0 or countInstalledBySlotType(state, slotType, modId) >= limit then
+        return false, "slot_full", slotType
+    end
+
     local modeOk, modeReason = IgstrelInstall.canUseMode(mod, mode, player, allowStation)
     if not modeOk then
         return false, modeReason, modId
@@ -256,16 +355,22 @@ function IgstrelInstall.canInstall(weapon, modId, mode, player, allowStation)
         return false, "conflict", conflict
     end
 
+    local modItem = IgstrelInstall.findInventoryItemByType(player, mod.itemType)
+    if not modItem then
+        return false, "missing_item", mod.itemType
+    end
+
     return true, "ok"
 end
 
--- Change the weapon caliber and return magazines of other calibers to the inventory
--- (RULES 3: old-caliber magazines stay in the inventory but no longer fit).
+-- Change the weapon caliber and return magazines of other calibers to the inventory.
 function IgstrelInstall.applyCaliber(weapon, state, newCaliberId, player)
     state.caliberId = newCaliberId
     weapon:getModData().Igstrel = state
     if player and IgstrelMagazines and IgstrelMagazines.detachToInventory then
-        for _, slotType in ipairs({ IgstrelMagazines.SLOT_PRIMARY, IgstrelMagazines.SLOT_SECONDARY }) do
+        local count = IgstrelMagazines.getSlotCount(state)
+        for index = 1, count do
+            local slotType = IgstrelConfig.magSlotType(index)
             local mag = IgstrelMagazines.getSlot(weapon, slotType)
             if mag then
                 local data = IgstrelMagazines.peek(mag)
@@ -276,6 +381,7 @@ function IgstrelInstall.applyCaliber(weapon, state, newCaliberId, player)
         end
     end
     weapon:getModData().Igstrel = state
+    reapplyStats(weapon, state, player)
 end
 
 function IgstrelInstall.install(weapon, modId, mode, player, allowStation)
@@ -287,15 +393,24 @@ function IgstrelInstall.install(weapon, modId, mode, player, allowStation)
     if not state then
         return false, "no_state"
     end
+    local mod = IgstrelMods.LIST[modId]
+    if not mod then
+        return false, "unknown_mod"
+    end
+    local modItem, container = IgstrelInstall.findInventoryItemByType(player, mod.itemType)
+    if not modItem then
+        return false, "missing_item", mod.itemType
+    end
     if type(state.mods) ~= "table" then
         state.mods = {}
     end
     state.mods[modId] = true
+    removeFromContainer(container, modItem)
     weapon:getModData().Igstrel = state
-    local mod = IgstrelMods.LIST[modId]
-    if mod and mod.caliberId then
+    if mod.caliberId then
         IgstrelInstall.applyCaliber(weapon, state, mod.caliberId, player)
     end
+    reapplyStats(weapon, state, player)
     return true, "ok"
 end
 
@@ -354,25 +469,80 @@ function IgstrelInstall.canRemove(weapon, modId, mode, player, allowStation)
     return true, "ok"
 end
 
+function IgstrelInstall.remove(weapon, modId, mode, player, allowStation)
+    local ok, reason, detail = IgstrelInstall.canRemove(weapon, modId, mode, player, allowStation)
+    if not ok then
+        return false, reason, detail
+    end
+    local state = IgstrelState.normalize(weapon)
+    if not state then
+        return false, "no_state"
+    end
+    local mod = IgstrelMods.LIST[modId]
+    if not mod then
+        return false, "unknown_mod"
+    end
+    local returned = addItemToInventory(player, mod.itemType)
+    if not returned then
+        return false, "add_failed", mod.itemType
+    end
+    state.mods[modId] = nil
+    weapon:getModData().Igstrel = state
+    if mod.caliberId and state.caliberId == mod.caliberId then
+        local body = IgstrelBodies.get(state.bodyId)
+        local platform = IgstrelConfig.PLATFORMS[state.platform]
+        local baseCaliber = (body and body.calibers and body.calibers[1])
+            or (platform and platform.defaultCaliber)
+            or IgstrelCalibers.DEFAULT_RIFLE
+        IgstrelInstall.applyCaliber(weapon, state, baseCaliber, player)
+    end
+    reapplyStats(weapon, state, player)
+    return true, "ok"
+end
+
+-- Return all installed mods/attachments as physical items and clear state.mods.
+function IgstrelInstall.removeAllMods(player, weapon, state)
+    if not state then
+        return 0
+    end
+    if type(state.mods) ~= "table" then
+        state.mods = {}
+        return 0
+    end
+    local count = 0
+    for _, mod in ipairs(IgstrelMods.list()) do
+        if state.mods[mod.id] then
+            state.mods[mod.id] = nil
+            if player then
+                addItemToInventory(player, mod.itemType)
+            end
+            count = count + 1
+        end
+    end
+    state.mods = {}
+    if weapon then
+        weapon:getModData().Igstrel = state
+    end
+    return count
+end
+
+-- ============================ Batteries ============================
+
 function IgstrelInstall.getBatteryPart(weapon, slot)
     if not weapon or type(weapon.getWeaponPart) ~= "function" or not slot then
         return nil
     end
+    local slotType = IgstrelConfig.batterySlotType(IgstrelConfig.batterySlotIndex(slot) or 0)
+    if not slotType then
+        return nil
+    end
     local ok, part = pcall(function()
-        return weapon:getWeaponPart(slot)
+        return weapon:getWeaponPart(slotType)
     end)
     if ok then
         return part
     end
     return nil
-end
-
-local function setPartType(item, partType)
-    if item and type(item.setPartType) == "function" then
-        pcall(function()
-            item:setPartType(partType)
-        end)
-    end
 end
 
 function IgstrelInstall.isBatteryItem(item)
@@ -383,7 +553,7 @@ function IgstrelInstall.isBatteryItem(item)
     return IgstrelConfig.BATTERY_CAPACITIES[fullType] ~= nil
 end
 
--- Battery state v1 in item:getModData().Igstrel: { version = 1, capacity, charge } (centi-units).
+-- Battery state in item:getModData().Igstrel: { version = 1, capacity, charge } (centi-units).
 function IgstrelInstall.normalizeBattery(item)
     if not IgstrelInstall.isBatteryItem(item) then
         return nil
@@ -426,19 +596,42 @@ function IgstrelInstall.normalizeBattery(item)
     return data
 end
 
-local function resolveBatterySlot(holderId)
-    if not holderId then
-        return nil
+function IgstrelInstall.resolveBatterySlot(state, slot)
+    if not state then
+        return nil, nil
     end
-    for _, slotDef in ipairs(IgstrelConfig.BATTERY_SLOTS) do
-        if slotDef.slot == holderId or slotDef.modId == holderId then
-            return slotDef
-        end
+    local index = IgstrelConfig.batterySlotIndex(slot)
+    if not index then
+        return nil, nil
     end
-    return nil
+    local count = IgstrelState.getBatterySlotCount(state)
+    if index < 1 or index > count then
+        return nil, nil
+    end
+    return IgstrelConfig.batterySlotType(index), index
 end
 
-function IgstrelInstall.canSwapBattery(weapon, holderId, inCombat, player)
+-- Hot-swap is allowed when the body rule says so OR an installed mod grants it.
+function IgstrelInstall.canHotSwapBattery(state)
+    if not state then
+        return false
+    end
+    local body = IgstrelBodies.get(state.bodyId)
+    local rules = IgstrelBodies.getRules(body)
+    if rules.batteryHotSwap then
+        return true
+    end
+    if type(state.mods) == "table" then
+        for modId, installed in pairs(state.mods) do
+            if installed and IgstrelMods.grantsBatteryHotSwap(modId) then
+                return true
+            end
+        end
+    end
+    return false
+end
+
+function IgstrelInstall.canSwapBattery(weapon, slot, inCombat, player)
     if not IgstrelState.isWeapon(weapon) then
         return false, "not_weapon"
     end
@@ -446,14 +639,11 @@ function IgstrelInstall.canSwapBattery(weapon, holderId, inCombat, player)
     if not state then
         return false, "no_state"
     end
-    local slotDef = resolveBatterySlot(holderId)
-    if not slotDef then
-        return false, "unknown_holder"
+    local slotType = IgstrelInstall.resolveBatterySlot(state, slot)
+    if not slotType then
+        return false, "no_battery_slot"
     end
-    if type(state.mods) ~= "table" or not state.mods[slotDef.modId] then
-        return false, "holder_not_installed"
-    end
-    if inCombat and not state.mods[IgstrelConfig.IN_COMBAT_MOD_ID] then
+    if inCombat and not IgstrelInstall.canHotSwapBattery(state) then
         return false, "battery_in_combat"
     end
     return true, "ok"
@@ -467,8 +657,11 @@ function IgstrelInstall.attachBattery(player, weapon, slot, batteryItem, inComba
     if not ok then
         return false, reason
     end
-    local slotDef = resolveBatterySlot(slot)
-    local targetSlot = slotDef.slot
+    local state = IgstrelState.normalize(weapon)
+    local targetSlot = IgstrelInstall.resolveBatterySlot(state, slot)
+    if not targetSlot then
+        return false, "no_battery_slot"
+    end
     if not IgstrelInstall.isBatteryItem(batteryItem) then
         return false, "not_battery"
     end
@@ -496,6 +689,7 @@ function IgstrelInstall.attachBattery(player, weapon, slot, batteryItem, inComba
         return false, "attach_failed"
     end
     container:Remove(batteryItem)
+    reapplyStats(weapon, state, player)
     return true, "ok"
 end
 
@@ -507,8 +701,11 @@ function IgstrelInstall.detachBattery(player, weapon, slot, inCombat)
     if not ok then
         return nil, reason
     end
-    local slotDef = resolveBatterySlot(slot)
-    local targetSlot = slotDef.slot
+    local state = IgstrelState.normalize(weapon)
+    local targetSlot = IgstrelInstall.resolveBatterySlot(state, slot)
+    if not targetSlot then
+        return nil, "no_battery_slot"
+    end
     local part = IgstrelInstall.getBatteryPart(weapon, targetSlot)
     if not part then
         return nil, "slot_empty"
@@ -516,12 +713,13 @@ function IgstrelInstall.detachBattery(player, weapon, slot, inCombat)
     weapon:detachWeaponPart(player, part)
     setPartType(part, IgstrelConfig.DEFAULT_BATTERY_PART_TYPE)
     local added = player:getInventory():AddItem(part)
+    reapplyStats(weapon, state, player)
     return part, nil, added ~= nil
 end
 
--- Detach a battery during holder mod removal (no combat/tool checks).
-local function detachBatteryForHolderRemoval(player, weapon, slot)
-    local part = IgstrelInstall.getBatteryPart(weapon, slot)
+-- Raw battery detach used by body swap (returns the item to inventory).
+local function detachBatteryRaw(player, weapon, slotType)
+    local part = IgstrelInstall.getBatteryPart(weapon, slotType)
     if not part then
         return nil
     end
@@ -531,33 +729,10 @@ local function detachBatteryForHolderRemoval(player, weapon, slot)
     return part
 end
 
-function IgstrelInstall.remove(weapon, modId, mode, player, allowStation)
-    local ok, reason, detail = IgstrelInstall.canRemove(weapon, modId, mode, player, allowStation)
-    if not ok then
-        return false, reason, detail
-    end
-    local state = IgstrelState.normalize(weapon)
-    if not state then
-        return false, "no_state"
-    end
-    local mod = IgstrelMods.LIST[modId]
-    if mod and mod.batterySlot and player then
-        detachBatteryForHolderRemoval(player, weapon, mod.batterySlot)
-    end
-    state.mods[modId] = nil
-    weapon:getModData().Igstrel = state
-    if mod and mod.caliberId and state.caliberId == mod.caliberId then
-        local body = IgstrelBodies.get(state.bodyId)
-        local platform = IgstrelConfig.PLATFORMS[state.platform]
-        local baseCaliber = (body and body.calibers and body.calibers[1])
-            or (platform and platform.defaultCaliber)
-            or IgstrelCalibers.DEFAULT_RIFLE
-        IgstrelInstall.applyCaliber(weapon, state, baseCaliber, player)
-    end
-    return true, "ok"
-end
+-- ============================ Bodies ============================
 
--- Body swap validation (execution and the physical body item are Mod-3).
+-- Body swap always clears all attachments/modifiers; only platform/mode rules
+-- are validated here.
 function IgstrelInstall.canSwapBody(weapon, newBodyId, mode, player, allowStation)
     if not IgstrelState.isWeapon(weapon) then
         return false, "not_weapon"
@@ -576,6 +751,9 @@ function IgstrelInstall.canSwapBody(weapon, newBodyId, mode, player, allowStatio
     if newBodyId == state.bodyId then
         return false, "already_installed"
     end
+    if type(body.calibers) ~= "table" or #body.calibers == 0 then
+        return false, "incompatible_caliber"
+    end
     if mode ~= "station" and mode ~= "electrical" then
         return false, "not_station"
     end
@@ -587,29 +765,6 @@ function IgstrelInstall.canSwapBody(weapon, newBodyId, mode, player, allowStatio
             return false, "electrical_disabled"
         end
         return false, "need_electrical_skill"
-    end
-    if not body.dualMagazine then
-        local secondary = IgstrelMagazines.getSlot(weapon, IgstrelMagazines.SLOT_SECONDARY)
-        if secondary ~= nil then
-            return false, "secondary_magazine_installed", "IgstrelMag2"
-        end
-    end
-    local caliberId = state.caliberId
-    if body.calibers and not listContains(body.calibers, caliberId) then
-        return false, "incompatible_caliber"
-    end
-    if type(state.mods) == "table" then
-        for modId, installed in pairs(state.mods) do
-            if installed then
-                local mod = IgstrelMods.LIST[modId]
-                if mod then
-                    local ok, reason = IgstrelInstall.compatibleWithConfig(mod, state.platform, newBodyId, caliberId)
-                    if not ok then
-                        return false, "mods_incompatible", modId
-                    end
-                end
-            end
-        end
     end
     return true, "ok"
 end
@@ -654,8 +809,9 @@ function IgstrelInstall.getBodyIdFromItem(item)
     return nil
 end
 
--- Server-side body swap: the old body goes to the inventory (as a physical item),
--- the new body item is attached in the IgstrelBody slot and removed from the inventory.
+-- Server-side body swap: return all mods/attachments, magazines, batteries and
+-- the old body to the inventory; attach the new body item (removed from the
+-- inventory); reset selection/fire mode. Nothing is auto-attached to the new body.
 function IgstrelInstall.swapBody(player, weapon, bodyItem, mode, allowStation)
     if not player or not weapon or not bodyItem then
         return false, "bad_args"
@@ -690,13 +846,31 @@ function IgstrelInstall.swapBody(player, weapon, bodyItem, mode, allowStation)
     end
 
     local oldBodyId = state.bodyId
+    -- 1. Return installed mods/attachments.
+    IgstrelInstall.removeAllMods(player, weapon, state)
+
+    -- 2. Return all attached magazines.
+    local oldMagCount = IgstrelMagazines.getSlotCount(state)
+    for index = 1, oldMagCount do
+        local slotType = IgstrelConfig.magSlotType(index)
+        if IgstrelMagazines.getSlot(weapon, slotType) then
+            IgstrelMagazines.detachToInventory(player, weapon, slotType)
+        end
+    end
+
+    -- 3. Return all attached batteries.
+    local oldBatteryCount = IgstrelState.getBatterySlotCount(state)
+    for index = 1, oldBatteryCount do
+        detachBatteryRaw(player, weapon, IgstrelConfig.batterySlotType(index))
+    end
+
+    -- 4. Detach old body (or create a physical item when it was implicit).
     local oldPart = IgstrelInstall.getBodyPart(weapon)
     if oldPart then
         weapon:detachWeaponPart(player, oldPart)
         setPartType(oldPart, IgstrelConfig.PART_TYPE_BODY)
         player:getInventory():AddItem(oldPart)
     else
-        -- Starting body was implicit: return a physical item for it.
         local oldBody = IgstrelBodies.get(oldBodyId)
         if oldBody and oldBody.itemType then
             local oldItem = player:getInventory():AddItem(oldBody.itemType)
@@ -706,6 +880,7 @@ function IgstrelInstall.swapBody(player, weapon, bodyItem, mode, allowStation)
         end
     end
 
+    -- 5. Attach new body item.
     IgstrelInstall.normalizeBodyItem(bodyItem, newBodyId)
     setPartType(bodyItem, IgstrelConfig.PART_TYPE_BODY)
     weapon:attachWeaponPart(player, bodyItem)
@@ -714,18 +889,27 @@ function IgstrelInstall.swapBody(player, weapon, bodyItem, mode, allowStation)
         setPartType(bodyItem, IgstrelConfig.PART_TYPE_BODY)
         return false, "attach_failed"
     end
-    container:Remove(bodyItem)
+    removeFromContainer(container, bodyItem)
 
+    -- 6. Reset state for the new body.
     state.bodyId = newBodyId
-    if not newBody.dualMagazine then
-        state.dualMode = "first"
-        state.dualNext = "primary"
+    state.mods = {}
+    state.magazineSelection = "slot"
+    state.activeMagSlot = 1
+    state.cycleNextSlot = 1
+    state.fireMode = "Single"
+    local supportsCaliber = IgstrelState.bodySupportsCaliber(newBody, state.caliberId)
+    if not supportsCaliber then
+        state.caliberId = newBody.calibers[1]
     end
     weapon:getModData().Igstrel = state
+    reapplyStats(weapon, state, player)
     return true, "ok"
 end
 
-function IgstrelInstall.canSetDualMode(weapon, mode)
+-- ============================ Magazine selection / fire mode ============================
+
+function IgstrelInstall.canSetMagazineSelection(weapon, mode)
     if not IgstrelState.isWeapon(weapon) then
         return false, "not_weapon"
     end
@@ -733,33 +917,109 @@ function IgstrelInstall.canSetDualMode(weapon, mode)
     if not state then
         return false, "no_state"
     end
-    if not IgstrelMagazines.isDualBody(state) then
-        return false, "dual_not_supported"
-    end
-    if mode ~= "first" and mode ~= "second" and mode ~= "alternate" then
+    if mode ~= "slot" and mode ~= "alternate" then
         return false, "bad_mode"
+    end
+    if IgstrelState.getMagSlotCount(state) < 1 then
+        return false, "no_magazine_slot"
     end
     return true, "ok"
 end
 
-function IgstrelInstall.setDualMode(weapon, mode)
-    local ok, reason = IgstrelInstall.canSetDualMode(weapon, mode)
+function IgstrelInstall.setMagazineSelection(weapon, mode)
+    local ok, reason = IgstrelInstall.canSetMagazineSelection(weapon, mode)
     if not ok then
         return false, reason
     end
     local state = IgstrelState.normalize(weapon)
-    state.dualMode = mode
-    state.dualNext = "primary"
+    state.magazineSelection = mode
+    if mode == "alternate" then
+        state.cycleNextSlot = 1
+    end
     weapon:getModData().Igstrel = state
     return true, "ok"
 end
 
--- Aliases for the contracts in MODIFICATIONS 3 and 5.
+function IgstrelInstall.canSetActiveMagSlot(weapon, slotIndex)
+    if not IgstrelState.isWeapon(weapon) then
+        return false, "not_weapon"
+    end
+    local state = IgstrelState.normalize(weapon)
+    if not state then
+        return false, "no_state"
+    end
+    local index = toInt(slotIndex, 0)
+    if index < 1 or index > IgstrelState.getMagSlotCount(state) then
+        return false, "bad_slot"
+    end
+    return true, "ok"
+end
+
+function IgstrelInstall.setActiveMagSlot(weapon, slotIndex)
+    local ok, reason = IgstrelInstall.canSetActiveMagSlot(weapon, slotIndex)
+    if not ok then
+        return false, reason
+    end
+    local state = IgstrelState.normalize(weapon)
+    state.activeMagSlot = toInt(slotIndex, 1)
+    weapon:getModData().Igstrel = state
+    return true, "ok"
+end
+
+function IgstrelInstall.canSetFireMode(weapon, mode)
+    if not IgstrelState.isWeapon(weapon) then
+        return false, "not_weapon"
+    end
+    local state = IgstrelState.normalize(weapon)
+    if not state then
+        return false, "no_state"
+    end
+    if mode ~= "Single" and mode ~= "Auto" then
+        return false, "bad_fire_mode"
+    end
+    local body = IgstrelBodies.get(state.bodyId)
+    local rules = IgstrelBodies.getRules(body)
+    if not listContains(rules.fireModes or { "Single" }, mode) then
+        return false, "fire_mode_not_supported"
+    end
+    return true, "ok"
+end
+
+function IgstrelInstall.setFireMode(weapon, mode)
+    local ok, reason = IgstrelInstall.canSetFireMode(weapon, mode)
+    if not ok then
+        return false, reason
+    end
+    local state = IgstrelState.normalize(weapon)
+    state.fireMode = mode
+    weapon:getModData().Igstrel = state
+    reapplyStats(weapon, state, nil)
+    return true, "ok"
+end
+
+function IgstrelInstall.toggleFireMode(weapon)
+    local state = IgstrelState.normalize(weapon)
+    if not state then
+        return false, "no_state"
+    end
+    local newMode = nil
+    if state.fireMode == "Auto" then
+        newMode = "Single"
+    else
+        newMode = "Auto"
+    end
+    local ok, reason = IgstrelInstall.setFireMode(weapon, newMode)
+    if not ok then
+        return false, reason
+    end
+    return true, "ok", newMode
+end
+
+-- Aliases for the legacy contracts in MODIFICATIONS 3/5.
 IgstrelMods.canInstall = IgstrelInstall.canInstall
 IgstrelMods.install = IgstrelInstall.install
 IgstrelMods.canRemove = IgstrelInstall.canRemove
 IgstrelMods.remove = IgstrelInstall.remove
-IgstrelMods.canSwapBody = IgstrelInstall.canSwapBody
 IgstrelEnergy.canSwapBattery = IgstrelInstall.canSwapBattery
 
 return IgstrelInstall

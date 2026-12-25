@@ -1,4 +1,4 @@
--- Nizshiy: Igstrel - server-side entry point and authoritative state changes (Mod-1).
+-- Nizshiy: Igstrel - server-side entry point and authoritative state changes (v2).
 -- Loaded on dedicated server and in singleplayer (server Lua context).
 -- Client -> server commands (D3):
 --   sendClientCommand(player, "Igstrel", command, args)
@@ -87,59 +87,127 @@ function IgstrelServer.findInventoryItem(player, itemId)
     return item
 end
 
+-- Recompute and apply stats, fire mode, carrier weight and magazine weights.
+function IgstrelServer.reapplyWeapon(player, weapon)
+    if not weapon or not IgstrelState.isWeapon(weapon) then
+        return nil
+    end
+    local state = IgstrelState.normalize(weapon)
+    if not state then
+        return nil
+    end
+    IgstrelStats.apply(weapon, state, nil, player)
+    local count = IgstrelState.getMagSlotCount(state)
+    for index = 1, count do
+        local slotType = IgstrelConfig.magSlotType(index)
+        local mag = IgstrelMagazines.getSlot(weapon, slotType)
+        if mag then
+            IgstrelMagazines.normalize(mag)
+        end
+    end
+    return state
+end
+
 function IgstrelServer.buildSnapshot(weapon)
     local state = IgstrelState.normalize(weapon)
-    local primaryMag = IgstrelMagazines.getSlot(weapon, IgstrelMagazines.SLOT_PRIMARY)
-    local secondaryMag = IgstrelMagazines.getSlot(weapon, IgstrelMagazines.SLOT_SECONDARY)
-    local magData = primaryMag and IgstrelMagazines.peek(primaryMag) or nil
-    local mag2Data = secondaryMag and IgstrelMagazines.peek(secondaryMag) or nil
-    local cost = IgstrelEnergy.getShotCost(weapon)
-    local plan = IgstrelEnergy.planShot(weapon)
-    local magOk, activeSlot, activeMag, activeData, magReason = IgstrelMagazines.getActive(weapon, state)
-
-    local canFire = true
-    local reason = nil
-    if weapon:isJammed() then
-        canFire = false
-        reason = "jammed"
-    elseif not state then
-        canFire = false
-        reason = "no_state"
-    elseif not magOk then
-        canFire = false
-        reason = magReason or "no_magazine"
-    elseif not plan.ok then
-        canFire = false
-        reason = plan.reason or "not_enough_energy"
-    end
-
+    local mags = {}
     local batteries = {}
-    for _, slotDef in ipairs(IgstrelConfig.BATTERY_SLOTS) do
-        local part = IgstrelInstall.getBatteryPart(weapon, slotDef.slot)
-        if part then
-            local info = IgstrelEnergy.readBattery(part)
-            if info then
-                batteries[slotDef.slot] = {
-                    capacity = info.capacity,
-                    charge = info.charge,
-                }
+    local activeSlot = nil
+    local activeData = nil
+    local magOk = false
+    local magReason = nil
+    local cost = IgstrelConfig.BASE_SHOT_COST
+    local plan = nil
+
+    if state then
+        local magCount = IgstrelState.getMagSlotCount(state)
+        for index = 1, magCount do
+            local slotType = IgstrelConfig.magSlotType(index)
+            local mag = IgstrelMagazines.getSlot(weapon, slotType)
+            if mag then
+                local data = IgstrelMagazines.peek(mag)
+                if data then
+                    mags[slotType] = IgstrelServer.copyValue(data)
+                end
             end
+        end
+
+        local batteryCount = IgstrelState.getBatterySlotCount(state)
+        for index = 1, batteryCount do
+            local slotType = IgstrelConfig.batterySlotType(index)
+            local part = IgstrelInstall.getBatteryPart(weapon, slotType)
+            if part then
+                local info = IgstrelEnergy.readBattery(part)
+                if info then
+                    batteries[slotType] = {
+                        capacity = info.capacity,
+                        charge = info.charge,
+                    }
+                end
+            end
+        end
+
+        cost = IgstrelEnergy.getShotCost(weapon)
+        plan = IgstrelEnergy.planShot(weapon)
+        local slot
+        magOk, slot, _, activeData, magReason = IgstrelMagazines.getActive(weapon, state)
+        activeSlot = magOk and slot or nil
+        if activeData then
+            activeData = IgstrelServer.copyValue(activeData)
         end
     end
 
-    local snapshot = {
+    local jammed = false
+    if type(weapon.isJammed) == "function" then
+        local ok, value = pcall(function()
+            return weapon:isJammed()
+        end)
+        jammed = ok and value == true
+    end
+
+    local canFire = true
+    local reason = nil
+    if not state then
+        canFire = false
+        reason = "no_state"
+    elseif jammed then
+        canFire = false
+        reason = "jammed"
+    elseif state.fireMode == "Safe" or not IgstrelStats.isFireModeSupported(state, state.fireMode) then
+        canFire = false
+        reason = "fire_mode_not_supported"
+    elseif not magOk then
+        canFire = false
+        reason = magReason or "no_magazine"
+    elseif not plan or not plan.ok then
+        canFire = false
+        reason = (plan and plan.reason) or "not_enough_energy"
+    end
+
+    local finalWeight = 0
+    if type(weapon.getWeight) == "function" then
+        local ok, value = pcall(function()
+            return weapon:getWeight()
+        end)
+        if ok and type(value) == "number" then
+            finalWeight = value
+        end
+    end
+
+    return {
         weaponId = weapon:getID(),
-        state = IgstrelServer.copyValue(state),
-        mag = magData and IgstrelServer.copyValue(magData) or nil,
-        mag2 = mag2Data and IgstrelServer.copyValue(mag2Data) or nil,
-        activeSlot = activeSlot,
+        state = state and IgstrelServer.copyValue(state) or nil,
+        mags = mags,
         batteries = batteries,
-        hasMagazine = primaryMag ~= nil,
+        activeSlot = activeSlot,
+        activeData = activeData,
+        magOk = magOk,
         cost = cost,
+        finalWeight = finalWeight,
+        jammed = jammed,
         canFire = canFire,
         reason = reason,
     }
-    return snapshot
 end
 
 -- Send current weapon snapshot to the client (direct call in SP, network in MP).
@@ -147,6 +215,7 @@ function IgstrelServer.pushState(player, weapon)
     if not player or not weapon or not IgstrelState.isWeapon(weapon) then
         return
     end
+    IgstrelServer.reapplyWeapon(player, weapon)
     local snapshot = IgstrelServer.buildSnapshot(weapon)
     if IgstrelClient ~= nil and type(IgstrelClient) == "table"
         and type(IgstrelClient.onServerState) == "function" then
@@ -187,18 +256,39 @@ function IgstrelServer.handleClientCommand(player, command, args)
     if type(args) ~= "table" then
         args = {}
     end
-    local ok, result = pcall(function()
+    local ok, result, detail = pcall(function()
         return IgstrelServer.dispatchCommand(player, command, args)
     end)
     if not ok then
         log("command error command=" .. tostring(command) .. " error=" .. tostring(result))
         return false, "error"
     end
-    return result
+    return result, detail
 end
 
 function IgstrelServer.dispatchCommand(player, command, args)
-    if command == "swapMag" then
+    if command == "swapMagByR" then
+        local weapon = IgstrelServer.findInventoryItem(player, args.weaponId)
+        if not IgstrelState.isWeapon(weapon) then
+            log("swapMagByR rejected: weapon not found id=" .. tostring(args.weaponId))
+            return false, "weapon_not_found"
+        end
+        local ok, reason, slotType, newMag = IgstrelMagazines.swapByR(player, weapon)
+        if not ok then
+            log("swapMagByR rejected weapon=" .. tostring(weapon:getFullType())
+                .. " reason=" .. tostring(reason))
+            IgstrelServer.pushState(player, weapon)
+            return false, reason
+        end
+        local newData = newMag and IgstrelMagazines.peek(newMag) or nil
+        log("swapMagByR weapon=" .. tostring(weapon:getFullType())
+            .. " slot=" .. tostring(slotType)
+            .. " reason=" .. tostring(reason)
+            .. " mag=" .. tostring(newMag and newMag:getFullType() or "none")
+            .. " ammo=" .. tostring(newData and newData.ammo or 0))
+        IgstrelServer.pushState(player, weapon)
+        return true, "ok"
+    elseif command == "swapMag" then
         local weapon = IgstrelServer.findInventoryItem(player, args.weaponId)
         if not IgstrelState.isWeapon(weapon) then
             log("swapMag rejected: weapon not found id=" .. tostring(args.weaponId))
@@ -206,9 +296,9 @@ function IgstrelServer.dispatchCommand(player, command, args)
         end
         local state = IgstrelState.normalize(weapon)
         local slotType = IgstrelMagazines.slotFromName(args.slot)
-        if IgstrelMagazines.isSecondarySlot(slotType) and not IgstrelMagazines.isDualBody(state) then
-            log("swapMag rejected: body does not support dual magazine")
-            return false, "dual_not_supported"
+        local slotIndex = slotType and IgstrelMagazines.slotIndex(slotType) or nil
+        if not slotType or not slotIndex or slotIndex > IgstrelMagazines.getSlotCount(state) then
+            return false, "no_magazine_slot"
         end
         local current = IgstrelMagazines.getSlot(weapon, slotType)
         if current then
@@ -240,7 +330,6 @@ function IgstrelServer.dispatchCommand(player, command, args)
         local attached, attachError = IgstrelMagazines.attachFromInventory(player, weapon, mag, slotType)
         if not attached then
             log("swapMag rejected: attach failed reason=" .. tostring(attachError))
-            -- Try to restore the previous magazine so the slot is not left empty.
             if current then
                 IgstrelMagazines.attachFromInventory(player, weapon, current, slotType)
             end
@@ -264,6 +353,10 @@ function IgstrelServer.dispatchCommand(player, command, args)
         end
         local state = IgstrelState.normalize(weapon)
         local slotType = IgstrelMagazines.slotFromName(args.slot)
+        local slotIndex = slotType and IgstrelMagazines.slotIndex(slotType) or nil
+        if not slotType or not slotIndex or slotIndex > IgstrelMagazines.getSlotCount(state) then
+            return false, "no_magazine_slot"
+        end
         local current = IgstrelMagazines.getSlot(weapon, slotType)
         if not current then
             return false, "no_magazine"
@@ -284,19 +377,62 @@ function IgstrelServer.dispatchCommand(player, command, args)
             .. " mag=" .. tostring(detached:getFullType()))
         IgstrelServer.pushState(player, weapon)
         return true, "ok"
-    elseif command == "setDualMode" then
+    elseif command == "setMagazineSelection" then
         local weapon = IgstrelServer.findInventoryItem(player, args.weaponId)
         if not IgstrelState.isWeapon(weapon) then
-            log("setDualMode rejected: weapon not found id=" .. tostring(args.weaponId))
             return false, "weapon_not_found"
         end
-        local ok, reason = IgstrelInstall.setDualMode(weapon, args.mode)
+        local ok, reason = IgstrelInstall.setMagazineSelection(weapon, args.mode)
         if not ok then
-            log("setDualMode rejected weapon=" .. tostring(weapon:getFullType())
+            log("setMagazineSelection rejected weapon=" .. tostring(weapon:getFullType())
                 .. " mode=" .. tostring(args.mode) .. " reason=" .. tostring(reason))
             return false, reason
         end
-        log("setDualMode weapon=" .. tostring(weapon:getFullType()) .. " mode=" .. tostring(args.mode))
+        log("setMagazineSelection weapon=" .. tostring(weapon:getFullType())
+            .. " mode=" .. tostring(args.mode))
+        IgstrelServer.pushState(player, weapon)
+        return true, "ok"
+    elseif command == "setActiveMagSlot" then
+        local weapon = IgstrelServer.findInventoryItem(player, args.weaponId)
+        if not IgstrelState.isWeapon(weapon) then
+            return false, "weapon_not_found"
+        end
+        local ok, reason = IgstrelInstall.setActiveMagSlot(weapon, args.slotIndex or args.slot)
+        if not ok then
+            log("setActiveMagSlot rejected weapon=" .. tostring(weapon:getFullType())
+                .. " slot=" .. tostring(args.slotIndex) .. " reason=" .. tostring(reason))
+            return false, reason
+        end
+        log("setActiveMagSlot weapon=" .. tostring(weapon:getFullType())
+            .. " slot=" .. tostring(args.slotIndex))
+        IgstrelServer.pushState(player, weapon)
+        return true, "ok"
+    elseif command == "setFireMode" then
+        local weapon = IgstrelServer.findInventoryItem(player, args.weaponId)
+        if not IgstrelState.isWeapon(weapon) then
+            return false, "weapon_not_found"
+        end
+        local ok, reason = IgstrelInstall.setFireMode(weapon, args.mode)
+        if not ok then
+            log("setFireMode rejected weapon=" .. tostring(weapon:getFullType())
+                .. " mode=" .. tostring(args.mode) .. " reason=" .. tostring(reason))
+            return false, reason
+        end
+        log("setFireMode weapon=" .. tostring(weapon:getFullType()) .. " mode=" .. tostring(args.mode))
+        IgstrelServer.pushState(player, weapon)
+        return true, "ok"
+    elseif command == "toggleFireMode" then
+        local weapon = IgstrelServer.findInventoryItem(player, args.weaponId)
+        if not IgstrelState.isWeapon(weapon) then
+            return false, "weapon_not_found"
+        end
+        local ok, reason, mode = IgstrelInstall.toggleFireMode(weapon)
+        if not ok then
+            log("toggleFireMode rejected weapon=" .. tostring(weapon:getFullType())
+                .. " reason=" .. tostring(reason))
+            return false, reason
+        end
+        log("toggleFireMode weapon=" .. tostring(weapon:getFullType()) .. " mode=" .. tostring(mode))
         IgstrelServer.pushState(player, weapon)
         return true, "ok"
     elseif command == "swapBody" then
@@ -340,6 +476,14 @@ function IgstrelServer.dispatchCommand(player, command, args)
     elseif command == "sync" then
         local weapon = IgstrelServer.findInventoryItem(player, args.weaponId)
         if IgstrelState.isWeapon(weapon) then
+            -- Refresh magazine weights in the inventory as well.
+            IgstrelMagazines.forEachInventoryItem(player, function(item)
+                if IgstrelMagazines.isMagazine(item) then
+                    IgstrelMagazines.normalize(item)
+                elseif IgstrelInstall.isBatteryItem(item) then
+                    IgstrelInstall.normalizeBattery(item)
+                end
+            end)
             IgstrelServer.pushState(player, weapon)
             return true, "ok"
         end
@@ -476,6 +620,9 @@ function IgstrelServer.dispatchCommand(player, command, args)
             return false, "magazine_not_found"
         end
         local loaded, reason, cost, created = IgstrelStation.loadMagazine(player, mag, args.ammoType)
+        if mag then
+            IgstrelMagazines.normalize(mag)
+        end
         log("stationLoadMag mag=" .. tostring(mag:getFullType())
             .. " type=" .. tostring(args.ammoType)
             .. " loaded=" .. tostring(loaded) .. " created=" .. tostring(created)
@@ -505,6 +652,24 @@ function IgstrelServer.dispatchCommand(player, command, args)
         log("stationSell ok=" .. tostring(ok) .. " reason=" .. tostring(reason)
             .. " price=" .. tostring(price)
             .. " credits=" .. tostring(IgstrelEconomy.getCredits(player)))
+        IgstrelServer.pushStationState(player)
+        return ok, reason
+    elseif command == "stationRepair" then
+        if not checkStationArgs(player, args) then
+            log("stationRepair rejected: station not found or too far")
+            return false, "station_required"
+        end
+        local weapon = IgstrelServer.findInventoryItem(player, args.weaponId)
+        if not IgstrelState.isWeapon(weapon) then
+            return false, "weapon_not_found"
+        end
+        local ok, reason, cost, repaired = IgstrelStation.repair(player, weapon)
+        log("stationRepair weapon=" .. tostring(weapon:getFullType())
+            .. " ok=" .. tostring(ok) .. " reason=" .. tostring(reason)
+            .. " repaired=" .. tostring(repaired) .. " cost=" .. tostring(cost)
+            .. " condition=" .. tostring(weapon:getCondition()) .. "/" .. tostring(weapon:getConditionMax())
+            .. " credits=" .. tostring(IgstrelEconomy.getCredits(player)))
+        IgstrelServer.pushState(player, weapon)
         IgstrelServer.pushStationState(player)
         return ok, reason
     elseif command == "stationModAction" then
@@ -673,7 +838,6 @@ function IgstrelServer.dispatchCommand(player, command, args)
             .. " radius=" .. tostring(weapon:getSoundRadius())
             .. " range=" .. tostring(weapon:getMaxRange())
             .. " hit=" .. tostring(weapon:getHitChance()))
-        -- FireMode probe
         local fmBefore = weapon:getFireMode()
         local selectBefore = weapon:isSelectFire()
         local okSet, setErr = pcall(function()
@@ -703,23 +867,26 @@ function IgstrelServer.dispatchCommand(player, command, args)
         local curExtra = carrier and carrier:getWeightModifier() or 0
         local newExtra = curExtra + 1.0
         IgstrelStats.setWeaponExtraWeight(weapon, newExtra, player)
+        local expected = IgstrelStats.previewWeight(weapon, IgstrelState.normalize(weapon))
         log("weightTest weapon (+1.0 via carrier) type=" .. tostring(weapon:getFullType())
             .. " weight=" .. tostring(wBefore) .. "->" .. tostring(weapon:getWeight())
             .. " actual=" .. tostring(weapon:getActualWeight())
-            .. " carrierExtra=" .. tostring(curExtra) .. "->" .. tostring(newExtra))
+            .. " carrierExtra=" .. tostring(curExtra) .. "->" .. tostring(newExtra)
+            .. " formulaWeight=" .. tostring(expected))
         local items = player:getInventory():getItems()
         local tested = 0
         for i = 0, items:size() - 1 do
             local item = items:get(i)
             if item and IgstrelMagazines.isMagazine(item) then
+                local data = IgstrelMagazines.peek(item)
                 local mBefore = item:getWeight()
                 local mActualBefore = item:getActualWeight()
-                local mNew = (mActualBefore > 0 and mActualBefore or mBefore) + 0.15
-                item:setWeight(mNew)
-                item:setActualWeight(mNew)
-                log("weightTest magazine (+0.15 via setActualWeight) id=" .. tostring(item:getID())
+                local mExpected = data and IgstrelMagazines.getWeightForData(data) or 0
+                IgstrelMagazines.applyWeight(item, data)
+                log("weightTest magazine id=" .. tostring(item:getID())
                     .. " weight=" .. tostring(mBefore) .. "->" .. tostring(item:getWeight())
-                    .. " actual=" .. tostring(mActualBefore) .. "->" .. tostring(item:getActualWeight()))
+                    .. " actual=" .. tostring(mActualBefore) .. "->" .. tostring(item:getActualWeight())
+                    .. " expected=" .. tostring(mExpected))
                 tested = tested + 1
                 if tested >= 1 then
                     break
@@ -754,15 +921,16 @@ function IgstrelServer.dispatchCommand(player, command, args)
         end
         local state = IgstrelState.normalize(weapon)
         local caliber = IgstrelCalibers.get(state and state.caliberId)
-        if not caliber or not caliber.magazineType then
+        local magazineType = (caliber and caliber.magazineType) or (args and args.magType)
+        if not magazineType then
             return false, "no_magazine_type"
         end
-        local item = player:getInventory():AddItem(caliber.magazineType)
+        local item = player:getInventory():AddItem(magazineType)
         if not item then
             return false, "add_failed"
         end
         IgstrelMagazines.normalize(item)
-        log("debugGiveMag type=" .. tostring(caliber.magazineType)
+        log("debugGiveMag type=" .. tostring(magazineType)
             .. " id=" .. tostring(item:getID()))
         return true, "ok"
     elseif command == "debugFillMag" then
@@ -780,6 +948,7 @@ function IgstrelServer.dispatchCommand(player, command, args)
         data.ammo = data.capacity
         data.ammoType = args.ammoType
         mag:getModData().Igstrel = data
+        IgstrelMagazines.applyWeight(mag, data)
         log("debugFillMag mag=" .. tostring(mag:getFullType())
             .. " type=" .. tostring(args.ammoType)
             .. " ammo=" .. tostring(data.ammo) .. "/" .. tostring(data.capacity))
@@ -790,7 +959,7 @@ end
 
 -- Called from IgstrelShoot after a shot has been applied on the server.
 function IgstrelServer.onShotApplied(player, weapon, result)
-    if result and result.ok then
+    if result and (result.ok or result.jamOccurred) then
         IgstrelServer.pushState(player, weapon)
     end
 end

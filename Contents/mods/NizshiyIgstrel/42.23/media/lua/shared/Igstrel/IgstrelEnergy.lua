@@ -4,6 +4,7 @@
 
 require "Igstrel/IgstrelConfig"
 require "Igstrel/IgstrelMods"
+require "Igstrel/IgstrelBodies"
 require "Igstrel/IgstrelState"
 
 IgstrelEnergy = IgstrelEnergy or {}
@@ -76,6 +77,7 @@ function IgstrelEnergy.readBattery(item)
 end
 
 -- Cost modifiers for a mods table: additive percents and flat centi shifts.
+-- Energy modifiers live in mod.modifiers.energyPercent / energyFlat.
 function IgstrelEnergy.getCostModifiersFromMods(mods)
     local percent = 0
     local flat = 0
@@ -83,9 +85,9 @@ function IgstrelEnergy.getCostModifiersFromMods(mods)
         for modId, installed in pairs(mods) do
             if installed then
                 local mod = IgstrelMods.LIST[modId]
-                if mod then
-                    percent = percent + toInt(mod.costModifierPercent, 0)
-                    flat = flat + toInt(mod.costModifierFlat, 0)
+                if mod and type(mod.modifiers) == "table" then
+                    percent = percent + (tonumber(mod.modifiers.energyPercent) or 0)
+                    flat = flat + (tonumber(mod.modifiers.energyFlat) or 0)
                 end
             end
         end
@@ -93,12 +95,22 @@ function IgstrelEnergy.getCostModifiersFromMods(mods)
     return percent, flat
 end
 
--- Cost modifiers from installed mods on the weapon state.
-function IgstrelEnergy.getCostModifiers(state)
+-- Cost modifiers from the body and installed mods on the weapon state.
+function IgstrelEnergy.getCostModifiers(state, modsOverride)
     if not state then
         return 0, 0
     end
-    return IgstrelEnergy.getCostModifiersFromMods(state.mods)
+    local mods = modsOverride
+    if mods == nil then
+        mods = state.mods
+    end
+    local percent, flat = IgstrelEnergy.getCostModifiersFromMods(mods)
+    local body = IgstrelBodies.get(state.bodyId)
+    if body and type(body.modifiers) == "table" then
+        percent = percent + (tonumber(body.modifiers.energyPercent) or 0)
+        flat = flat + (tonumber(body.modifiers.energyFlat) or 0)
+    end
+    return percent, flat
 end
 
 -- Shot cost based on state with an optional mods override (for UI preview).
@@ -106,11 +118,7 @@ function IgstrelEnergy.getShotCostWithMods(state, modsOverride)
     if not state then
         return IgstrelConfig.BASE_SHOT_COST
     end
-    local mods = modsOverride
-    if mods == nil then
-        mods = state.mods
-    end
-    local percent, flat = IgstrelEnergy.getCostModifiersFromMods(mods)
+    local percent, flat = IgstrelEnergy.getCostModifiers(state, modsOverride)
     local cost = IgstrelConfig.BASE_SHOT_COST * (100 + percent) / 100 + flat
     cost = math.floor(cost + 0.5)
     if cost < IgstrelConfig.MIN_SHOT_COST then
@@ -149,20 +157,20 @@ function IgstrelEnergy.getSources(weapon)
         charge = charge,
     })
 
-    for _, slotDef in ipairs(IgstrelConfig.BATTERY_SLOTS) do
-        if state.mods and state.mods[slotDef.modId] then
-            local part = IgstrelEnergy.getAttachedPart(weapon, slotDef.slot)
-            if part then
-                local info = IgstrelEnergy.readBattery(part)
-                if info and info.charge > 0 then
-                    table.insert(sources, {
-                        id = slotDef.slot,
-                        kind = "battery",
-                        slot = slotDef.slot,
-                        capacity = info.capacity,
-                        charge = info.charge,
-                    })
-                end
+    local batterySlots = IgstrelState.getBatterySlotCount(state)
+    for index = 1, batterySlots do
+        local slotType = IgstrelConfig.batterySlotType(index)
+        local part = IgstrelEnergy.getAttachedPart(weapon, slotType)
+        if part then
+            local info = IgstrelEnergy.readBattery(part)
+            if info then
+                table.insert(sources, {
+                    id = slotType,
+                    kind = "battery",
+                    slot = slotType,
+                    capacity = info.capacity,
+                    charge = info.charge,
+                })
             end
         end
     end

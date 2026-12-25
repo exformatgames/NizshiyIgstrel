@@ -77,13 +77,20 @@ function IgstrelHooks.install()
         end)
     end
 
-    -- R (reload key): probe only for now (magazine swap on R comes later).
+    -- R (reload key): for our weapons start the timed magazine swap action.
+    -- Vanilla reload is disabled for our weapons elsewhere; other weapons are
+    -- handled by the vanilla listener.
     if Events and Events.OnPressReloadButton and Events.OnPressReloadButton.Add then
         Events.OnPressReloadButton.Add(function(player, gun)
-            if IgstrelState.isWeapon(gun) then
-                IgstrelShoot.log("reloadKey weapon=" .. tostring(gun:getFullType())
-                    .. " jammed=" .. tostring(gun:isJammed() and true or false))
+            if not IgstrelState.isWeapon(gun) then
+                return
             end
+            local okRequire = pcall(require, "Igstrel/IgstrelActions")
+            if not okRequire or ISIgstrelReloadAction == nil or ISTimedActionQueue == nil then
+                IgstrelShoot.log("reloadKey error: timed action unavailable")
+                return
+            end
+            ISTimedActionQueue.add(ISIgstrelReloadAction:new(player, gun))
         end)
     end
 

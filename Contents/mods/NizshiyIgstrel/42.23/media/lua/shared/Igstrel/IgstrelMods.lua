@@ -1,14 +1,18 @@
--- Nizshiy: Igstrel - mod tree data (Mod-2; draft catalog from MODIFICATIONS 4.3).
--- How to add a new mod (script, icon, translations, prices, loot): docs/CONTENT_GUIDE.md.
+-- Nizshiy: Igstrel - mods and attachments data (schema v2).
+-- All installed mods/attachments live in state.mods[modId] = true. Every entry
+-- has a slot type: "mod" (universal) or a typed body slot (muzzle/scope/stock).
+-- Mods and attachments are physical items: installing consumes the item from
+-- the inventory, removing/body swap returns a new item to the inventory.
+-- How to add a new mod/attachment: docs/CONTENT_GUIDE.md.
+--
 -- Fields:
---   id, nameKey, descriptionKey, branch, branchKey
+--   id, nameKey, descriptionKey, branch/branchKey, slotType ("mod" by default)
 --   requiresAll, requiresAny, conflicts, exclusiveGroup
 --   platforms / compatibleBodies / compatibleCalibers (nil = all)
---   hotSwap (can install/remove in the field), fieldTool ("none" | "screwdriver")
---   costModifierPercent, costModifierFlat (shot cost C modifiers)
---   batterySlot (slot provided by a battery holder mod)
---   allowBatterySwapInCombat (allows battery swap in combat)
---   stationPrice (placeholder, economy is Mod-4)
+--   hotSwap (install/remove in the field), fieldTool ("none" | "screwdriver")
+--   modifiers = { damagePercent = 5, weightFlat = 0.3, ... } (signed, additive)
+--   grants = { batteryHotSwap = true }
+--   stationPrice (0 = use IgstrelEconomy.MOD_INSTALL_PRICE), caliberId
 
 IgstrelMods = IgstrelMods or {}
 
@@ -18,12 +22,13 @@ IgstrelMods.ORDER = {
     "IgstrelModEmitterAP",
     "IgstrelModCoilEfficient",
     "IgstrelModCoilOverdrive",
-    "IgstrelModBatteryHolder",
-    "IgstrelModBatteryHolderII",
     "IgstrelModBatteryHotSwap",
     "IgstrelModCaliberRifleB",
     "IgstrelModCaliberRifleC",
     "IgstrelModStabilizer",
+    "IgstrelModMuzzle",
+    "IgstrelModScope",
+    "IgstrelModStock",
 }
 
 IgstrelMods.LIST = {
@@ -32,6 +37,7 @@ IgstrelMods.LIST = {
         nameKey = "IGUI_Igstrel_Mod_EmitterTuned",
         descriptionKey = "IGUI_Igstrel_ModDesc_EmitterTuned",
         itemType = "NizshiyIgstrel.IgstrelModEmitterTuned",
+        slotType = "mod",
         branch = "emitter",
         branchKey = "IGUI_Igstrel_Branch_Emitter",
         requiresAll = {},
@@ -40,7 +46,8 @@ IgstrelMods.LIST = {
         exclusiveGroup = "emitter",
         hotSwap = true,
         fieldTool = "none",
-        costModifierPercent = 20,
+        modifiers = { energyPercent = 20 },
+        grants = {},
         stationPrice = 0,
     },
     IgstrelModEmitterEco = {
@@ -48,6 +55,7 @@ IgstrelMods.LIST = {
         nameKey = "IGUI_Igstrel_Mod_EmitterEco",
         descriptionKey = "IGUI_Igstrel_ModDesc_EmitterEco",
         itemType = "NizshiyIgstrel.IgstrelModEmitterEco",
+        slotType = "mod",
         branch = "emitter",
         branchKey = "IGUI_Igstrel_Branch_Emitter",
         requiresAll = {},
@@ -56,7 +64,8 @@ IgstrelMods.LIST = {
         exclusiveGroup = "emitter",
         hotSwap = true,
         fieldTool = "screwdriver",
-        costModifierPercent = -15,
+        modifiers = { energyPercent = -15 },
+        grants = {},
         stationPrice = 0,
     },
     IgstrelModEmitterAP = {
@@ -64,6 +73,7 @@ IgstrelMods.LIST = {
         nameKey = "IGUI_Igstrel_Mod_EmitterAP",
         descriptionKey = "IGUI_Igstrel_ModDesc_EmitterAP",
         itemType = "NizshiyIgstrel.IgstrelModEmitterAP",
+        slotType = "mod",
         branch = "emitter",
         branchKey = "IGUI_Igstrel_Branch_Emitter",
         requiresAll = { "IgstrelModEmitterTuned" },
@@ -72,7 +82,8 @@ IgstrelMods.LIST = {
         compatibleBodies = { "IgstrelBodyRifleStd", "IgstrelBodyRifleDual" },
         hotSwap = false,
         fieldTool = "screwdriver",
-        costModifierPercent = 25,
+        modifiers = { energyPercent = 25 },
+        grants = {},
         stationPrice = 0,
     },
     IgstrelModCoilEfficient = {
@@ -80,6 +91,7 @@ IgstrelMods.LIST = {
         nameKey = "IGUI_Igstrel_Mod_CoilEfficient",
         descriptionKey = "IGUI_Igstrel_ModDesc_CoilEfficient",
         itemType = "NizshiyIgstrel.IgstrelModCoilEfficient",
+        slotType = "mod",
         branch = "coil",
         branchKey = "IGUI_Igstrel_Branch_Coil",
         requiresAll = {},
@@ -88,7 +100,8 @@ IgstrelMods.LIST = {
         exclusiveGroup = "coil",
         hotSwap = true,
         fieldTool = "screwdriver",
-        costModifierPercent = -10,
+        modifiers = { energyPercent = -10 },
+        grants = {},
         stationPrice = 0,
     },
     IgstrelModCoilOverdrive = {
@@ -96,51 +109,17 @@ IgstrelMods.LIST = {
         nameKey = "IGUI_Igstrel_Mod_CoilOverdrive",
         descriptionKey = "IGUI_Igstrel_ModDesc_CoilOverdrive",
         itemType = "NizshiyIgstrel.IgstrelModCoilOverdrive",
+        slotType = "mod",
         branch = "coil",
         branchKey = "IGUI_Igstrel_Branch_Coil",
-        requiresAll = { "IgstrelModEmitterTuned", "IgstrelModBatteryHolder" },
+        requiresAll = { "IgstrelModEmitterTuned" },
         requiresAny = {},
         conflicts = { "IgstrelModCoilEfficient" },
         exclusiveGroup = "coil",
         hotSwap = false,
         fieldTool = "screwdriver",
-        costModifierPercent = 40,
-        stationPrice = 0,
-    },
-    IgstrelModBatteryHolder = {
-        id = "IgstrelModBatteryHolder",
-        nameKey = "IGUI_Igstrel_Mod_BatteryHolder",
-        descriptionKey = "IGUI_Igstrel_ModDesc_BatteryHolder",
-        itemType = "NizshiyIgstrel.IgstrelModBatteryHolder",
-        branch = "power",
-        branchKey = "IGUI_Igstrel_Branch_Power",
-        requiresAll = {},
-        requiresAny = {},
-        conflicts = {},
-        exclusiveGroup = "batteryHolder1",
-        hotSwap = true,
-        fieldTool = "screwdriver",
-        costModifierPercent = 0,
-        batterySlots = 1,
-        batterySlot = "IgstrelBattery",
-        stationPrice = 0,
-    },
-    IgstrelModBatteryHolderII = {
-        id = "IgstrelModBatteryHolderII",
-        nameKey = "IGUI_Igstrel_Mod_BatteryHolderII",
-        descriptionKey = "IGUI_Igstrel_ModDesc_BatteryHolderII",
-        itemType = "NizshiyIgstrel.IgstrelModBatteryHolderII",
-        branch = "power",
-        branchKey = "IGUI_Igstrel_Branch_Power",
-        requiresAll = { "IgstrelModBatteryHolder" },
-        requiresAny = {},
-        conflicts = {},
-        exclusiveGroup = "batteryHolder2",
-        hotSwap = false,
-        fieldTool = "screwdriver",
-        costModifierPercent = 0,
-        batterySlots = 1,
-        batterySlot = "IgstrelBattery2",
+        modifiers = { energyPercent = 40 },
+        grants = {},
         stationPrice = 0,
     },
     IgstrelModBatteryHotSwap = {
@@ -148,16 +127,17 @@ IgstrelMods.LIST = {
         nameKey = "IGUI_Igstrel_Mod_BatteryHotSwap",
         descriptionKey = "IGUI_Igstrel_ModDesc_BatteryHotSwap",
         itemType = "NizshiyIgstrel.IgstrelModBatteryHotSwap",
+        slotType = "mod",
         branch = "power",
         branchKey = "IGUI_Igstrel_Branch_Power",
-        requiresAll = { "IgstrelModBatteryHolder" },
+        requiresAll = {},
         requiresAny = {},
         conflicts = {},
         exclusiveGroup = "batteryHotSwap",
         hotSwap = false,
         fieldTool = "screwdriver",
-        costModifierPercent = 0,
-        allowBatterySwapInCombat = true,
+        modifiers = {},
+        grants = { batteryHotSwap = true },
         stationPrice = 0,
     },
     IgstrelModCaliberRifleB = {
@@ -165,6 +145,7 @@ IgstrelMods.LIST = {
         nameKey = "IGUI_Igstrel_Mod_CaliberRifleB",
         descriptionKey = "IGUI_Igstrel_ModDesc_CaliberRifleB",
         itemType = "NizshiyIgstrel.IgstrelModCaliberRifleB",
+        slotType = "mod",
         branch = "caliber",
         branchKey = "IGUI_Igstrel_Branch_Caliber",
         requiresAll = {},
@@ -174,7 +155,8 @@ IgstrelMods.LIST = {
         compatibleBodies = { "IgstrelBodyRifleStd", "IgstrelBodyRifleDual" },
         hotSwap = false,
         fieldTool = "screwdriver",
-        costModifierPercent = 0,
+        modifiers = {},
+        grants = {},
         caliberId = "RifleB",
         stationPrice = 0,
     },
@@ -183,6 +165,7 @@ IgstrelMods.LIST = {
         nameKey = "IGUI_Igstrel_Mod_CaliberRifleC",
         descriptionKey = "IGUI_Igstrel_ModDesc_CaliberRifleC",
         itemType = "NizshiyIgstrel.IgstrelModCaliberRifleC",
+        slotType = "mod",
         branch = "caliber",
         branchKey = "IGUI_Igstrel_Branch_Caliber",
         requiresAll = {},
@@ -192,7 +175,8 @@ IgstrelMods.LIST = {
         compatibleBodies = { "IgstrelBodyRifleDual" },
         hotSwap = false,
         fieldTool = "screwdriver",
-        costModifierPercent = 0,
+        modifiers = {},
+        grants = {},
         caliberId = "RifleC",
         stationPrice = 0,
     },
@@ -201,6 +185,7 @@ IgstrelMods.LIST = {
         nameKey = "IGUI_Igstrel_Mod_Stabilizer",
         descriptionKey = "IGUI_Igstrel_ModDesc_Stabilizer",
         itemType = "NizshiyIgstrel.IgstrelModStabilizer",
+        slotType = "mod",
         branch = "stabilizer",
         branchKey = "IGUI_Igstrel_Branch_Stabilizer",
         requiresAll = {},
@@ -209,7 +194,60 @@ IgstrelMods.LIST = {
         exclusiveGroup = "stabilizer",
         hotSwap = true,
         fieldTool = "screwdriver",
-        costModifierPercent = 0,
+        modifiers = {},
+        grants = {},
+        stationPrice = 0,
+    },
+    -- Test attachments (one per typed slot): draft balance.
+    IgstrelModMuzzle = {
+        id = "IgstrelModMuzzle",
+        nameKey = "IGUI_Igstrel_Mod_Muzzle",
+        descriptionKey = "IGUI_Igstrel_ModDesc_Muzzle",
+        itemType = "NizshiyIgstrel.IgstrelModMuzzle",
+        slotType = "muzzle",
+        branch = "muzzle",
+        branchKey = "IGUI_Igstrel_Branch_Muzzle",
+        requiresAll = {},
+        requiresAny = {},
+        conflicts = {},
+        hotSwap = true,
+        fieldTool = "none",
+        modifiers = { damagePercent = 5 },
+        grants = {},
+        stationPrice = 0,
+    },
+    IgstrelModScope = {
+        id = "IgstrelModScope",
+        nameKey = "IGUI_Igstrel_Mod_Scope",
+        descriptionKey = "IGUI_Igstrel_ModDesc_Scope",
+        itemType = "NizshiyIgstrel.IgstrelModScope",
+        slotType = "scope",
+        branch = "scope",
+        branchKey = "IGUI_Igstrel_Branch_Scope",
+        requiresAll = {},
+        requiresAny = {},
+        conflicts = {},
+        hotSwap = true,
+        fieldTool = "none",
+        modifiers = { aimingTimePercent = -10 },
+        grants = {},
+        stationPrice = 0,
+    },
+    IgstrelModStock = {
+        id = "IgstrelModStock",
+        nameKey = "IGUI_Igstrel_Mod_Stock",
+        descriptionKey = "IGUI_Igstrel_ModDesc_Stock",
+        itemType = "NizshiyIgstrel.IgstrelModStock",
+        slotType = "stock",
+        branch = "stock",
+        branchKey = "IGUI_Igstrel_Branch_Stock",
+        requiresAll = {},
+        requiresAny = {},
+        conflicts = {},
+        hotSwap = true,
+        fieldTool = "none",
+        modifiers = { recoilDelayPercent = -15, weightFlat = 0.3 },
+        grants = {},
         stationPrice = 0,
     },
 }
@@ -219,6 +257,16 @@ function IgstrelMods.get(modId)
         return nil
     end
     return IgstrelMods.LIST[modId]
+end
+
+function IgstrelMods.getSlotType(mod)
+    if type(mod) == "string" then
+        mod = IgstrelMods.LIST[mod]
+    end
+    if mod and type(mod.slotType) == "string" and mod.slotType ~= "" then
+        return mod.slotType
+    end
+    return "mod"
 end
 
 function IgstrelMods.list()
@@ -240,6 +288,24 @@ function IgstrelMods.listByBranch(branch)
         end
     end
     return result
+end
+
+function IgstrelMods.listBySlotType(slotType)
+    local result = {}
+    for _, mod in ipairs(IgstrelMods.list()) do
+        if IgstrelMods.getSlotType(mod) == slotType then
+            table.insert(result, mod)
+        end
+    end
+    return result
+end
+
+-- True when the mod grants battery hot-swap (grants.batteryHotSwap = true).
+function IgstrelMods.grantsBatteryHotSwap(mod)
+    if type(mod) == "string" then
+        mod = IgstrelMods.LIST[mod]
+    end
+    return mod ~= nil and type(mod.grants) == "table" and mod.grants.batteryHotSwap == true
 end
 
 return IgstrelMods

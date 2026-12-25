@@ -1,25 +1,72 @@
 -- Nizshiy: Igstrel - shared configuration constants and platform definitions.
 -- Values are working constants; balance numbers live in data/config.
--- Batteries/capacities/slots and new weapon platforms: see docs/CONTENT_GUIDE.md.
+-- State schema v2 (flexible body slots): docs/SLOT_SYSTEM_PLAN.md §2.
 
 IgstrelConfig = IgstrelConfig or {}
 
 IgstrelConfig.MOD_ID = "NizshiyIgstrel"
-IgstrelConfig.VERSION = 1
+IgstrelConfig.VERSION = 2
 IgstrelConfig.DEBUG = true
 
 -- Energy is stored in integer hundredths of a unit (1 unit = 100).
 IgstrelConfig.CENTI = 100
 IgstrelConfig.BASE_SHOT_COST = 100          -- C = 1.0 unit
-IgstrelConfig.BUILTIN_BATTERY_CAPACITY = 3000 -- 30 units
+IgstrelConfig.BUILTIN_BATTERY_CAPACITY = 3000 -- 30 units, fixed for all weapons
 IgstrelConfig.MIN_SHOT_COST = 10            -- C >= 0.1 unit
 
--- WeaponPart slots (WeaponPart.PartType).
-IgstrelConfig.PART_TYPE_MAG = "IgstrelMag"
-IgstrelConfig.PART_TYPE_MAG2 = "IgstrelMag2"
+-- Base WeaponPart types of items in the inventory (attached slots are dynamic:
+-- IgstrelMag1..N, IgstrelBattery1..M, IgstrelBody).
+IgstrelConfig.PART_TYPE_MAG_INVENTORY = "IgstrelMag"
+IgstrelConfig.PART_TYPE_BATTERY_INVENTORY = "IgstrelBattery"
 IgstrelConfig.PART_TYPE_BODY = "IgstrelBody"
-IgstrelConfig.PART_TYPE_BATTERY = "IgstrelBattery"
-IgstrelConfig.PART_TYPE_BATTERY2 = "IgstrelBattery2"
+
+function IgstrelConfig.magSlotType(index)
+    return "IgstrelMag" .. tostring(math.floor(tonumber(index) or 0))
+end
+
+function IgstrelConfig.batterySlotType(index)
+    return "IgstrelBattery" .. tostring(math.floor(tonumber(index) or 0))
+end
+
+function IgstrelConfig.magSlotIndex(slotType)
+    if type(slotType) == "number" then
+        return math.floor(slotType)
+    end
+    if type(slotType) ~= "string" then
+        return nil
+    end
+    local index = slotType:match("^IgstrelMag(%d+)$")
+    if index then
+        return tonumber(index)
+    end
+    if slotType == "IgstrelMag" then
+        return 1
+    end
+    if slotType == "primary" then
+        return 1
+    end
+    if slotType == "secondary" then
+        return 2
+    end
+    return nil
+end
+
+function IgstrelConfig.batterySlotIndex(slotType)
+    if type(slotType) == "number" then
+        return math.floor(slotType)
+    end
+    if type(slotType) ~= "string" then
+        return nil
+    end
+    local index = slotType:match("^IgstrelBattery(%d+)$")
+    if index then
+        return tonumber(index)
+    end
+    if slotType == "IgstrelBattery" then
+        return 1
+    end
+    return nil
+end
 
 IgstrelConfig.PLATFORMS = {
     pistol = {
@@ -47,13 +94,6 @@ IgstrelConfig.WEAPON_TO_PLATFORM = {
     ["NizshiyIgstrel.IgstrelMk2"] = "rifle",
 }
 
--- Extra battery holders (Mod-2). Each installed holder mod exposes one slot;
--- the physical battery item is read from the attached WeaponPart in that slot.
-IgstrelConfig.BATTERY_SLOTS = {
-    { modId = "IgstrelModBatteryHolder", slot = "IgstrelBattery" },
-    { modId = "IgstrelModBatteryHolderII", slot = "IgstrelBattery2" },
-}
-
 -- Default capacities (centi-units) for battery items without modData.
 IgstrelConfig.BATTERY_CAPACITIES = {
     ["NizshiyIgstrel.IgstrelBattery15"] = 1500,
@@ -74,7 +114,13 @@ IgstrelConfig.ELECTRICAL_LEVEL_THRESHOLD = 5  -- Perks.Electricity level
 -- Temporary until Mod-4 adds physical station objects: allows testing the
 -- "station" mode from the UI while DEBUG is on.
 IgstrelConfig.STATION_ACCESS_DEBUG = true
-IgstrelConfig.IN_COMBAT_MOD_ID = "IgstrelModBatteryHotSwap"
+
+-- R-key magazine swap timed action (SLOT_SYSTEM_PLAN §12.4).
+IgstrelConfig.MAG_SWAP_BASE_TICKS = 25
+IgstrelConfig.MAG_SWAP_MIN_TICKS = 5
+
+-- Battery hot-swap grant key (mods with grants.batteryHotSwap = true).
+IgstrelConfig.BATTERY_HOTSWAP_GRANT = "batteryHotSwap"
 
 -- Mod-4 stations: one separate station item based on the vending machine model
 -- (Java tile objects cannot be subclassed from Lua; the vending machine sprite

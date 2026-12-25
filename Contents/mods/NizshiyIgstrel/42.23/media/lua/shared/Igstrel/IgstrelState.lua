@@ -1,6 +1,8 @@
--- Nizshiy: Igstrel - weapon state v1 (Mod-1).
--- Storage: weapon:getModData().Igstrel (see MODIFICATIONS 2 "Состояние v1").
+-- Nizshiy: Igstrel - weapon state schema v2 (flexible body slots).
+-- Storage: weapon:getModData().Igstrel. Old v1 saves are not migrated: a v1
+-- state is replaced with a fresh v2 state on first use.
 -- Allowed value types: String, Double (any Lua number), Boolean, nested tables.
+-- See docs/SLOT_SYSTEM_PLAN.md §2.1.
 
 require "Igstrel/IgstrelConfig"
 require "Igstrel/IgstrelCalibers"
@@ -9,7 +11,7 @@ require "Igstrel/IgstrelMods"
 
 IgstrelState = IgstrelState or {}
 
-IgstrelState.CURRENT_VERSION = 1
+IgstrelState.CURRENT_VERSION = 2
 
 local function log(message)
     IgstrelConfig.log(message)
@@ -20,6 +22,26 @@ local function isPosInt(value)
         return false
     end
     return value >= 0
+end
+
+local function toInt(value, default)
+    local n = tonumber(value)
+    if n == nil then
+        return default or 0
+    end
+    return math.floor(n)
+end
+
+local function listContains(list, value)
+    if type(list) ~= "table" then
+        return false
+    end
+    for _, entry in ipairs(list) do
+        if entry == value then
+            return true
+        end
+    end
+    return false
 end
 
 function IgstrelState.getPlatformByType(fullType)
@@ -50,26 +72,135 @@ function IgstrelState.isWeapon(item)
     return IgstrelState.getPlatform(item) ~= nil
 end
 
+local function bodySupportsCaliber(body, caliberId)
+    if not body or not IgstrelCalibers.isValid(caliberId) then
+        return false
+    end
+    return type(body.calibers) == "table" and listContains(body.calibers, caliberId)
+end
+
+function IgstrelState.bodySupportsCaliber(body, caliberId)
+    return bodySupportsCaliber(body, caliberId)
+end
+
+function IgstrelState.getMagSlotCount(state)
+    local body = state and IgstrelBodies.get(state.bodyId) or nil
+    local slots = body and IgstrelBodies.getSlots(body) or nil
+    return (slots and toInt(slots.magazine, 0)) or 0
+end
+
+function IgstrelState.getBatterySlotCount(state)
+    local body = state and IgstrelBodies.get(state.bodyId) or nil
+    local slots = body and IgstrelBodies.getSlots(body) or nil
+    return (slots and toInt(slots.battery, 0)) or 0
+end
+
 local function newState(platform)
+    local defaultBodyId = platform.defaultBody
+    local body = IgstrelBodies.get(defaultBodyId)
     local defaultCaliber = platform.defaultCaliber
-    local defaultBody = IgstrelBodies.get(platform.defaultBody)
-    if defaultBody and defaultBody.calibers and defaultBody.calibers[1] then
-        defaultCaliber = defaultBody.calibers[1]
+    if body and type(body.calibers) == "table" and body.calibers[1] then
+        defaultCaliber = body.calibers[1]
     end
     return {
         version = IgstrelState.CURRENT_VERSION,
         platform = platform.id,
-        bodyId = platform.defaultBody,
+        bodyId = defaultBodyId,
         caliberId = defaultCaliber,
         mods = {},
-        dualMode = "first",
-        dualNext = "primary",
+        magazineSelection = "slot",
+        activeMagSlot = 1,
+        cycleNextSlot = 1,
+        fireMode = "Single",
         builtInBattery = {
             capacity = IgstrelConfig.BUILTIN_BATTERY_CAPACITY,
             charge = IgstrelConfig.BUILTIN_BATTERY_CAPACITY,
         },
-        modBatteries = {},
     }
+end
+
+-- Keep only valid installed mods for platform/body; enforce slot counts.
+local function sanitizeMods(data, platform, body, changed)
+    if type(data.mods) ~= "table" then
+        data.mods = {}
+        changed = true
+    end
+    local slots = IgstrelBodies.getSlots(body)
+    local usedByType = {}
+
+    -- Deterministic order from IgstrelMods.ORDER plus any unknown keys.
+    local ordered = {}
+    for _, modId in ipairs(IgstrelMods.ORDER or {}) do
+        if data.mods[modId] then
+            table.insert(ordered, modId)
+        end
+    end
+    for modId, flag in pairs(data.mods) do
+        if flag and not IgstrelMods.LIST[modId] then
+            data.mods[modId] = nil
+            changed = true
+        end
+    end
+    for _, modId in ipairs(IgstrelMods.ORDER or {}) do
+        local installed = data.mods[modId]
+        if installed then
+            local mod = IgstrelMods.LIST[modId]
+            local keep = mod ~= nil and installed == true
+            if keep then
+                if type(mod.platforms) == "table" and not listContains(mod.platforms, platform.id) then
+                    keep = false
+                end
+                if type(mod.compatibleBodies) == "table" and not listContains(mod.compatibleBodies, data.bodyId) then
+                    keep = false
+                end
+                if mod.caliberId and not bodySupportsCaliber(body, mod.caliberId) then
+                    keep = false
+                end
+                local slotType = IgstrelMods.getSlotType(mod)
+                local limit = toInt(slots[slotType], 0)
+                if limit <= 0 then
+                    keep = false
+                end
+                if keep then
+                    local used = usedByType[slotType] or 0
+                    if used >= limit then
+                        keep = false
+                    else
+                        usedByType[slotType] = used + 1
+                    end
+                end
+            end
+            if not keep then
+                data.mods[modId] = nil
+                changed = true
+            end
+        end
+    end
+    -- Caliber branch mods define the current caliber.
+    for _, modId in ipairs(IgstrelMods.ORDER or {}) do
+        if data.mods[modId] then
+            local mod = IgstrelMods.LIST[modId]
+            if mod and mod.caliberId and bodySupportsCaliber(body, mod.caliberId) then
+                if data.caliberId ~= mod.caliberId then
+                    data.caliberId = mod.caliberId
+                    changed = true
+                end
+                break
+            end
+        end
+    end
+    -- Caliber compatibility after the caliber is final.
+    for _, modId in ipairs(IgstrelMods.ORDER or {}) do
+        if data.mods[modId] then
+            local mod = IgstrelMods.LIST[modId]
+            if mod and type(mod.compatibleCalibers) == "table"
+                and not listContains(mod.compatibleCalibers, data.caliberId) then
+                data.mods[modId] = nil
+                changed = true
+            end
+        end
+    end
+    return changed
 end
 
 -- Fill missing/invalid fields in place. Returns true when something changed.
@@ -88,28 +219,10 @@ local function fillDefaults(data, platform)
         body = IgstrelBodies.get(data.bodyId)
     end
 
-    local bodyCalibers = (body and body.calibers) or {}
-    local function bodySupportsCaliber(id)
-        if not IgstrelCalibers.isValid(id) then
-            return false
-        end
-        for _, supported in ipairs(bodyCalibers) do
-            if supported == id then
-                return true
-            end
-        end
-        return false
-    end
-
     local caliberId = data.caliberId
-    if platform.fixedCaliber then
-        caliberId = platform.fixedCaliber
-    end
-    if not bodySupportsCaliber(caliberId) then
-        caliberId = platform.defaultCaliber
-        if bodyCalibers[1] then
-            caliberId = bodyCalibers[1]
-        end
+    if not bodySupportsCaliber(body, caliberId) then
+        local bodyCalibers = (body and body.calibers) or {}
+        caliberId = bodyCalibers[1] or platform.defaultCaliber
     end
     if data.caliberId ~= caliberId then
         data.caliberId = caliberId
@@ -120,47 +233,40 @@ local function fillDefaults(data, platform)
         data.mods = {}
         changed = true
     end
+    changed = sanitizeMods(data, platform, body, changed)
 
-    -- Caliber branch mods define the current caliber; drop them if the body
-    -- does not support that caliber.
-    for modId, installed in pairs(data.mods) do
-        if installed then
-            local mod = IgstrelMods and IgstrelMods.LIST and IgstrelMods.LIST[modId] or nil
-            if mod and mod.caliberId then
-                if bodySupportsCaliber(mod.caliberId) then
-                    if data.caliberId ~= mod.caliberId then
-                        data.caliberId = mod.caliberId
-                        changed = true
-                    end
-                else
-                    data.mods[modId] = nil
-                    changed = true
-                end
-            end
-        end
+    local rules = IgstrelBodies.getRules(body)
+    local modes = rules.fireModes or { "Single" }
+    if not listContains(modes, data.fireMode) then
+        data.fireMode = "Single"
+        changed = true
     end
 
-    local validDualMode = false
-    for _, mode in ipairs({ "first", "second", "alternate" }) do
-        if data.dualMode == mode then
-            validDualMode = true
-            break
-        end
-    end
-    if not validDualMode then
-        data.dualMode = "first"
+    local magCount = math.max(1, IgstrelState.getMagSlotCount(data))
+    if data.magazineSelection ~= "slot" and data.magazineSelection ~= "alternate" then
+        data.magazineSelection = "slot"
         changed = true
     end
-    if not (body and body.dualMagazine) and data.dualMode ~= "first" then
-        data.dualMode = "first"
+    local activeMagSlot = toInt(data.activeMagSlot, 1)
+    if activeMagSlot < 1 then
+        activeMagSlot = 1
+    end
+    if activeMagSlot > magCount then
+        activeMagSlot = magCount
+    end
+    if data.activeMagSlot ~= activeMagSlot then
+        data.activeMagSlot = activeMagSlot
         changed = true
     end
-    if data.dualNext ~= "primary" and data.dualNext ~= "secondary" then
-        data.dualNext = "primary"
-        changed = true
+    local cycleNextSlot = toInt(data.cycleNextSlot, 1)
+    if cycleNextSlot < 1 then
+        cycleNextSlot = 1
     end
-    if data.dualMode ~= "alternate" and data.dualNext ~= "primary" then
-        data.dualNext = "primary"
+    if cycleNextSlot > magCount then
+        cycleNextSlot = magCount
+    end
+    if data.cycleNextSlot ~= cycleNextSlot then
+        data.cycleNextSlot = cycleNextSlot
         changed = true
     end
 
@@ -190,17 +296,10 @@ local function fillDefaults(data, platform)
         end
     end
 
-    if type(data.modBatteries) ~= "table" then
-        data.modBatteries = {}
-        changed = true
-    end
-
     return changed
 end
 
--- Migrations are sequential functions IgstrelState.migrate_<from>_<to>(data).
--- No migrations exist yet (schema v1 is the first version).
-
+-- No migrations: v1 test saves are intentionally not carried over.
 function IgstrelState.normalize(weapon)
     local platform = IgstrelState.getPlatform(weapon)
     if not platform then
@@ -219,12 +318,7 @@ function IgstrelState.normalize(weapon)
         changed = true
     else
         local version = tonumber(data.version)
-        if version == nil then
-            version = 1
-            data.version = 1
-            changed = true
-        end
-        if version > IgstrelState.CURRENT_VERSION then
+        if version ~= nil and version > IgstrelState.CURRENT_VERSION then
             if IgstrelConfig.DEBUG then
                 log("state version " .. tostring(version)
                     .. " is newer than supported " .. tostring(IgstrelState.CURRENT_VERSION)
@@ -232,13 +326,9 @@ function IgstrelState.normalize(weapon)
             end
             return data
         end
-        while version < IgstrelState.CURRENT_VERSION do
-            local migration = IgstrelState["migrate_" .. tostring(version) .. "_" .. tostring(version + 1)]
-            if type(migration) == "function" then
-                migration(data)
-            end
-            version = version + 1
-            data.version = version
+        if version ~= IgstrelState.CURRENT_VERSION then
+            -- Old test state (v1) is discarded per SLOT_SYSTEM_PLAN §1.5.
+            data = newState(platform)
             changed = true
         end
         if fillDefaults(data, platform) then

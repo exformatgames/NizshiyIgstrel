@@ -1,7 +1,9 @@
--- Nizshiy: Igstrel - weapon stat resolver (flexible slots branch, step 2).
--- Base stats are read from the vanilla weapon script; body/mods provide
--- percent/flat modifiers (additive, signed); effective stats are applied to
--- the HandWeapon via Java setters. See docs/SLOT_SYSTEM_PLAN.md §3-§4.
+-- Nizshiy: Igstrel - weapon stat/weight resolver (flexible slots, schema v2).
+-- Base stats are captured once from the vanilla weapon script and stored in
+-- weapon:getModData().IgstrelBaseStats; body + installed mods provide additive
+-- percent/flat modifiers. Effective stats are applied to the HandWeapon via
+-- Java setters. Final weight is applied through the hidden weight carrier part
+-- (HandWeapon.setWeight is ignored by PZ). See docs/SLOT_SYSTEM_PLAN.md §3-§4.
 --
 -- Modifier keys (all optional, defaults 0):
 --   damagePercent          -> MinDamage & MaxDamage
@@ -13,7 +15,7 @@
 --   wearPercent            -> ConditionLowerChance (1 in N chance)
 --   weightPercent/weightFlat -> final weapon weight
 --   noisePercent           -> SoundRadius, SoundVolume, SoundGain
---   rangePercent           -> MaxRange (and MinRange if present)
+--   rangePercent           -> MaxRange, MinRange
 --   hitChancePercent       -> HitChance
 --   spreadPercent          -> MinAngle (spread; lower is tighter)
 --   critChancePercent      -> CriticalChance
@@ -21,6 +23,9 @@
 --   knockdownPercent       -> KnockdownMod, PushBackMod
 
 require "Igstrel/IgstrelConfig"
+require "Igstrel/IgstrelCalibers"
+require "Igstrel/IgstrelBodies"
+require "Igstrel/IgstrelMods"
 require "Igstrel/IgstrelState"
 
 IgstrelStats = IgstrelStats or {}
@@ -112,7 +117,6 @@ IgstrelStats.PARAMS = {
         set = function(w, v) w:setPushBackMod(v) end,
         kind = "float", min = 0.0,
     },
-
     weight = {
         get = function(w) return w:getWeight() end,
         set = function(w, v) w:setWeight(v) end,
@@ -125,6 +129,32 @@ local function round(value, kind)
         return math.floor(value + 0.5)
     end
     return math.floor(value * 1000 + 0.5) / 1000
+end
+
+-- Declarative modifier keys accepted from bodies and mods.
+IgstrelStats.MODIFIER_KEYS = {
+    damagePercent = true,
+    recoilDelayPercent = true,
+    aimingTimePercent = true,
+    magSwapSpeedPercent = true,
+    energyPercent = true,
+    energyFlat = true,
+    durabilityPercent = true,
+    wearPercent = true,
+    weightPercent = true,
+    weightFlat = true,
+    noisePercent = true,
+    rangePercent = true,
+    hitChancePercent = true,
+    spreadPercent = true,
+    critChancePercent = true,
+    critDamagePercent = true,
+    knockdownPercent = true,
+    costModifierFlat = true,
+}
+
+function IgstrelStats.isKnownModifierKey(key)
+    return IgstrelStats.MODIFIER_KEYS[key] == true
 end
 
 local function clampValue(value, spec)
@@ -156,6 +186,13 @@ local function writeParam(weapon, key, value)
     end
     value = clampValue(round(value, spec.kind), spec)
     pcall(spec.set, weapon, value)
+end
+
+local function valuesEqual(a, b)
+    if type(a) ~= "number" or type(b) ~= "number" then
+        return a == b
+    end
+    return math.abs(a - b) < 0.0005
 end
 
 -- Build the effective modifier table for a mods table and optional extra modifiers
@@ -212,20 +249,180 @@ local function applyPercent(base, percent)
     return base * (1 + (percent or 0) / 100)
 end
 
+function IgstrelStats.getBody(state)
+    if not state then
+        return nil
+    end
+    return IgstrelBodies.get(state.bodyId)
+end
+
+function IgstrelStats.getBodyModifiers(state)
+    local body = IgstrelStats.getBody(state)
+    return body and body.modifiers or nil
+end
+
+function IgstrelStats.getModifiers(state, modsOverride)
+    if not state then
+        return IgstrelStats.collectModifiers(modsOverride, nil)
+    end
+    local mods = modsOverride
+    if mods == nil then
+        mods = state.mods
+    end
+    return IgstrelStats.collectModifiers(mods, IgstrelStats.getBodyModifiers(state))
+end
+
+function IgstrelStats.getMagSwapSpeedPercent(state, modsOverride)
+    local mods = IgstrelStats.getModifiers(state, modsOverride)
+    return percentOf(mods, "magSwapSpeedPercent")
+end
+
+function IgstrelStats.getWeightPercent(state, modsOverride)
+    return percentOf(IgstrelStats.getModifiers(state, modsOverride), "weightPercent")
+end
+
+function IgstrelStats.getWeightFlat(state, modsOverride)
+    return flatOf(IgstrelStats.getModifiers(state, modsOverride), "weightFlat")
+end
+
+-- Snapshot base values for all known params from a weapon (before any modifiers).
+function IgstrelStats.readBase(weapon)
+    local base = {}
+    for key, _ in pairs(IgstrelStats.PARAMS) do
+        base[key] = readParam(weapon, key)
+    end
+    -- The weight carrier boosts getWeight(); subtract its modifier so the
+    -- snapshot is the script base weight, never the current effective weight.
+    if type(base.weight) == "number" then
+        local ok, carrier = pcall(function()
+            return weapon:getWeaponPart(IgstrelStats.WEIGHT_PART_TYPE)
+        end)
+        if ok and carrier and type(carrier.getWeightModifier) == "function" then
+            local okMod, modifier = pcall(function()
+                return carrier:getWeightModifier()
+            end)
+            if okMod and type(modifier) == "number" then
+                base.weight = math.max(0.1, base.weight - modifier)
+            end
+        end
+    end
+    return base
+end
+
+function IgstrelStats.getStoredBase(weapon)
+    if not weapon or type(weapon.getModData) ~= "function" then
+        return nil
+    end
+    local modData = weapon:getModData()
+    if type(modData) ~= "table" then
+        return nil
+    end
+    return modData.IgstrelBaseStats
+end
+
+function IgstrelStats.getBaseWeight(weapon, base)
+    if type(base) == "table" and type(base.weight) == "number" then
+        return base.weight
+    end
+    local stored = IgstrelStats.getStoredBase(weapon)
+    if type(stored) == "table" and type(stored.weight) == "number" then
+        return stored.weight
+    end
+    if not weapon then
+        return 0
+    end
+    local ok, weight = pcall(function()
+        return weapon:getWeight()
+    end)
+    weight = (ok and type(weight) == "number") and weight or 0
+    local okCarrier, carrier = pcall(function()
+        return weapon:getWeaponPart(IgstrelStats.WEIGHT_PART_TYPE)
+    end)
+    if okCarrier and carrier and type(carrier.getWeightModifier) == "function" then
+        local okMod, modifier = pcall(function()
+            return carrier:getWeightModifier()
+        end)
+        if okMod and type(modifier) == "number" then
+            weight = weight - modifier
+        end
+    end
+    return math.max(0, weight)
+end
+
+-- Physical parts that contribute to the weapon weight formula:
+-- body + installed mods (mod.weight if present) + attached magazines (+ammo)
+-- + attached batteries. Base weapon weight is passed separately.
+function IgstrelStats.collectParts(weapon, state, modsOverride)
+    local parts = {}
+    if not state then
+        return parts
+    end
+    local body = IgstrelStats.getBody(state)
+    if body and type(body.weight) == "number" then
+        table.insert(parts, { kind = "body", weight = body.weight })
+    end
+    local activeMods = modsOverride ~= nil and modsOverride or state.mods
+    if type(activeMods) == "table" then
+        for _, mod in ipairs(IgstrelMods.list()) do
+            if activeMods[mod.id] and type(mod.weight) == "number" then
+                table.insert(parts, { kind = "mod", id = mod.id, weight = mod.weight })
+            end
+        end
+    end
+    if not weapon then
+        return parts
+    end
+
+    local mags = IgstrelMagazines
+    if not mags then
+        local ok, module = pcall(require, "Igstrel/IgstrelMagazines")
+        if ok then
+            mags = module
+        end
+    end
+    if mags and type(mags.getSlot) == "function" then
+        local count = IgstrelState.getMagSlotCount(state)
+        for index = 1, count do
+            local slotType = IgstrelConfig.magSlotType(index)
+            local mag = mags.getSlot(weapon, slotType)
+            if mag then
+                local data = mags.peek(mag)
+                if data then
+                    table.insert(parts, {
+                        kind = "magazine",
+                        slot = slotType,
+                        weight = mags.getWeightForData(data),
+                    })
+                end
+            end
+        end
+    end
+
+    local batteryCount = IgstrelState.getBatterySlotCount(state)
+    for index = 1, batteryCount do
+        local slotType = IgstrelConfig.batterySlotType(index)
+        local ok, part = pcall(function()
+            return weapon:getWeaponPart(slotType)
+        end)
+        if ok and part then
+            local weight = 0
+            local okWeight, value = pcall(function()
+                return part:getWeight()
+            end)
+            if okWeight and type(value) == "number" then
+                weight = value
+            end
+            table.insert(parts, { kind = "battery", slot = slotType, weight = weight })
+        end
+    end
+    return parts
+end
+
 -- Weight formula (SLOT_SYSTEM_PLAN §1.6):
 --   subtotal = baseWeight(weapon) + bodyWeight + modsWeight + magsWeight(+ammo) + batteriesWeight
 --   final = subtotal * (1 + sum(weightPercent)/100) + sum(weightFlat)
--- parts: optional list of { weight = kg } (bodies/mods/mags/batteries) used for subtotal.
-function IgstrelStats.computeWeight(weapon, state, parts)
-    local baseWeight = 0
-    if weapon then
-        local ok, value = pcall(function()
-            return weapon:getWeight()
-        end)
-        if ok and type(value) == "number" then
-            baseWeight = value
-        end
-    end
+function IgstrelStats.computeWeight(weapon, state, parts, baseWeight, modsOverride)
+    baseWeight = tonumber(baseWeight) or IgstrelStats.getBaseWeight(weapon)
     local subtotal = baseWeight
     if type(parts) == "table" then
         for _, part in ipairs(parts) do
@@ -234,7 +431,7 @@ function IgstrelStats.computeWeight(weapon, state, parts)
             end
         end
     end
-    local mods = state and IgstrelStats.collectModifiers(state.mods, state.bodyModifiers) or {}
+    local mods = IgstrelStats.getModifiers(state, modsOverride)
     local percent = percentOf(mods, "weightPercent")
     local flat = flatOf(mods, "weightFlat")
     local final = subtotal * (1 + percent / 100) + flat
@@ -244,18 +441,30 @@ function IgstrelStats.computeWeight(weapon, state, parts)
     return math.floor(final * 100 + 0.5) / 100, subtotal, percent, flat
 end
 
-function IgstrelStats.getMagSwapSpeedPercent(state)
-    local mods = state and IgstrelStats.collectModifiers(state.mods, state.bodyModifiers) or {}
-    return percentOf(mods, "magSwapSpeedPercent")
+-- Preview effective modifiers/stats for a hypothetical mods table (UI).
+function IgstrelStats.previewEffective(weapon, state, modsOverride)
+    if not state then
+        return nil, nil
+    end
+    local base = IgstrelStats.getStoredBase(weapon)
+    if type(base) ~= "table" and weapon then
+        base = IgstrelStats.readBase(weapon)
+    end
+    if type(base) ~= "table" then
+        return nil, nil
+    end
+    local modifiers = IgstrelStats.getModifiers(state, modsOverride)
+    return IgstrelStats.computeEffective(base, modifiers), modifiers
 end
 
--- Snapshot base values for all known params from a weapon (before any modifiers).
-function IgstrelStats.readBase(weapon)
-    local base = {}
-    for key, _ in pairs(IgstrelStats.PARAMS) do
-        base[key] = readParam(weapon, key)
+-- Preview final weight for a hypothetical mods table (UI "was -> will be").
+function IgstrelStats.previewWeight(weapon, state, modsOverride)
+    if not state then
+        return nil
     end
-    return base
+    local baseWeight = IgstrelStats.getBaseWeight(weapon)
+    local parts = IgstrelStats.collectParts(weapon, state, modsOverride)
+    return IgstrelStats.computeWeight(weapon, state, parts, baseWeight, modsOverride)
 end
 
 -- Compute effective values from a base snapshot and collected modifiers (no weapon needed).
@@ -295,7 +504,7 @@ function IgstrelStats.applyEffective(weapon, effective)
     if not weapon or type(effective) ~= "table" then
         return
     end
-    for key, param in pairs(IgstrelStats.PARAMS) do
+    for key, _ in pairs(IgstrelStats.PARAMS) do
         if key ~= "weight" and effective[key] ~= nil then
             writeParam(weapon, key, effective[key])
         end
@@ -317,32 +526,107 @@ function IgstrelStats.applyEffective(weapon, effective)
     end
 end
 
--- Recompute and apply all stats for a weapon from its current state.
--- Returns effective table (may be partial if base is unavailable).
-function IgstrelStats.apply(weapon, state, baseOverride)
+function IgstrelStats.getFireModes(state)
+    local body = IgstrelStats.getBody(state)
+    local rules = IgstrelBodies.getRules(body)
+    return rules.fireModes or { "Single" }
+end
+
+function IgstrelStats.isFireModeSupported(state, mode)
+    if mode ~= "Single" and mode ~= "Auto" then
+        return false
+    end
+    for _, allowed in ipairs(IgstrelStats.getFireModes(state)) do
+        if allowed == mode then
+            return true
+        end
+    end
+    return false
+end
+
+-- Apply state.fireMode + supported fire-mode possibilities to the weapon.
+function IgstrelStats.applyFireMode(weapon, state)
+    if not weapon or not state then
+        return "Single"
+    end
+    local modes = IgstrelStats.getFireModes(state)
+    local desired = state.fireMode
+    if not IgstrelStats.isFireModeSupported(state, desired) then
+        desired = "Single"
+        state.fireMode = desired
+    end
+    if type(weapon.setFireModePossibilities) == "function" then
+        local okList, list = pcall(function()
+            if ArrayList ~= nil and type(ArrayList.new) == "function" then
+                local values = ArrayList.new()
+                for _, mode in ipairs(modes) do
+                    values:add(mode)
+                end
+                return values
+            end
+            return nil
+        end)
+        if okList and list then
+            pcall(function()
+                weapon:setFireModePossibilities(list)
+            end)
+        end
+    end
+    pcall(function()
+        weapon:setFireMode(desired)
+    end)
+    return desired
+end
+
+-- Recompute and apply all stats, fire mode and weight for a weapon from its
+-- current state. Returns effective table, finalWeight, weightParts.
+function IgstrelStats.apply(weapon, state, baseOverride, player)
     if not weapon or not state then
         return nil
     end
-    local base = baseOverride
-    if not base then
-        if type(weapon.getModData) ~= "function" then
-            return nil
-        end
-        local data = weapon:getModData()
-        if type(data) ~= "table" then
-            return nil
-        end
-        if type(data.IgstrelBaseStats) ~= "table" then
-            data.IgstrelBaseStats = IgstrelStats.readBase(weapon)
-        end
-        base = data.IgstrelBaseStats
+    if type(weapon.getModData) ~= "function" then
+        return nil
     end
-    local modifiers = IgstrelStats.collectModifiers(state.mods, state.bodyModifiers)
+    local modData = weapon:getModData()
+    if type(modData) ~= "table" then
+        return nil
+    end
+    if type(modData.IgstrelBaseStats) ~= "table" then
+        modData.IgstrelBaseStats = IgstrelStats.readBase(weapon)
+    end
+    local base = baseOverride or modData.IgstrelBaseStats
+    local modifiers = IgstrelStats.getModifiers(state)
     local effective = IgstrelStats.computeEffective(base, modifiers)
     IgstrelStats.applyEffective(weapon, effective)
+
+    IgstrelStats.applyFireMode(weapon, state)
+
+    local parts = IgstrelStats.collectParts(weapon, state)
+    local baseWeight = IgstrelStats.getBaseWeight(weapon, base)
+    local finalWeight = IgstrelStats.computeWeight(weapon, state, parts, baseWeight)
+    local extra = finalWeight - baseWeight
+    if extra < 0 then
+        extra = 0
+    end
+    if not player then
+        if type(getSpecificPlayer) == "function" then
+            local ok, value = pcall(getSpecificPlayer, 0)
+            if ok then
+                player = value
+            end
+        end
+        if not player and type(getPlayer) == "function" then
+            local ok, value = pcall(getPlayer)
+            if ok then
+                player = value
+            end
+        end
+    end
+    IgstrelStats.setWeaponExtraWeight(weapon, extra, player)
+
     state.effectiveModifiers = modifiers
     state.baseStats = base
-    return effective
+    return effective, finalWeight, parts
 end
 
 -- Hidden weapon part used as a per-instance weight carrier: HandWeapon.getActualWeight()
@@ -372,9 +656,7 @@ function IgstrelStats.getWeightCarrier(weapon)
     return nil
 end
 
--- Set extra weapon weight in kg (final weight - script base weight).
--- Returns actual extra weight after the call (0 on failure).
--- Create the hidden carrier via a player inventory (then detach it into the weapon).
+-- Create the hidden carrier via a player inventory (then attach it to the weapon).
 local function createCarrier(player)
     if not player then
         return nil

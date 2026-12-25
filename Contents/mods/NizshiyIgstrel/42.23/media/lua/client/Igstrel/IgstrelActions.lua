@@ -70,4 +70,88 @@ function ISIgstrelModAction:new(character, weapon, command, modId, mode)
     return o
 end
 
-return ISIgstrelModAction
+-- ============================ R magazine swap ============================
+
+require "Igstrel/IgstrelMagazines"
+
+local function isWeaponEquipped(character, weapon)
+    if not character or not weapon then
+        return false
+    end
+    local checked = false
+    for _, method in ipairs({ "getPrimaryHandItem", "getSecondaryHandItem" }) do
+        if type(character[method]) == "function" then
+            checked = true
+            local ok, item = pcall(function()
+                return character[method](character)
+            end)
+            if ok and item == weapon then
+                return true
+            end
+        end
+    end
+    -- If hand getters are unavailable, do not block the action.
+    return not checked
+end
+
+ISIgstrelReloadAction = ISBaseTimedAction:derive("ISIgstrelReloadAction")
+
+function ISIgstrelReloadAction:isValid()
+    if not self.character or self.character:isDead() then
+        return false
+    end
+    if IgstrelInstall.isInCombat(self.character) then
+        return false
+    end
+    local weapon = findWeapon(self.character, self.weaponId)
+    if not weapon or not IgstrelState.isWeapon(weapon) then
+        return false
+    end
+    if not isWeaponEquipped(self.character, weapon) then
+        return false
+    end
+    local ok = IgstrelMagazines.canSwapByR(self.character, weapon)
+    return ok == true
+end
+
+function ISIgstrelReloadAction:start()
+end
+
+function ISIgstrelReloadAction:update()
+    if not self:isValid() then
+        self:stop()
+    end
+end
+
+function ISIgstrelReloadAction:stop()
+    ISBaseTimedAction.stop(self)
+end
+
+function ISIgstrelReloadAction:perform()
+    if IgstrelClient and type(IgstrelClient.sendCommand) == "function" then
+        IgstrelClient.sendCommand(self.character, "swapMagByR", {
+            weaponId = self.weaponId,
+        })
+    end
+    ISBaseTimedAction.perform(self)
+end
+
+function ISIgstrelReloadAction:new(character, weapon)
+    local o = ISBaseTimedAction.new(self, character)
+    o.weaponId = weapon:getID()
+    local ticks = 25
+    local ok, duration = pcall(function()
+        return IgstrelMagazines.getSwapDuration(weapon)
+    end)
+    if ok and type(duration) == "number" then
+        ticks = duration
+    end
+    o.maxTime = math.max(1, math.floor(ticks))
+    o.stopOnWalk = true
+    o.stopOnRun = true
+    o.stopOnAim = true
+    o.useProgressBar = true
+    return o
+end
+
+return ISIgstrelReloadAction

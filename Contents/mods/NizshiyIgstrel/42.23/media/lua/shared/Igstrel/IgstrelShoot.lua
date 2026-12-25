@@ -1,6 +1,6 @@
--- Nizshiy: Igstrel - shot gate and server-side shot execution (Mod-1).
+-- Nizshiy: Igstrel - shot gate and server-side shot execution (schema v2).
 -- Uses vanilla ranged attack as transport (Mod-0, D1):
---   ISReloadWeaponAction.canShoot -> our gate (magazine + energy)
+--   ISReloadWeaponAction.canShoot -> our gate (fire mode + jam + magazine + energy)
 --   Events.OnWeaponSwingHitPoint -> our shot execution instead of vanilla onShoot.
 
 require "Igstrel/IgstrelConfig"
@@ -8,6 +8,7 @@ require "Igstrel/IgstrelState"
 require "Igstrel/IgstrelEnergy"
 require "Igstrel/IgstrelMagazines"
 require "Igstrel/IgstrelAmmo"
+require "Igstrel/IgstrelStats"
 
 IgstrelShoot = IgstrelShoot or {}
 
@@ -24,12 +25,15 @@ function IgstrelShoot.checkCanFire(weapon)
     if not IgstrelState.isWeapon(weapon) then
         return false, "not_igstrel"
     end
-    if weapon:isJammed() then
-        return false, "jammed"
-    end
     local state = IgstrelState.normalize(weapon)
     if not state then
         return false, "no_state"
+    end
+    if weapon:isJammed() then
+        return false, "jammed"
+    end
+    if state.fireMode == "Safe" or not IgstrelStats.isFireModeSupported(state, state.fireMode) then
+        return false, "fire_mode_not_supported"
     end
     local magOk, slotType, mag, magData, magReason = IgstrelMagazines.getActive(weapon, state)
     if not magOk then
@@ -74,6 +78,55 @@ function IgstrelShoot.canFire(weapon)
     return ok, reason
 end
 
+-- Chance to jam depends on the weapon only (vanilla JamGunChance, percent).
+function IgstrelShoot.rollJam(weapon)
+    if not weapon or type(weapon.getJamGunChance) ~= "function" then
+        return false
+    end
+    local ok, chance = pcall(function()
+        return weapon:getJamGunChance()
+    end)
+    if not ok or type(chance) ~= "number" or chance <= 0 then
+        return false
+    end
+    return (math.random() * 100) < chance
+end
+
+local function returnRoundToPlayer(player, state, ammoType)
+    if not player or not state or not ammoType then
+        return false
+    end
+    local itemType = IgstrelAmmo.getItemType(state.caliberId, ammoType)
+    if not itemType then
+        return false
+    end
+    local inventory = player:getInventory()
+    if inventory then
+        local ok, item = pcall(function()
+            return inventory:AddItem(itemType)
+        end)
+        if ok and item then
+            return true
+        end
+    end
+    local square = nil
+    if type(player.getCurrentSquare) == "function" then
+        local ok, value = pcall(function()
+            return player:getCurrentSquare()
+        end)
+        if ok then
+            square = value
+        end
+    end
+    if square and type(square.AddWorldInventoryItem) == "function" then
+        local ok = pcall(function()
+            square:AddWorldInventoryItem(itemType, 0.5, 0.5, 0)
+        end)
+        return ok
+    end
+    return false
+end
+
 -- Server-side shot execution: consume one round and energy once.
 function IgstrelShoot.performShot(player, weapon)
     local ok, reason, detail = IgstrelShoot.checkCanFire(weapon)
@@ -85,6 +138,30 @@ function IgstrelShoot.performShot(player, weapon)
     local plan = detail.plan
     local slotType = detail.slotType
 
+    -- Feeding jam: round is spent without a shot and returned to the player
+    -- (inventory, or the ground when the inventory is full). No energy cost.
+    if IgstrelShoot.rollJam(weapon) then
+        local ammoType, magData, consumeError = IgstrelMagazines.consumeRound(weapon, slotType)
+        if consumeError then
+            return { ok = false, reason = consumeError }
+        end
+        weapon:setJammed(true)
+        local returned = returnRoundToPlayer(player, state, ammoType)
+        log("shot jammed weapon=" .. tostring(weapon:getFullType())
+            .. " slot=" .. tostring(slotType)
+            .. " ammoType=" .. tostring(ammoType)
+            .. " returned=" .. tostring(returned)
+            .. " ammoLeft=" .. tostring(magData and magData.ammo or 0))
+        return {
+            ok = false,
+            reason = "jammed",
+            jamOccurred = true,
+            slotType = slotType,
+            ammoType = ammoType,
+            ammoLeft = magData and magData.ammo or 0,
+        }
+    end
+
     if not IgstrelEnergy.applyShot(weapon, plan) then
         return { ok = false, reason = "energy_apply_failed" }
     end
@@ -94,14 +171,7 @@ function IgstrelShoot.performShot(player, weapon)
         return { ok = false, reason = consumeError }
     end
 
-    if state.dualMode == "alternate" then
-        if slotType == IgstrelMagazines.SLOT_PRIMARY then
-            state.dualNext = "secondary"
-        else
-            state.dualNext = "primary"
-        end
-        weapon:getModData().Igstrel = state
-    end
+    IgstrelMagazines.advanceCycle(weapon, state, slotType)
 
     local builtin = state.builtInBattery
     local allocationText = {}
@@ -116,8 +186,10 @@ function IgstrelShoot.performShot(player, weapon)
         .. " cost=" .. tostring(plan.cost)
         .. " alloc={" .. table.concat(allocationText, ",") .. "}"
         .. " builtin=" .. tostring(builtin.charge) .. "/" .. tostring(builtin.capacity)
-        .. " dualMode=" .. tostring(state.dualMode)
-        .. " dualNext=" .. tostring(state.dualNext))
+        .. " fireMode=" .. tostring(state.fireMode)
+        .. " magSelection=" .. tostring(state.magazineSelection)
+        .. " activeMagSlot=" .. tostring(state.activeMagSlot)
+        .. " cycleNextSlot=" .. tostring(state.cycleNextSlot))
 
     return {
         ok = true,
@@ -127,6 +199,8 @@ function IgstrelShoot.performShot(player, weapon)
         allocations = plan.allocations,
         ammoLeft = magData.ammo,
         magCapacity = magData.capacity,
+        activeMagSlot = state.activeMagSlot,
+        cycleNextSlot = state.cycleNextSlot,
     }
 end
 
