@@ -11,7 +11,8 @@
     "test": "node --test",
     "validate": "node src/cli/index.js validate",
     "compile": "node src/cli/index.js compile",
-    "types": "node src/cli/index.js list-types"
+    "types": "node src/cli/index.js list-types",
+    "ui": "node src/cli/index.js ui"
   },
   "engines": {
     "node": ">=20"

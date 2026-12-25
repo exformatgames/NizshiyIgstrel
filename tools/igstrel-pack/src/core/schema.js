@@ -47,6 +47,18 @@ const TYPE_FLAGS = {
     ammoType: { desc: false, icon: true, sugar: true },
 };
 
+export const TYPE_TOP_FIELDS = Object.freeze(Object.fromEntries(
+    Object.entries(TYPE_FLAGS).map(([type, flags]) => [type, Object.freeze([
+        "type",
+        "id",
+        "name",
+        ...(flags.desc ? ["desc"] : []),
+        "params",
+        ...(flags.icon ? ["icon"] : []),
+        ...(flags.sugar ? ["price", "loot"] : []),
+    ])]),
+));
+
 const DEFAULT_AMMO_NAME_TEMPLATE = Object.freeze({
     ru: "Иглы игстрела ({caliber}, {ammo})",
     en: "Igstrel Needles ({caliber}, {ammo})",
@@ -92,6 +104,71 @@ const MAGAZINE_KEYS = new Set(["id", "name", "capacity", "weight", "icon", "pric
 const AMMO_OPTION_KEYS = new Set(["name", "icon", "price", "loot", "types"]);
 const AMMO_OVERRIDE_KEYS = new Set(["name", "icon", "price", "loot"]);
 const AMMO_TYPE_PARAM_KEYS = new Set(["nameTemplate"]);
+export const FIELD_DESCRIPTORS = Object.freeze({
+    schemaVersion: { label: "Версия схемы", kind: "hidden", default: 2 },
+    pack: { label: "Пак", kind: "object" },
+    items: { label: "Детали", kind: "items" },
+    "pack.id": { label: "ID пака", kind: "string", required: true, placeholder: "IgstrelPackCoils" },
+    "pack.name": { label: "Название пака", kind: "localized", required: true },
+    "pack.description": { label: "Описание пака", kind: "localized" },
+    "pack.author": { label: "Автор", kind: "string", placeholder: "exformat" },
+    "pack.version": { label: "Версия", kind: "string", placeholder: "0.1.0", default: "0.1.0" },
+    type: { label: "Тип детали", kind: "select", required: true, options: SUPPORTED_TYPES },
+    id: { label: "ID детали", kind: "string", required: true },
+    name: { label: "Название", kind: "localized", required: true },
+    desc: { label: "Описание", kind: "localized" },
+    icon: { label: "Иконка", kind: "icon" },
+    price: { label: "Цена на станции, кр.", kind: "number", min: 0 },
+    loot: { label: "Лут", kind: "loot" },
+    params: { label: "Параметры", kind: "object" },
+});
+
+export const TYPE_FIELD_DESCRIPTORS = Object.freeze({
+    mod: Object.freeze({
+        "params.branch": { label: "Ветка", kind: "select", required: true, options: Object.keys(BASE_CONTRACT.branches), default: "coil" },
+        "params.slotType": { label: "Тип слота", kind: "string", default: "mod", placeholder: "mod / muzzle / scope / stock" },
+        "params.weight": { label: "Вес, кг", kind: "number", required: true, min: 0, step: 0.01, default: 0.15 },
+        "params.hotSwap": { label: "Съём в поле (hotSwap)", kind: "boolean", default: false },
+        "params.fieldTool": { label: "Инструмент в поле", kind: "select", options: ["none", "screwdriver"], default: "none" },
+        "params.stationPrice": { label: "Цена установки на станции", kind: "number", min: 0, default: 0 },
+        "params.branchKey": { label: "Ключ ветки (авто)", kind: "string", advanced: true },
+        "params.modifiers": { label: "Модификаторы (JSON)", kind: "json", hint: '{"energyPercent": -5}', default: {} },
+        "params.grants": { label: "Разрешения (JSON)", kind: "json", hint: '{"batteryHotSwap": true}', default: {} },
+        "params.requiresAll": { label: "requiresAll (JSON-массив ID)", kind: "json", hint: '["IgstrelModCoilEfficient"]', default: [] },
+        "params.requiresAny": { label: "requiresAny (JSON-массив ID)", kind: "json", default: [] },
+        "params.conflicts": { label: "conflicts (JSON-массив ID)", kind: "json", default: [] },
+        "params.exclusiveGroup": { label: "Группа исключительности", kind: "string" },
+        "params.platforms": { label: "Платформы (JSON-массив)", kind: "json", hint: '["pistol","rifle"]' },
+        "params.compatibleBodies": { label: "Совместимые корпуса (JSON-массив)", kind: "json" },
+        "params.compatibleCalibers": { label: "Совместимые калибры (JSON-массив)", kind: "json" },
+        "params.caliberId": { label: "Калибр (для мода-калибра)", kind: "string" },
+    }),
+    body: Object.freeze({
+        "params.platform": { label: "Платформа", kind: "select", required: true, options: BASE_CONTRACT.platforms, default: "rifle" },
+        "params.calibers": { label: "Калибры (JSON-массив)", kind: "json", required: true, hint: '["RifleA","RifleD"]' },
+        "params.slots": { label: "Слоты (JSON-объект)", kind: "json", hint: '{"magazine":2,"battery":1,"mod":4}' },
+        "params.rules": { label: "Правила (JSON-объект)", kind: "json", hint: '{"allowLoadedMagSwap":true,"batteryHotSwap":false,"fireModes":["Single"]}' },
+        "params.modifiers": { label: "Модификаторы (JSON)", kind: "json", default: {} },
+        "params.weight": { label: "Вес, кг", kind: "number", required: true, min: 0, step: 0.01, default: 0.8 },
+        "params.branches": { label: "Ветки (JSON-массив; по умолчанию все)", kind: "json" },
+    }),
+    battery: Object.freeze({
+        "params.capacityUnits": { label: "Ёмкость, ед.", kind: "number", required: true, min: 1, step: 1, integer: true },
+        "params.weight": { label: "Вес, кг", kind: "number", required: true, min: 0, step: 0.01, default: 0.6 },
+        "params.mountOn": { label: "Платформы (JSON-массив; по умолчанию все)", kind: "json", hint: '["pistol","rifle"]' },
+    }),
+    caliber: Object.freeze({
+        "params.piercingN": { label: "Пробитие N", kind: "number", required: true, min: 1, step: 1, integer: true },
+        "params.weightPerRound": { label: "Вес патрона, кг", kind: "number", required: true, min: 0, step: 0.001, default: 0.03 },
+        "params.ammoPrefix": { label: "Префикс патронов (по умолчанию = ID)", kind: "string" },
+        "params.magazine": { label: "Магазин (объект)", kind: "json", required: true, hint: '{"id":"IgstrelMagRifleD","name":{"ru":"...","en":"..."},"capacity":4,"weight":0.4}' },
+        "params.ammo": { label: "Настройки патронов (объект)", kind: "json", hint: '{"name":{"ru":"... {ammo}","en":"... {ammo}"},"price":4}' },
+    }),
+    ammoType: Object.freeze({
+        "params.nameTemplate": { label: "Шаблон имени (объект ru/en)", kind: "json", hint: '{"ru":"Иглы игстрела ({caliber}, {ammo})","en":"Igstrel Needles ({caliber}, {ammo})"}' },
+    }),
+});
+
 const RESERVED_PACK_IDS = new Set([
     "apply",
     "getReport",

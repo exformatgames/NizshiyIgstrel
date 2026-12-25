@@ -215,3 +215,23 @@
   R-снятие магазина (`swapMagByR`) → `no_magazine`. Осталось проверить:
   лут пака в новом мире, установку/расход новой АКБ 60 на оружии, save/load
   и MP (второй клиент).
+- **25.12.2026 — шаг 6 выполнен (офлайн).** Добавлен локальный GUI MVP:
+  `src/ui/server.js` (`createUiServer`/`runUi`, `node:http`, только `127.0.0.1`,
+  без внешних зависимостей) и `src/ui/public/` (`index.html`, `style.css`,
+  `app.js` — статические ES-модули без сборки). API: `GET /api/describe`,
+  `GET/PUT /api/pack`, `POST /api/validate`, `POST /api/compile` (dry-run и
+  запись через `planRebuild`/`applyRebuildPlan`), `POST /api/files`,
+  `GET /api/icons`, `/api/icon`, `/api/base-icon`, `/api/placeholder`. В
+  `src/core/schema.js` добавлены описания полей (`FIELD_DESCRIPTORS`,
+  `TYPE_FIELD_DESCRIPTORS`, `TYPE_TOP_FIELDS`) — формы GUI строятся из них же,
+  что использует валидатор. Команда CLI `ui <pack.json> [--out] [--port]`,
+  скрипт `npm run ui`. GUI: список деталей с поиском/фильтром и счётчиком
+  ошибок, добавление/дублирование/удаление, формы по типам (RU/EN, JSON-поля с
+  проверкой, иконка: заглушка/reuse/файл пака/библиотека/путь + превью), живая
+  валидация с переходом к полю по клику, файлы сборки с просмотром, diff,
+  кнопки «Сохранить»/«Проверить»/«Собрать», незнакомые поля сохраняются.
+  Node-тестов 76/76 (добавлены `test/ui.test.js`: страница/статика, API,
+  dry-run без записи, сборка байт-в-байт с CLI, отказ при ошибках, иконки,
+  заглушки, защита путей); UI-скрипт дополнительно прогнан DOM-смоуком без
+  браузера (формы всех пяти типов, клик по детали, dry-run) и ручным
+  HTTP-прогоном CLI `ui`. Руководство — [`PACK_AUTHORING.md`](PACK_AUTHORING.md).

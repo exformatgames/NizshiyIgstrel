@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>igstrel-pack — редактор контент-пака</title>
+    <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header class="topbar">
+    <div class="brand">
+        <strong>igstrel-pack</strong>
+        <span id="packFile" class="muted"></span>
+    </div>
+    <div class="actions">
+        <span id="dirtyMark" class="badge warn hidden">не сохранено</span>
+        <span id="statusBadge" class="badge">…</span>
+        <button id="btnSave" type="button">Сохранить</button>
+        <button id="btnPreview" type="button" title="Проверить и показать изменения без записи">Проверить</button>
+        <button id="btnBuild" type="button" class="primary" title="Сохранить pack.json и собрать пак">Собрать</button>
+    </div>
+</header>
+
+<div id="fatal" class="fatal hidden"></div>
+
+<main class="layout">
+    <aside class="sidebar">
+        <section class="panel">
+            <h2>Пак</h2>
+            <label>ID пака <input id="packId" type="text" autocomplete="off"></label>
+            <label>Название (RU) <input id="packNameRu" type="text"></label>
+            <label>Название (EN) <input id="packNameEn" type="text"></label>
+            <label>Описание (RU) <textarea id="packDescRu" rows="2"></textarea></label>
+            <label>Описание (EN) <textarea id="packDescEn" rows="2"></textarea></label>
+            <div class="row">
+                <label>Автор <input id="packAuthor" type="text"></label>
+                <label>Версия <input id="packVersion" type="text"></label>
+            </div>
+        </section>
+
+        <section class="panel grow">
+            <div class="panel-head">
+                <h2>Детали <span id="itemsCount" class="muted"></span></h2>
+            </div>
+            <div class="filters">
+                <input id="itemSearch" type="search" placeholder="Поиск по ID и названию">
+                <select id="itemTypeFilter" title="Фильтр по типу"></select>
+            </div>
+            <div class="filters">
+                <select id="newItemType" title="Тип новой детали"></select>
+                <button id="btnAdd" type="button" class="primary" title="Добавить деталь">+ Добавить</button>
+            </div>
+            <ul id="itemList" class="item-list"></ul>
+        </section>
+    </aside>
+
+    <section class="editor">
+        <div id="noSelection" class="empty muted">Выберите деталь слева или добавьте новую.</div>
+        <div id="itemEditor" class="hidden">
+            <div class="panel-head">
+                <h2 id="editorTitle">Деталь</h2>
+                <div class="actions">
+                    <button id="btnDuplicate" type="button" title="Дублировать деталь">Дублировать</button>
+                    <button id="btnDelete" type="button" class="danger" title="Удалить деталь">Удалить</button>
+                </div>
+            </div>
+            <div id="itemForm" class="form"></div>
+            <details id="extraFields" class="extra hidden">
+                <summary>Дополнительные и незнакомые поля (сохраняются как есть)</summary>
+                <pre id="extraFieldsText"></pre>
+            </details>
+        </div>
+    </section>
+
+    <aside class="output">
+        <section class="panel">
+            <h2>Сборка</h2>
+            <label>Папка мода (--out)
+                <input id="outDir" type="text" autocomplete="off">
+            </label>
+            <div id="outDirHint" class="muted small">По умолчанию: <code>Contents/mods/&lt;PackId&gt;</code> рядом с репозиторием; можно переопределить.</div>
+            <div id="buildStatus" class="muted small"></div>
+        </section>
+
+        <section class="panel">
+            <h2>Диагностика <span id="issueCounts" class="muted"></span></h2>
+            <ul id="issues" class="issues"></ul>
+        </section>
+
+        <section class="panel">
+            <h2>Файлы сборки <span id="fileCount" class="muted"></span></h2>
+            <ul id="fileList" class="file-list"></ul>
+            <div id="diffBox" class="hidden">
+                <h3>Изменения (предпросмотр)</h3>
+                <ul id="diffList" class="diff-list"></ul>
+                <div id="diffSummary" class="muted small"></div>
+            </div>
+            <div id="filePreview" class="file-preview hidden">
+                <div class="panel-head">
+                    <code id="filePreviewPath"></code>
+                    <button id="btnClosePreview" type="button" title="Закрыть">×</button>
+                </div>
+                <pre id="filePreviewText"></pre>
+            </div>
+        </section>
+    </aside>
+</main>
+
+<script type="module" src="/app.js"></script>
+</body>
+</html>

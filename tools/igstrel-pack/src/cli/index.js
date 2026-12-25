@@ -9,6 +9,7 @@ import { ITEM_TYPE_INFO, SUPPORTED_TYPES } from "../core/schema.js";
 import { readBaseFacts } from "./base.js";
 import { createAssetReader, findDefaultOutDir, readJsonFile } from "./io.js";
 import { applyRebuildPlan, planRebuild, summarizePlan } from "./sync.js";
+import { runUi } from "../ui/server.js";
 
 const USAGE = [
     "igstrel-pack — компилятор контент-паков для «Низший: Игстрел»",
@@ -18,11 +19,13 @@ const USAGE = [
     "  compile <pack.json> [--out <dir>] [--dry-run] [--base <dir>] [--json]",
     "                                                           собрать мод-пак",
     "  list-types [--json]                                     доступные типы деталей",
+    "  ui <pack.json> [--out <dir>] [--port <номер>]           локальный веб-редактор пака",
     "",
     "Для compile --out задаёт корень мода (папку с 42.23/ и common/).",
     "Без --out папка ищется как Contents/mods/<PackId> вверх от pack.json.",
     "--dry-run показывает добавленные/изменённые/удалённые файлы и ничего не пишет.",
     "--base <dir> дополнительно сверяет коллизии с реальными файлами базы.",
+    "ui слушает только 127.0.0.1 и открывается по адресу из вывода.",
 ].join("\n");
 
 const OPTION_DEFINITIONS = {
@@ -30,6 +33,7 @@ const OPTION_DEFINITIONS = {
     base: { type: "string" },
     json: { type: "boolean" },
     "dry-run": { type: "boolean" },
+    port: { type: "string" },
     help: { type: "boolean", short: "h" },
 };
 
@@ -277,6 +281,37 @@ function commandListTypes(values) {
     return 0;
 }
 
+function commandUi(positionals, values) {
+    if (positionals.length !== 1) {
+        process.stderr.write("ui: нужно указать путь к pack.json.\n");
+        return 2;
+    }
+    let port = 4731;
+    if (values.port !== undefined) {
+        const parsed = Number(values.port);
+        if (!Number.isInteger(parsed) || parsed < 1 || parsed > 65535) {
+            process.stderr.write("ui: --port должен быть целым числом 1..65535.\n");
+            return 2;
+        }
+        port = parsed;
+    }
+    try {
+        runUi({
+            packFile: positionals[0],
+            outDir: values.out ?? null,
+            port,
+        }).catch((cause) => {
+            process.stderr.write(`Ошибка UI: ${cause.message}\n`);
+            process.exitCode = 1;
+        });
+    } catch (cause) {
+        process.stderr.write(`Ошибка UI: ${cause.message}\n`);
+        return 1;
+    }
+    // Keep the process alive while the HTTP server is listening.
+    return 0;
+}
+
 /**
  * @param {string[]} argv arguments after the executable and script name
  * @returns {number} exit code
@@ -321,6 +356,9 @@ export function main(argv) {
             return 2;
         }
         return commandListTypes(values);
+    }
+    if (command === "ui") {
+        return commandUi(positionals, values);
     }
 
     process.stderr.write(`Неизвестная команда: ${command}\n\n`);
