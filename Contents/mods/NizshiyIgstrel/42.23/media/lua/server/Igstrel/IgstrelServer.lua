@@ -490,17 +490,21 @@ function IgstrelServer.dispatchCommand(player, command, args)
             .. " id=" .. tostring(item:getID()))
         return true, "ok"
     elseif command == "sync" then
+        -- Refresh magazine/battery weights in the inventory as well.
+        IgstrelMagazines.forEachInventoryItem(player, function(item)
+            if IgstrelMagazines.isMagazine(item) then
+                IgstrelMagazines.normalize(item)
+            elseif IgstrelInstall.isBatteryItem(item) then
+                IgstrelInstall.normalizeBattery(item)
+            end
+        end)
         local weapon = IgstrelServer.findInventoryItem(player, args.weaponId)
         if IgstrelState.isWeapon(weapon) then
-            -- Refresh magazine weights in the inventory as well.
-            IgstrelMagazines.forEachInventoryItem(player, function(item)
-                if IgstrelMagazines.isMagazine(item) then
-                    IgstrelMagazines.normalize(item)
-                elseif IgstrelInstall.isBatteryItem(item) then
-                    IgstrelInstall.normalizeBattery(item)
-                end
-            end)
             IgstrelServer.pushState(player, weapon)
+            return true, "ok"
+        end
+        if args.weaponId == nil then
+            -- Inventory-wide sync (e.g. on game start before any weapon is found).
             return true, "ok"
         end
         return false, "weapon_not_found"
