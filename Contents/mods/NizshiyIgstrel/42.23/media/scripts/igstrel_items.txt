@@ -633,6 +633,7 @@ module NizshiyIgstrel
         Weight = 0.01,
         WeightModifier = 0.0,
         PartType = IgstrelWeight,
+        MountOn = NizshiyIgstrel.Igstrel;NizshiyIgstrel.IgstrelMk2,
         CanAttach = IgstrelStats.canAttachCarrier,
         CanDetach = IgstrelStats.canDetachCarrier,
     }
