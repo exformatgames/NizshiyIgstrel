@@ -821,7 +821,7 @@ function IgstrelServer.dispatchCommand(player, command, args)
         if not IgstrelState.isWeapon(weapon) then
             return false, "weapon_not_found"
         end
-        local base = IgstrelStats.readBase(weapon)
+        local base = IgstrelStats.getStoredBase(weapon) or IgstrelStats.readBase(weapon)
         local testMods = {
             damagePercent = 10,
             recoilDelayPercent = -20,
@@ -858,6 +858,10 @@ function IgstrelServer.dispatchCommand(player, command, args)
             .. " radius=" .. tostring(weapon:getSoundRadius())
             .. " range=" .. tostring(weapon:getMaxRange())
             .. " hit=" .. tostring(weapon:getHitChance()))
+        local modeState = IgstrelState.normalize(weapon)
+        if modeState then
+            IgstrelStats.applyFireMode(weapon, modeState)
+        end
         local fmBefore = weapon:getFireMode()
         local selectBefore = weapon:isSelectFire()
         local okSet, setErr = pcall(function()

@@ -160,12 +160,14 @@ function IgstrelContent.validate()
     end
 
     local function checkItemName(itemType)
-        if not itemNameOk or checkedItemNames[itemType] then
+        if type(itemType) ~= "string" or itemType == "" or checkedItemNames[itemType] then
             return
         end
         checkedItemNames[itemType] = true
         checkedItemsCount = checkedItemsCount + 1
-        if not hasTranslation(itemType) then
+        -- On server load translations may not be available yet; the item is
+        -- still counted, and the debug command re-checks the names later.
+        if itemNameOk and not hasTranslation(itemType) then
             addIssue(issues, "warn", "ItemName: missing translation for " .. tostring(itemType))
         end
     end
