@@ -702,7 +702,7 @@ function IgstrelServer.dispatchCommand(player, command, args)
         local carrier = IgstrelStats.getWeightCarrier(weapon)
         local curExtra = carrier and carrier:getWeightModifier() or 0
         local newExtra = curExtra + 1.0
-        IgstrelStats.setWeaponExtraWeight(weapon, newExtra)
+        IgstrelStats.setWeaponExtraWeight(weapon, newExtra, player)
         log("weightTest weapon (+1.0 via carrier) type=" .. tostring(weapon:getFullType())
             .. " weight=" .. tostring(wBefore) .. "->" .. tostring(weapon:getWeight())
             .. " actual=" .. tostring(weapon:getActualWeight())

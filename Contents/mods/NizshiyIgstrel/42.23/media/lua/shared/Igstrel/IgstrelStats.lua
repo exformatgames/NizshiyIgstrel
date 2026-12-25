@@ -374,7 +374,23 @@ end
 
 -- Set extra weapon weight in kg (final weight - script base weight).
 -- Returns actual extra weight after the call (0 on failure).
-function IgstrelStats.setWeaponExtraWeight(weapon, extra)
+-- Create the hidden carrier via a player inventory (then detach it into the weapon).
+local function createCarrier(player)
+    if not player then
+        return nil
+    end
+    local inv = player:getInventory()
+    if not inv then
+        return nil
+    end
+    local item = inv:AddItem(IgstrelStats.WEIGHT_CARRIER_ITEM)
+    if item then
+        inv:Remove(item)
+    end
+    return item
+end
+
+function IgstrelStats.setWeaponExtraWeight(weapon, extra, player)
     if not weapon then
         return 0
     end
@@ -385,7 +401,7 @@ function IgstrelStats.setWeaponExtraWeight(weapon, extra)
     local ok = pcall(function()
         local part = weapon:getWeaponPart(IgstrelStats.WEIGHT_PART_TYPE)
         if not part and extra > 0 then
-            part = instanceItem(IgstrelStats.WEIGHT_CARRIER_ITEM)
+            part = createCarrier(player)
             if part then
                 weapon:setWeaponPart(part)
             end
