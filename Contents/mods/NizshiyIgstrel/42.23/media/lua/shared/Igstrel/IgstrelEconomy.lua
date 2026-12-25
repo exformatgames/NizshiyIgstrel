@@ -22,7 +22,9 @@ IgstrelEconomy.CATALOG = {
     { itemType = "NizshiyIgstrel.IgstrelMk2", price = 600, category = "weapon" },
 
     { itemType = "NizshiyIgstrel.IgstrelMagPistol", price = 40, category = "magazine" },
+    { itemType = "NizshiyIgstrel.IgstrelMagPistolExt", price = 65, category = "magazine" },
     { itemType = "NizshiyIgstrel.IgstrelMagRifleA", price = 50, category = "magazine" },
+    { itemType = "NizshiyIgstrel.IgstrelMagRifleAExt", price = 80, category = "magazine" },
     { itemType = "NizshiyIgstrel.IgstrelMagRifleB", price = 55, category = "magazine" },
     { itemType = "NizshiyIgstrel.IgstrelMagRifleC", price = 60, category = "magazine" },
 

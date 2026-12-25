@@ -16,7 +16,9 @@ IgstrelMagazineTypes = IgstrelMagazineTypes or {}
 
 IgstrelMagazineTypes.ORDER = {
     "IgstrelMagPistol",
+    "IgstrelMagPistolExt",
     "IgstrelMagRifleA",
+    "IgstrelMagRifleAExt",
     "IgstrelMagRifleB",
     "IgstrelMagRifleC",
 }
@@ -29,12 +31,28 @@ IgstrelMagazineTypes.LIST = {
         capacity = 5,
         baseWeight = 0.3,
     },
+    -- Demo magazine of the same caliber with higher capacity/weight (draft balance).
+    IgstrelMagPistolExt = {
+        id = "IgstrelMagPistolExt",
+        itemType = "NizshiyIgstrel.IgstrelMagPistolExt",
+        caliberId = "Pistol",
+        capacity = 8,
+        baseWeight = 0.45,
+    },
     IgstrelMagRifleA = {
         id = "IgstrelMagRifleA",
         itemType = "NizshiyIgstrel.IgstrelMagRifleA",
         caliberId = "RifleA",
         capacity = 3,
         baseWeight = 0.4,
+    },
+    -- Demo magazine of the same caliber with higher capacity/weight (draft balance).
+    IgstrelMagRifleAExt = {
+        id = "IgstrelMagRifleAExt",
+        itemType = "NizshiyIgstrel.IgstrelMagRifleAExt",
+        caliberId = "RifleA",
+        capacity = 5,
+        baseWeight = 0.5,
     },
     IgstrelMagRifleB = {
         id = "IgstrelMagRifleB",

@@ -1,8 +1,10 @@
 {
     "NizshiyIgstrel.Igstrel": "Igstrel",
     "NizshiyIgstrel.IgstrelMk2": "Igstrel Mk2",
-    "NizshiyIgstrel.IgstrelMagPistol": "Igstrel Magazine (Pistol)",
-    "NizshiyIgstrel.IgstrelMagRifleA": "Igstrel Magazine (Rifle A)",
+    "NizshiyIgstrel.IgstrelMagPistol": "Igstrel Magazine (Pistol, 5)",
+    "NizshiyIgstrel.IgstrelMagPistolExt": "Igstrel Magazine (Pistol, 8)",
+    "NizshiyIgstrel.IgstrelMagRifleA": "Igstrel Magazine (Rifle A, 3)",
+    "NizshiyIgstrel.IgstrelMagRifleAExt": "Igstrel Magazine (Rifle A, 5)",
     "NizshiyIgstrel.IgstrelMagRifleB": "Igstrel Magazine (Rifle B)",
     "NizshiyIgstrel.IgstrelMagRifleC": "Igstrel Magazine (Rifle C)",
     "NizshiyIgstrel.IgstrelAmmoPistolSimple": "Igstrel Needles (Pistol, Simple)",
