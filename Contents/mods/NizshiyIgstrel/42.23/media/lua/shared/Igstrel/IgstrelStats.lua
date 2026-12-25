@@ -408,6 +408,16 @@ function IgstrelStats.setWeaponExtraWeight(weapon, extra, player)
         end
         if part then
             part:setWeightModifier(extra)
+            -- keep the carrier out of attachmentList (tooltip/save iterate it) while it
+            -- stays in the attachments map used by HandWeapon.getActualWeight()
+            if type(weapon.getAllWeaponParts) == "function" then
+                local list = weapon:getAllWeaponParts()
+                if list then
+                    while list:contains(part) do
+                        list:remove(part)
+                    end
+                end
+            end
         end
     end)
     if not ok then
