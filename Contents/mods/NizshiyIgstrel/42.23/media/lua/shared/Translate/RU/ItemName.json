@@ -1,8 +1,10 @@
 {
     "NizshiyIgstrel.Igstrel": "Игстрел",
     "NizshiyIgstrel.IgstrelMk2": "Игстрел Mk2",
-    "NizshiyIgstrel.IgstrelMagPistol": "Магазин игстрела (пистолет)",
-    "NizshiyIgstrel.IgstrelMagRifleA": "Магазин игстрела (винтовка A)",
+    "NizshiyIgstrel.IgstrelMagPistol": "Магазин игстрела (пистолет, 5)",
+    "NizshiyIgstrel.IgstrelMagPistolExt": "Магазин игстрела (пистолет, 8)",
+    "NizshiyIgstrel.IgstrelMagRifleA": "Магазин игстрела (винтовка A, 3)",
+    "NizshiyIgstrel.IgstrelMagRifleAExt": "Магазин игстрела (винтовка A, 5)",
     "NizshiyIgstrel.IgstrelMagRifleB": "Магазин игстрела (винтовка B)",
     "NizshiyIgstrel.IgstrelMagRifleC": "Магазин игстрела (винтовка C)",
     "NizshiyIgstrel.IgstrelAmmoPistolSimple": "Иглы игстрела (пистолет, простые)",

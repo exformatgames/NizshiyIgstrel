@@ -9,6 +9,7 @@
 
 require "Igstrel/IgstrelConfig"
 require "Igstrel/IgstrelCalibers"
+require "Igstrel/IgstrelMagazineTypes"
 require "Igstrel/IgstrelBodies"
 require "Igstrel/IgstrelState"
 require "Igstrel/IgstrelEnergy"
@@ -949,8 +950,18 @@ function IgstrelServer.dispatchCommand(player, command, args)
             return false, "weapon_not_found"
         end
         local state = IgstrelState.normalize(weapon)
-        local caliber = IgstrelCalibers.get(state and state.caliberId)
-        local magazineType = (caliber and caliber.magazineType) or (args and args.magType)
+        local magazineType = args and args.magType
+        if magazineType then
+            if not IgstrelMagazineTypes.getByItemType(magazineType) then
+                log("debugGiveMag rejected: unknown magazine type " .. tostring(magazineType))
+                return false, "no_magazine_type"
+            end
+        elseif state then
+            local defs = IgstrelMagazineTypes.listByCaliber(state.caliberId)
+            if #defs > 0 then
+                magazineType = defs[1].itemType
+            end
+        end
         if not magazineType then
             return false, "no_magazine_type"
         end

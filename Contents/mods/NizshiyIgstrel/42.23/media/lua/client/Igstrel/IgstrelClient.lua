@@ -7,6 +7,7 @@
 
 require "Igstrel/IgstrelConfig"
 require "Igstrel/IgstrelCalibers"
+require "Igstrel/IgstrelMagazineTypes"
 require "Igstrel/IgstrelBodies"
 require "Igstrel/IgstrelState"
 require "Igstrel/IgstrelEnergy"
@@ -773,8 +774,11 @@ function IgstrelClient.onDebugToggleJam(playerObj, weaponId)
     IgstrelClient.sendCommand(playerObj, "debugToggleJam", { weaponId = weaponId })
 end
 
-function IgstrelClient.onDebugGiveMag(playerObj, weaponId)
-    IgstrelClient.sendCommand(playerObj, "debugGiveMag", { weaponId = weaponId })
+function IgstrelClient.onDebugGiveMag(playerObj, weaponId, magType)
+    IgstrelClient.sendCommand(playerObj, "debugGiveMag", {
+        weaponId = weaponId,
+        magType = magType,
+    })
 end
 
 function IgstrelClient.onDebugFillMag(playerObj, magId, ammoType)
@@ -1031,7 +1035,23 @@ local function addMagazineMenu(playerObj, context, weapon)
     addBatteryMenu(playerObj, context, weapon)
 
     if IgstrelConfig.DEBUG then
-        context:addOption(T("IGUI_Igstrel_Debug_GiveMag"), playerObj, IgstrelClient.onDebugGiveMag, weaponId)
+        local magGiveOption = context:addOption(T("IGUI_Igstrel_Debug_GiveMag"), playerObj, nil)
+        local magGiveMenu = ISContextMenu:getNew(context)
+        context:addSubMenu(magGiveOption, magGiveMenu)
+        local caliberMags = IgstrelMagazineTypes.listByCaliber(state.caliberId)
+        if #caliberMags == 0 then
+            local noneOption = magGiveMenu:addOption(T("IGUI_Igstrel_Context_NoMags"), playerObj, nil)
+            noneOption.notAvailable = true
+        else
+            for _, def in ipairs(caliberMags) do
+                local name = T(def.itemType)
+                if name == def.itemType then
+                    name = def.id
+                end
+                local label = tostring(name) .. " (" .. tostring(def.capacity) .. ")"
+                magGiveMenu:addOption(label, playerObj, IgstrelClient.onDebugGiveMag, weaponId, def.itemType)
+            end
+        end
         local bodyOption = context:addOption(T("IGUI_Igstrel_Debug_GiveBody"), playerObj, nil)
         local bodyMenu = ISContextMenu:getNew(context)
         context:addSubMenu(bodyOption, bodyMenu)
