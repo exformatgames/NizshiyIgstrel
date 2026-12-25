@@ -191,7 +191,7 @@ module NizshiyIgstrel
 
     item IgstrelMagPistolExt
     {
-        DisplayName = Igstrel Magazine (Pistol, Extended),
+        DisplayName = Igstrel Magazine (Pistol Extended),
         DisplayCategory = WeaponPart,
         ItemType = base:weaponpart,
         Weight = 0.45,
@@ -217,7 +217,7 @@ module NizshiyIgstrel
 
     item IgstrelMagRifleAExt
     {
-        DisplayName = Igstrel Magazine (Rifle A, Extended),
+        DisplayName = Igstrel Magazine (Rifle A Extended),
         DisplayCategory = WeaponPart,
         ItemType = base:weaponpart,
         Weight = 0.5,
