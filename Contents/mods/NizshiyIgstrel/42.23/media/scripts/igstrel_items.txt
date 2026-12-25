@@ -624,4 +624,16 @@ module NizshiyIgstrel
         MetalValue = 40.0,
         Tags = base:hasmetal,
     }
+    /**************************** Flexible slots: hidden weight carrier ****************************/
+    item IgstrelWeightCarrier
+    {
+        DisplayName = Igstrel Weight Carrier,
+        DisplayCategory = WeaponPart,
+        ItemType = base:weaponpart,
+        Weight = 0.01,
+        WeightModifier = 0.0,
+        PartType = IgstrelWeight,
+        CanAttach = IgstrelStats.canAttachCarrier,
+        CanDetach = IgstrelStats.canDetachCarrier,
+    }
 }

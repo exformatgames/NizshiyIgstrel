@@ -17,8 +17,8 @@
 --   hitChancePercent       -> HitChance
 --   spreadPercent          -> MinAngle (spread; lower is tighter)
 --   critChancePercent      -> CriticalChance
---   critDamagePercent      -> CritDmgMultiplier
---   knockdownPercent       -> KnockdownMod, PushBackMod, StopPower
+--   critDamagePercent      -> CriticalDamageMultiplier
+--   knockdownPercent       -> KnockdownMod, PushBackMod
 
 require "Igstrel/IgstrelConfig"
 require "Igstrel/IgstrelState"
@@ -98,8 +98,8 @@ IgstrelStats.PARAMS = {
         kind = "float", min = 0.0, max = 100.0,
     },
     critDmgMultiplier = {
-        get = function(w) return w:getCritDmgMultiplier() end,
-        set = function(w, v) w:setCritDmgMultiplier(v) end,
+        get = function(w) return w:getCriticalDamageMultiplier() end,
+        set = function(w, v) w:setCriticalDamageMultiplier(v) end,
         kind = "float", min = 1.0,
     },
     knockdownMod = {
@@ -112,11 +112,7 @@ IgstrelStats.PARAMS = {
         set = function(w, v) w:setPushBackMod(v) end,
         kind = "float", min = 0.0,
     },
-    stopPower = {
-        get = function(w) return w:getStopPower() end,
-        set = function(w, v) w:setStopPower(v) end,
-        kind = "float", min = 0.0,
-    },
+
     weight = {
         get = function(w) return w:getWeight() end,
         set = function(w, v) w:setWeight(v) end,
@@ -290,7 +286,6 @@ function IgstrelStats.computeEffective(base, modifiers)
     effective.critDmgMultiplier = calc("critDmgMultiplier", "critDamagePercent")
     effective.knockdownMod = calc("knockdownMod", "knockdownPercent")
     effective.pushBackMod = calc("pushBackMod", "knockdownPercent")
-    effective.stopPower = calc("stopPower", "knockdownPercent")
     return effective
 end
 
@@ -348,6 +343,61 @@ function IgstrelStats.apply(weapon, state, baseOverride)
     state.effectiveModifiers = modifiers
     state.baseStats = base
     return effective
+end
+
+-- Hidden weapon part used as a per-instance weight carrier: HandWeapon.getActualWeight()
+-- = script weight + attached parts weight modifiers; setWeight on HandWeapon is ignored.
+-- Re-apply on every sync/load (attachment weightModifier is not serialized by PZ).
+IgstrelStats.WEIGHT_PART_TYPE = "IgstrelWeight"
+IgstrelStats.WEIGHT_CARRIER_ITEM = "NizshiyIgstrel.IgstrelWeightCarrier"
+
+function IgstrelStats.canAttachCarrier()
+    return false
+end
+
+function IgstrelStats.canDetachCarrier()
+    return false
+end
+
+function IgstrelStats.getWeightCarrier(weapon)
+    if not weapon then
+        return nil
+    end
+    local ok, part = pcall(function()
+        return weapon:getWeaponPart(IgstrelStats.WEIGHT_PART_TYPE)
+    end)
+    if ok then
+        return part
+    end
+    return nil
+end
+
+-- Set extra weapon weight in kg (final weight - script base weight).
+-- Returns actual extra weight after the call (0 on failure).
+function IgstrelStats.setWeaponExtraWeight(weapon, extra)
+    if not weapon then
+        return 0
+    end
+    extra = tonumber(extra) or 0
+    if extra < 0 then
+        extra = 0
+    end
+    local ok = pcall(function()
+        local part = weapon:getWeaponPart(IgstrelStats.WEIGHT_PART_TYPE)
+        if not part and extra > 0 then
+            part = InventoryItemFactory.CreateItem(IgstrelStats.WEIGHT_CARRIER_ITEM)
+            if part then
+                weapon:setWeaponPart(part)
+            end
+        end
+        if part then
+            part:setWeightModifier(extra)
+        end
+    end)
+    if not ok then
+        return 0
+    end
+    return extra
 end
 
 return IgstrelStats

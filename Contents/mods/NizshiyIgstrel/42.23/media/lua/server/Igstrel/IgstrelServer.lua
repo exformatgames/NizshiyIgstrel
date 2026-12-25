@@ -699,11 +699,14 @@ function IgstrelServer.dispatchCommand(player, command, args)
             return false, "weapon_not_found"
         end
         local wBefore = weapon:getWeight()
-        local awBefore = weapon:getActualWeight()
-        weapon:setWeight(wBefore + 1.0)
-        log("weightTest weapon (left +1.0) type=" .. tostring(weapon:getFullType())
+        local carrier = IgstrelStats.getWeightCarrier(weapon)
+        local curExtra = carrier and carrier:getWeightModifier() or 0
+        local newExtra = curExtra + 1.0
+        IgstrelStats.setWeaponExtraWeight(weapon, newExtra)
+        log("weightTest weapon (+1.0 via carrier) type=" .. tostring(weapon:getFullType())
             .. " weight=" .. tostring(wBefore) .. "->" .. tostring(weapon:getWeight())
-            .. " actual=" .. tostring(awBefore) .. "->" .. tostring(weapon:getActualWeight()))
+            .. " actual=" .. tostring(weapon:getActualWeight())
+            .. " carrierExtra=" .. tostring(curExtra) .. "->" .. tostring(newExtra))
         local items = player:getInventory():getItems()
         local tested = 0
         for i = 0, items:size() - 1 do
@@ -711,8 +714,10 @@ function IgstrelServer.dispatchCommand(player, command, args)
             if item and IgstrelMagazines.isMagazine(item) then
                 local mBefore = item:getWeight()
                 local mActualBefore = item:getActualWeight()
-                item:setWeight(mBefore + 0.15)
-                log("weightTest magazine (left +0.15) id=" .. tostring(item:getID())
+                local mNew = (mActualBefore > 0 and mActualBefore or mBefore) + 0.15
+                item:setWeight(mNew)
+                item:setActualWeight(mNew)
+                log("weightTest magazine (+0.15 via setActualWeight) id=" .. tostring(item:getID())
                     .. " weight=" .. tostring(mBefore) .. "->" .. tostring(item:getWeight())
                     .. " actual=" .. tostring(mActualBefore) .. "->" .. tostring(item:getActualWeight()))
                 tested = tested + 1
