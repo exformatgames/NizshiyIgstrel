@@ -69,30 +69,39 @@ function buildBodyEntry(pack, part) {
 
 function buildCaliberData(pack, caliberParts) {
     const list = {};
-    const magToCaliber = {};
-    const magCapacity = {};
-    const magBaseWeight = {};
     for (const part of caliberParts) {
         const params = part.params;
-        const magazine = params.magazine;
-        const magazineType = `${BASE_CONTRACT.baseModId}.${magazine.id}`;
+        // Calibers define the round only; magazines are separate entities
+        // (IgstrelMagazineTypes) and are not embedded here anymore.
         list[part.id] = {
             id: part.id,
             nameKey: caliberNameKey(pack, part.id),
             piercingN: params.piercingN,
-            magazineType,
             weightPerRound: params.weightPerRound,
             ammoPrefix: params.ammoPrefix,
         };
-        magToCaliber[magazineType] = part.id;
-        magCapacity[magazineType] = magazine.capacity;
-        magBaseWeight[magazineType] = magazine.weight;
+    }
+    return { LIST: list };
+}
+
+function buildMagazineData(magazineParts) {
+    if (magazineParts.length === 0) {
+        return null;
+    }
+    const list = {};
+    for (const part of magazineParts) {
+        const params = part.params;
+        list[part.id] = {
+            id: part.id,
+            itemType: `${BASE_CONTRACT.baseModId}.${part.id}`,
+            caliberId: params.caliberId,
+            capacity: params.capacity,
+            baseWeight: params.weight,
+        };
     }
     return {
+        ORDER: magazineParts.map((part) => part.id),
         LIST: list,
-        MAG_TO_CALIBER: magToCaliber,
-        MAG_CAPACITY: magCapacity,
-        MAG_BASE_WEIGHT: magBaseWeight,
     };
 }
 
@@ -110,6 +119,7 @@ export function buildPackData(model) {
     const mods = model.parts.filter((part) => part.type === "mod");
     const bodies = model.parts.filter((part) => part.type === "body");
     const calibers = model.parts.filter((part) => part.type === "caliber");
+    const magazineParts = model.parts.filter((part) => part.type === "magazine");
     const ammoTypes = model.parts.filter((part) => part.type === "ammoType");
     const batteries = model.parts.filter((part) => part.type === "battery");
 
@@ -136,6 +146,11 @@ export function buildPackData(model) {
 
     if (calibers.length > 0) {
         data.calibers = buildCaliberData(model.pack, calibers);
+    }
+
+    const magazines = buildMagazineData(magazineParts);
+    if (magazines !== null) {
+        data.magazines = magazines;
     }
 
     if (ammoTypes.length > 0) {

@@ -274,6 +274,8 @@ function cases.duplicate_order_entry()
 end
 
 function cases.caliber_bundle_ok()
+    -- Caliber and magazine are separate entities since the magazine/caliber
+    -- split: the caliber has no magazineType, the pack adds a magazine entry.
     IgstrelPacks.PackCaliber = {
         protocolVersion = 2,
         calibers = {
@@ -282,23 +284,58 @@ function cases.caliber_bundle_ok()
                     id = "PackCal",
                     nameKey = "IGUI_Test_Caliber_PackCal",
                     piercingN = 2,
-                    magazineType = "NizshiyIgstrel.IgstrelMagPackCal",
                     weightPerRound = 0.02,
                     ammoPrefix = "PackCal",
                 },
             },
-            MAG_TO_CALIBER = { ["NizshiyIgstrel.IgstrelMagPackCal"] = "PackCal" },
-            MAG_CAPACITY = { ["NizshiyIgstrel.IgstrelMagPackCal"] = 4 },
-            MAG_BASE_WEIGHT = { ["NizshiyIgstrel.IgstrelMagPackCal"] = 0.25 },
+        },
+        magazines = {
+            ORDER = { "IgstrelMagPackCal" },
+            LIST = {
+                IgstrelMagPackCal = {
+                    id = "IgstrelMagPackCal",
+                    itemType = "NizshiyIgstrel.IgstrelMagPackCal",
+                    caliberId = "PackCal",
+                    capacity = 4,
+                    baseWeight = 0.25,
+                },
+            },
         },
     }
     local ok, report = IgstrelPacks.apply()
-    check(ok, "caliber bundle applies")
+    check(ok, "caliber + magazine pack applies")
     check(#report.applied == 1, "applied")
     check(IgstrelCalibers.LIST.PackCal ~= nil, "caliber merged")
-    check(IgstrelCalibers.MAG_TO_CALIBER["NizshiyIgstrel.IgstrelMagPackCal"] == "PackCal", "mag map merged")
-    check(IgstrelCalibers.MAG_CAPACITY["NizshiyIgstrel.IgstrelMagPackCal"] == 4, "capacity merged")
-    check(IgstrelCalibers.MAG_BASE_WEIGHT["NizshiyIgstrel.IgstrelMagPackCal"] == 0.25, "weight merged")
+    check(IgstrelMagazineTypes.LIST.IgstrelMagPackCal ~= nil, "magazine merged")
+    check(IgstrelMagazineTypes.LIST.IgstrelMagPackCal.caliberId == "PackCal", "magazine caliber")
+    check(IgstrelMagazineTypes.LIST.IgstrelMagPackCal.capacity == 4, "magazine capacity")
+    check(IgstrelMagazineTypes.LIST.IgstrelMagPackCal.baseWeight == 0.25, "magazine weight")
+    check(IgstrelMagazineTypes.ORDER[#IgstrelMagazineTypes.ORDER] == "IgstrelMagPackCal", "magazine order")
+    check(IgstrelCalibers.MAG_TO_CALIBER == nil, "legacy caliber maps are not merged")
+end
+
+function cases.magazine_collision_skips_pack()
+    -- A pack magazine whose itemType collides with the base is rejected as a whole.
+    IgstrelPacks.PackMagCollision = {
+        protocolVersion = 2,
+        magazines = {
+            ORDER = { "IgstrelMagDup" },
+            LIST = {
+                IgstrelMagDup = {
+                    id = "IgstrelMagDup",
+                    itemType = "NizshiyIgstrel.IgstrelMagPistol",
+                    caliberId = "Pistol",
+                    capacity = 9,
+                    baseWeight = 0.5,
+                },
+            },
+        },
+    }
+    local ok, report = IgstrelPacks.apply()
+    check(not ok, "magazine collision is an error")
+    check(#report.skipped == 1, "pack skipped")
+    check(issueWith(report, "error", "item_type_collision") ~= nil, "item type collision reported")
+    check(IgstrelMagazineTypes.LIST.IgstrelMagDup == nil, "magazine not merged")
 end
 
 function cases.ammo_type_ok()
@@ -325,14 +362,10 @@ function cases.collision_ammo_prefix()
                     id = "PackBadPrefixCal",
                     nameKey = "IGUI_Test_Caliber_BadPrefix",
                     piercingN = 1,
-                    magazineType = "NizshiyIgstrel.IgstrelMagBadPrefix",
                     weightPerRound = 0.01,
                     ammoPrefix = "Pistol",
                 },
             },
-            MAG_TO_CALIBER = { ["NizshiyIgstrel.IgstrelMagBadPrefix"] = "PackBadPrefixCal" },
-            MAG_CAPACITY = { ["NizshiyIgstrel.IgstrelMagBadPrefix"] = 3 },
-            MAG_BASE_WEIGHT = { ["NizshiyIgstrel.IgstrelMagBadPrefix"] = 0.2 },
         },
     }
     local ok, report = IgstrelPacks.apply()

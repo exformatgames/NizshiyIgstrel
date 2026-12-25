@@ -89,19 +89,23 @@ IgstrelPacks["IgstrelPackRifleD"] = {
                 id = "RifleD",
                 nameKey = "IGUI_IgstrelPack_IgstrelPackRifleD_Caliber_RifleD",
                 piercingN = 5,
-                magazineType = "NizshiyIgstrel.IgstrelMagRifleD",
                 weightPerRound = 0.03,
                 ammoPrefix = "RifleD",
             },
         },
-        MAG_TO_CALIBER = {
-            ["NizshiyIgstrel.IgstrelMagRifleD"] = "RifleD",
+    },
+    magazines = {
+        ORDER = {
+            "IgstrelMagRifleD",
         },
-        MAG_CAPACITY = {
-            ["NizshiyIgstrel.IgstrelMagRifleD"] = 4,
-        },
-        MAG_BASE_WEIGHT = {
-            ["NizshiyIgstrel.IgstrelMagRifleD"] = 0.4,
+        LIST = {
+            IgstrelMagRifleD = {
+                id = "IgstrelMagRifleD",
+                itemType = "NizshiyIgstrel.IgstrelMagRifleD",
+                caliberId = "RifleD",
+                capacity = 4,
+                baseWeight = 0.4,
+            },
         },
     },
     ammo = {

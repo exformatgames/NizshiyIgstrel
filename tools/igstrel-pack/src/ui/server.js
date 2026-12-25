@@ -194,6 +194,10 @@ const PLACEHOLDER_TYPE_BY_KIND = {
 };
 
 function describe(context, packInput) {
+    const packCalibers = (packInput?.items ?? [])
+        .filter((item) => item?.type === "caliber" && typeof item.id === "string" && item.id !== "")
+        .map((item) => item.id);
+    const caliberOptions = [...new Set([...knownCalibers(repoBaseModDir), ...packCalibers])].sort();
     const types = SUPPORTED_TYPES.map((id) => ({
         id,
         title: ITEM_TYPE_INFO[id].title,
@@ -216,8 +220,9 @@ function describe(context, packInput) {
             platforms: BASE_CONTRACT.platforms,
             lootContainers: BASE_CONTRACT.lootContainers,
             icons: listBaseIcons(),
+            magazines: Array.isArray(BASE_CONTRACT.magazines) ? BASE_CONTRACT.magazines.slice() : [],
         },
-        calibers: knownCalibers(repoBaseModDir),
+        calibers: caliberOptions,
     };
 }
 

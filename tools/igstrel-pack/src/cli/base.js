@@ -143,6 +143,17 @@ export function readBaseFacts(input) {
         const ammoTypes = listEntryKeys(extractTableBody(ammoSource, "IgstrelAmmo.TYPES"));
         const ammoTypeIds = uniqueSorted([...ammoOrder, ...ammoTypes]);
 
+        // Magazines are a separate registry (IgstrelMagazineTypes), not part of
+        // calibers; fall back to an empty list for older base checkouts.
+        let magazineIds = [];
+        const magazineSourceFile = path.join(shared, "IgstrelMagazineTypes.lua");
+        if (fs.existsSync(magazineSourceFile)) {
+            const magazineSource = readRequired(magazineSourceFile);
+            const magazineOrder = quotedStrings(extractTableBody(magazineSource, "IgstrelMagazineTypes.ORDER"));
+            const magazineList = listEntryKeys(extractTableBody(magazineSource, "IgstrelMagazineTypes.LIST"));
+            magazineIds = uniqueSorted([...magazineOrder, ...magazineList]);
+        }
+
         const moduleMatch = scriptsSource.match(/^\s*module\s+([A-Za-z_][A-Za-z0-9_]*)/m);
         if (!moduleMatch) {
             throw new Error("module declaration not found in igstrel_items.txt");
@@ -173,12 +184,13 @@ export function readBaseFacts(input) {
             [...catalogBody.matchAll(/itemType\s*=\s*"([^"]+)"/g)].map((match) => match[1]),
         );
 
-        const entityIds = uniqueSorted([...modIds, ...bodyIds, ...caliberIds, ...ammoTypeIds]);
+        const entityIds = uniqueSorted([...modIds, ...bodyIds, ...caliberIds, ...ammoTypeIds, ...magazineIds]);
         const facts = {
             modIds,
             bodyIds,
             caliberIds,
             ammoTypeIds,
+            magazineIds,
             entityIds,
             itemTypes,
             icons: iconNames,

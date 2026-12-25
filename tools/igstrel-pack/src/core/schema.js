@@ -14,7 +14,7 @@ export const SCHEMA_VERSION = 2;
 export const ID_PATTERN = /^[A-Za-z0-9]+(?:[._-][A-Za-z0-9]+)*$/;
 export const VERSION_PATTERN = /^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/;
 export const LANGUAGES = ["ru", "en"];
-export const SUPPORTED_TYPES = ["mod", "body", "battery", "caliber", "ammoType"];
+export const SUPPORTED_TYPES = ["mod", "body", "battery", "magazine", "caliber", "ammoType"];
 
 export const ITEM_TYPE_INFO = Object.freeze({
     mod: Object.freeze({
@@ -29,9 +29,13 @@ export const ITEM_TYPE_INFO = Object.freeze({
         title: "АКБ",
         description: "Сменный аккумулятор для слотов АКБ корпуса.",
     }),
+    magazine: Object.freeze({
+        title: "Магазин",
+        description: "Отдельный магазин (IgstrelMagazineTypes): калибр, ёмкость и базовый вес.",
+    }),
     caliber: Object.freeze({
         title: "Калибр",
-        description: "Новый калибр вместе с магазином и патронами для всех типов патронов.",
+        description: "Новый калибр: патрон (пробитие, вес патрона, префикс) и его предметы. Магазины — отдельно.",
     }),
     ammoType: Object.freeze({
         title: "Тип патрона",
@@ -43,6 +47,7 @@ const TYPE_FLAGS = {
     mod: { desc: true, icon: true, sugar: true },
     body: { desc: false, icon: true, sugar: true },
     battery: { desc: false, icon: true, sugar: true },
+    magazine: { desc: false, icon: true, sugar: true },
     caliber: { desc: false, icon: false, sugar: false },
     ammoType: { desc: false, icon: true, sugar: true },
 };
@@ -99,8 +104,9 @@ const BODY_PARAM_KEYS = new Set([
 ]);
 const BODY_RULE_KEYS = new Set(["allowLoadedMagSwap", "batteryHotSwap", "fireModes"]);
 const BATTERY_PARAM_KEYS = new Set(["capacityUnits", "weight", "mountOn"]);
-const CALIBER_PARAM_KEYS = new Set(["piercingN", "weightPerRound", "ammoPrefix", "magazine", "ammo"]);
+const CALIBER_PARAM_KEYS = new Set(["piercingN", "weightPerRound", "ammoPrefix", "ammo"]);
 const MAGAZINE_KEYS = new Set(["id", "name", "capacity", "weight", "icon", "price", "loot"]);
+const MAGAZINE_PARAM_KEYS = new Set(["caliberId", "capacity", "weight", "mountOn"]);
 const AMMO_OPTION_KEYS = new Set(["name", "icon", "price", "loot", "types"]);
 const AMMO_OVERRIDE_KEYS = new Set(["name", "icon", "price", "loot"]);
 const AMMO_TYPE_PARAM_KEYS = new Set(["nameTemplate"]);
@@ -159,10 +165,10 @@ export const TYPE_FIELD_DESCRIPTORS = Object.freeze({
         "params.requiresAny": { label: "requiresAny (JSON-массив ID)", kind: "json", default: [] },
         "params.conflicts": { label: "conflicts (JSON-массив ID)", kind: "json", default: [] },
         "params.exclusiveGroup": { label: "Группа исключительности", kind: "string" },
-        "params.platforms": { label: "Платформы (JSON-массив)", kind: "json", hint: '["pistol","rifle"]' },
+        "params.platforms": { label: "Платформы (по умолчанию все)", kind: "checkList", options: BASE_CONTRACT.platforms, implicitAllOnEmpty: true },
         "params.compatibleBodies": { label: "Совместимые корпуса (JSON-массив)", kind: "json" },
         "params.compatibleCalibers": { label: "Совместимые калибры (JSON-массив)", kind: "json" },
-        "params.caliberId": { label: "Калибр (для мода-калибра)", kind: "string" },
+        "params.caliberId": { label: "Калибр (для мода-калибра)", kind: "select", options: BASE_CONTRACT.calibers, dynamicOptions: "calibers", clearable: true },
     }),
     body: Object.freeze({
         "params.platform": { label: "Платформа", kind: "select", required: true, options: BASE_CONTRACT.platforms, default: "rifle" },
@@ -176,13 +182,18 @@ export const TYPE_FIELD_DESCRIPTORS = Object.freeze({
     battery: Object.freeze({
         "params.capacityUnits": { label: "Ёмкость, ед.", kind: "number", required: true, min: 1, step: 1, integer: true },
         "params.weight": { label: "Вес, кг", kind: "number", required: true, min: 0, step: 0.01, default: 0.6 },
-        "params.mountOn": { label: "Платформы (JSON-массив; по умолчанию все)", kind: "json", hint: '["pistol","rifle"]' },
+        "params.mountOn": { label: "Платформы (по умолчанию все)", kind: "checkList", options: BASE_CONTRACT.platforms, implicitAllOnEmpty: true, default: BASE_CONTRACT.platforms },
+    }),
+    magazine: Object.freeze({
+        "params.caliberId": { label: "Калибр", kind: "select", required: true, optionsKey: "calibers", options: BASE_CONTRACT.calibers, dynamicOptions: "calibers" },
+        "params.capacity": { label: "Ёмкость, патронов", kind: "number", required: true, min: 1, step: 1, integer: true, default: 4 },
+        "params.weight": { label: "Базовый вес, кг", kind: "number", required: true, min: 0, step: 0.01, default: 0.4 },
+        "params.mountOn": { label: "Платформы", kind: "checkList", options: BASE_CONTRACT.platforms, implicitAllOnEmpty: true, hint: "Если не выбрано — платформы корпусов, поддерживающих калибр магазина." },
     }),
     caliber: Object.freeze({
         "params.piercingN": { label: "Пробитие N", kind: "number", required: true, min: 1, step: 1, integer: true },
         "params.weightPerRound": { label: "Вес патрона, кг", kind: "number", required: true, min: 0, step: 0.001, default: 0.03 },
         "params.ammoPrefix": { label: "Префикс патронов (по умолчанию = ID)", kind: "string" },
-        "params.magazine": { label: "Магазин (объект)", kind: "json", required: true, hint: '{"id":"IgstrelMagRifleD","name":{"ru":"...","en":"..."},"capacity":4,"weight":0.4}' },
         "params.ammo": { label: "Настройки патронов (объект)", kind: "json", hint: '{"name":{"ru":"... {ammo}","en":"... {ammo}"},"price":4}' },
     }),
     ammoType: Object.freeze({
@@ -719,6 +730,60 @@ function readBodyParams(rawParams, paramsPath, contract, issues) {
     return result;
 }
 
+function readMagazineParams(rawParams, paramsPath, contract, issues) {
+    if (rawParams === undefined) {
+        rawParams = {};
+    }
+    if (!isPlainObject(rawParams)) {
+        issues.push(error("invalid_type", paramsPath, "Параметры магазина должны быть объектом."));
+        return null;
+    }
+    addUnknownFields(rawParams, MAGAZINE_PARAM_KEYS, paramsPath, issues);
+    const result = {};
+
+    if (rawParams.caliberId === undefined) {
+        issues.push(error("required_field", `${paramsPath}.caliberId`, "Укажите калибр магазина (caliberId)."));
+    } else if (typeof rawParams.caliberId !== "string" || rawParams.caliberId.trim() === "") {
+        issues.push(error("invalid_type", `${paramsPath}.caliberId`, "caliberId должен быть строкой."));
+    } else {
+        result.caliberId = rawParams.caliberId;
+    }
+
+    if (rawParams.capacity === undefined) {
+        issues.push(error("required_field", `${paramsPath}.capacity`, "Укажите ёмкость магазина (capacity)."));
+    } else if (!isFiniteNumber(rawParams.capacity) || !Number.isInteger(rawParams.capacity)) {
+        issues.push(error("invalid_value", `${paramsPath}.capacity`, "capacity должен быть целым числом."));
+    } else if (rawParams.capacity <= 0) {
+        issues.push(error("invalid_value", `${paramsPath}.capacity`, "capacity должен быть больше нуля."));
+    } else {
+        result.capacity = rawParams.capacity;
+    }
+
+    if (rawParams.weight === undefined) {
+        issues.push(error("required_field", `${paramsPath}.weight`, "Укажите базовый вес магазина в кг (weight > 0)."));
+    } else if (!isFiniteNumber(rawParams.weight)) {
+        issues.push(error("invalid_type", `${paramsPath}.weight`, "weight должен быть числом."));
+    } else if (rawParams.weight <= 0) {
+        issues.push(error("invalid_value", `${paramsPath}.weight`, "weight должен быть больше нуля."));
+    } else {
+        result.weight = rawParams.weight;
+    }
+
+    if (rawParams.mountOn !== undefined) {
+        const mountOn = readStringList(rawParams.mountOn, `${paramsPath}.mountOn`, issues);
+        if (mountOn !== undefined) {
+            for (let index = 0; index < mountOn.length; index += 1) {
+                if (!contract.platforms.includes(mountOn[index])) {
+                    issues.push(error("unknown_platform", `${paramsPath}.mountOn[${index}]`,
+                        `Неизвестная платформа "${mountOn[index]}". Доступны: ${contract.platforms.join(", ")}.`));
+                }
+            }
+            result.mountOn = mountOn;
+        }
+    }
+    return result;
+}
+
 function readBatteryParams(rawParams, paramsPath, contract, issues) {
     if (rawParams === undefined) {
         rawParams = {};
@@ -809,61 +874,8 @@ function readCaliberParams(rawParams, paramsPath, itemId, contract, readAsset, i
         result.ammoPrefix = ammoPrefix;
     }
 
-    // Magazine is always generated together with a new caliber.
-    const magPath = `${paramsPath}.magazine`;
-    const emptyMagazine = {
-        id: "",
-        name: { ru: "", en: "" },
-        capacity: 0,
-        weight: 0,
-        icon: { kind: "placeholder", path: `${magPath}.icon` },
-    };
-    const magRaw = rawParams.magazine;
-    let magazine = emptyMagazine;
-    if (magRaw === undefined) {
-        issues.push(error("required_field", magPath, "Для калибра нужен вложенный magazine."));
-    } else if (!isPlainObject(magRaw)) {
-        issues.push(error("invalid_type", magPath, "magazine должен быть объектом."));
-    } else {
-        addUnknownFields(magRaw, MAGAZINE_KEYS, magPath, issues);
-        magazine = { id: "", name: { ru: "", en: "" }, capacity: 0, weight: 0 };
-
-        if (typeof magRaw.id !== "string" || magRaw.id.trim() === "") {
-            issues.push(error("required_field", `${magPath}.id`, "Укажите id магазина."));
-        } else if (!ID_PATTERN.test(magRaw.id)) {
-            issues.push(error("invalid_id", `${magPath}.id`, "Некорректный id магазина."));
-        } else {
-            magazine.id = magRaw.id;
-        }
-        const name = readLocalized(magRaw.name, `${magPath}.name`, issues, { required: true });
-        if (name !== undefined) {
-            magazine.name = name;
-        }
-        if (magRaw.capacity === undefined) {
-            issues.push(error("required_field", `${magPath}.capacity`, "Укажите ёмкость магазина."));
-        } else if (!isFiniteNumber(magRaw.capacity) || !Number.isInteger(magRaw.capacity)) {
-            issues.push(error("invalid_value", `${magPath}.capacity`, "capacity должна быть целым числом."));
-        } else if (magRaw.capacity <= 0) {
-            issues.push(error("invalid_value", `${magPath}.capacity`, "capacity должна быть больше нуля."));
-        } else {
-            magazine.capacity = magRaw.capacity;
-        }
-        if (magRaw.weight === undefined) {
-            issues.push(error("required_field", `${magPath}.weight`, "Укажите вес магазина в кг."));
-        } else if (!isFiniteNumber(magRaw.weight)) {
-            issues.push(error("invalid_type", `${magPath}.weight`, "weight должен быть числом."));
-        } else if (magRaw.weight <= 0) {
-            issues.push(error("invalid_value", `${magPath}.weight`, "weight должен быть больше нуля."));
-        } else {
-            magazine.weight = magRaw.weight;
-        }
-        magazine.icon = readIconSpec(magRaw.icon, `${magPath}.icon`, readAsset, issues);
-        magazine.price = readPrice(magRaw.price, `${magPath}.price`, issues);
-        magazine.loot = readLoot(magRaw.loot, `${magPath}.loot`, contract, issues);
-    }
-    result.magazine = magazine;
-
-    // Optional settings for generated ammo items of this caliber.
+    // Magazines are separate entities (type "magazine"); a caliber no longer
+    // embeds its magazine. Optional settings for generated ammo items:
     const ammoPath = `${paramsPath}.ammo`;
     const ammo = { types: {} };
     const ammoRaw = rawParams.ammo;
@@ -1145,6 +1157,9 @@ function preparePackInternal(input, options) {
             case "battery":
                 params = readBatteryParams(rawItem.params, paramsPath, contract, issues);
                 break;
+            case "magazine":
+                params = readMagazineParams(rawItem.params, paramsPath, contract, issues);
+                break;
             case "caliber":
                 params = readCaliberParams(rawItem.params, paramsPath, id, contract, readAsset, issues);
                 break;
@@ -1180,6 +1195,7 @@ function preparePackInternal(input, options) {
     const mods = parts.filter((part) => part.type === "mod");
     const bodyParts = parts.filter((part) => part.type === "body");
     const batteries = parts.filter((part) => part.type === "battery");
+    const magazineParts = parts.filter((part) => part.type === "magazine");
     const caliberParts = parts.filter((part) => part.type === "caliber");
     const ammoTypeParts = parts.filter((part) => part.type === "ammoType");
 
@@ -1259,6 +1275,53 @@ function preparePackInternal(input, options) {
         bodies: finalBodies,
         slotTypes: new Set(contract.slotTypes),
     };
+
+    // Magazines are separate entities: every magazine references an existing
+    // caliber, and every caliber needs at least one magazine (base or pack).
+    for (const part of magazineParts) {
+        if (!sets.caliberIds.has(part.params.caliberId)) {
+            issues.push(error("unknown_caliber_reference", `${part.itemPath}.params.caliberId`,
+                `Калибр "${part.params.caliberId}" не найден среди калибров базы и пака.`));
+        }
+    }
+    const magazinesByCaliber = new Map();
+    for (const part of magazineParts) {
+        const list = magazinesByCaliber.get(part.params.caliberId) ?? [];
+        list.push(part);
+        magazinesByCaliber.set(part.params.caliberId, list);
+    }
+    const baseMagazinesByCaliber = new Map();
+    for (const id of contract.magazines ?? []) {
+        const info = contract.magazineInfo?.[id];
+        if (info) {
+            const list = baseMagazinesByCaliber.get(info.caliberId) ?? [];
+            list.push({ id, ...info });
+            baseMagazinesByCaliber.set(info.caliberId, list);
+        }
+    }
+    // Every caliber needs at least one magazine in the resulting content set
+    // (base + pack). The base snapshot already covers base calibers; the check
+    // only reports pack calibers that the pack did not give a magazine.
+    for (const caliber of finalCalibers) {
+        if (caliber.source !== "pack") {
+            const hasBaseMagazine = (baseMagazinesByCaliber.get(caliber.id)?.length ?? 0) > 0
+                || factList("magazineIds").some((id) => {
+                    const info = contract.magazineInfo?.[id];
+                    return info !== undefined && info.caliberId === caliber.id;
+                });
+            if (!hasBaseMagazine) {
+                issues.push(error("caliber_has_no_magazine", "items",
+                    `У калибра "${caliber.id}" нет ни одного магазина в базе: добавьте магазин (тип "magazine").`));
+            }
+            continue;
+        }
+        const hasBaseMagazine = (baseMagazinesByCaliber.get(caliber.id)?.length ?? 0) > 0;
+        const hasPackMagazine = (magazinesByCaliber.get(caliber.id)?.length ?? 0) > 0;
+        if (!hasBaseMagazine && !hasPackMagazine) {
+            issues.push(error("caliber_has_no_magazine", `${caliber.part.itemPath}.params`,
+                `У калибра "${caliber.id}" нет ни одного магазина: добавьте магазин (тип "magazine") для этого калибра.`));
+        }
+    }
     for (const part of bodyParts) {
         for (const [slotType, count] of Object.entries(part.params.slots)) {
             if (count > 0) {
@@ -1387,20 +1450,24 @@ function preparePackInternal(input, options) {
         return contract.platforms.filter((platform) => platforms.has(platform));
     }
 
-    for (const part of caliberParts) {
-        const magazine = part.params.magazine;
+    // Magazines are their own detail type since the magazine/caliber split;
+    // the old nested `caliber.params.magazine` is rejected by the schema.
+    for (const part of magazineParts) {
         addPhysical({
-            id: magazine.id,
+            id: part.id,
             kind: "magazine",
-            name: magazine.name,
-            icon: instantiateIcon(magazine.icon, magazine.id),
-            weight: magazine.weight,
-            price: magazine.price,
-            pricePath: `${part.itemPath}.params.magazine.price`,
-            loot: magazine.loot,
+            name: part.name,
+            icon: instantiateIcon(part.icon, part.id),
+            weight: part.params.weight,
+            price: part.price,
+            pricePath: part.pricePath,
+            loot: part.loot,
             category: "magazine",
-            mountOnPlatforms: platformsForCaliber(part.id),
-            idPath: `${part.itemPath}.params.magazine.id`,
+            caliberId: part.params.caliberId,
+            capacity: part.params.capacity,
+            baseWeight: part.params.weight,
+            mountOnPlatforms: part.params.mountOn ?? platformsForCaliber(part.params.caliberId),
+            idPath: `${part.itemPath}.id`,
         });
     }
 

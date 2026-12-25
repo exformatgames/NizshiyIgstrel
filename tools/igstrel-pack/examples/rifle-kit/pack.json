@@ -97,6 +97,36 @@
       ]
     },
     {
+      "type": "magazine",
+      "id": "IgstrelMagRifleD",
+      "name": {
+        "ru": "Магазин игстрела (винтовка D, 4)",
+        "en": "Igstrel Magazine (Rifle D, 4)"
+      },
+      "params": {
+        "caliberId": "RifleD",
+        "capacity": 4,
+        "weight": 0.4,
+        "mountOn": [
+          "rifle"
+        ]
+      },
+      "icon": {
+        "reuse": "IgstrelMag"
+      },
+      "price": 70,
+      "loot": [
+        {
+          "container": "GunStoreMagsAmmo",
+          "weight": 6
+        },
+        {
+          "container": "GunStoreRifles",
+          "weight": 4
+        }
+      ]
+    },
+    {
       "type": "caliber",
       "id": "RifleD",
       "name": {
@@ -107,29 +137,6 @@
         "piercingN": 5,
         "weightPerRound": 0.03,
         "ammoPrefix": "RifleD",
-        "magazine": {
-          "id": "IgstrelMagRifleD",
-          "name": {
-            "ru": "Магазин игстрела (винтовка D)",
-            "en": "Igstrel Magazine (Rifle D)"
-          },
-          "capacity": 4,
-          "weight": 0.4,
-          "icon": {
-            "reuse": "IgstrelMag"
-          },
-          "price": 70,
-          "loot": [
-            {
-              "container": "GunStoreMagsAmmo",
-              "weight": 6
-            },
-            {
-              "container": "GunStoreRifles",
-              "weight": 4
-            }
-          ]
-        },
         "ammo": {
           "name": {
             "ru": "Иглы игстрела (винтовка D, {ammo})",

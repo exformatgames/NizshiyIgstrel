@@ -5,8 +5,8 @@
 детерминированная (без времени сборки), поэтому одинаковый `pack.json` даёт
 байт-в-байт одинаковые файлы.
 
-**Статус:** шаг 6 — поддержаны все типы данных первой версии (`mod`, `body`,
-`battery`, `caliber`, `ammoType`), `price`/`loot`, безопасная пересборка по
+**Статус:** шаг 6 — поддержаны все типы данных (`mod`, `body`, `battery`,
+`magazine`, `caliber`, `ammoType`), `price`/`loot`, безопасная пересборка по
 манифесту с удалением устаревших сгенерированных файлов, `--dry-run`,
 опциональная сверка коллизий с реальными файлами базы (`--base`) и локальный
 веб-редактор (`ui`: список деталей, формы по типам, иконки с превью, живая
@@ -69,9 +69,9 @@ node tools/igstrel-pack/src/cli/index.js ui tools/igstrel-pack/examples/rifle-ki
 Примеры:
 
 - [`examples/coil-balanced/pack.json`](examples/coil-balanced/pack.json) — один мод;
-- [`examples/rifle-kit/pack.json`](examples/rifle-kit/pack.json) — все пять типов:
-  АКБ 60 ед., корпус под Rifle D, калибр с магазином и патронами, новый тип
-  патрона и мод-калибр, плюс цены и лут.
+- [`examples/rifle-kit/pack.json`](examples/rifle-kit/pack.json) — все шесть типов:
+  АКБ 60 ед., корпус под Rifle D, отдельный магазин, калибр и его патроны, новый
+  тип патрона и мод-калибр, плюс цены и лут.
 
 ## Общая структура `pack.json` (schemaVersion 2)
 
@@ -123,7 +123,8 @@ node tools/igstrel-pack/src/cli/index.js ui tools/igstrel-pack/examples/rifle-ki
 | `mod` | обязателен | да | да |
 | `body` | нет | да | да |
 | `battery` | нет | да | да |
-| `caliber` | нет | нет (иконки у вложенных магазина/патронов) | нет (цены/лут у вложенных) |
+| `magazine` | нет | да | да |
+| `caliber` | нет | нет (иконка — у магазина; патроны берут иконку типа/заглушку) | нет (цены/лут — у магазина и патронов) |
 | `ammoType` | нет | да (для всех своих патронов) | да (для всех своих патронов) |
 
 Все ID должны быть уникальны среди сущностей и типов предметов базы и пака.
@@ -191,11 +192,35 @@ node tools/igstrel-pack/src/cli/index.js ui tools/igstrel-pack/examples/rifle-ki
 `PartType = IgstrelBattery`, `ItemName`, иконка. Ёмкость должна быть уникальной
 среди базы и пака.
 
-### `caliber` — новый калибр, магазин и патроны
+### `magazine` — отдельный магазин (отдельная сущность, не часть калибра)
 
-Верхнеуровневые `icon`, `price`, `loot`, `desc` не поддерживаются: всё, что
-относится к предметам, задаётся во вложенных объектах. `name` — отображаемое
-название калибра (RU/EN).
+Магазин — самостоятельный тип детали: в базе это реестр `IgstrelMagazineTypes`
+(`ORDER`, `LIST`), у одного калибра может быть сколько угодно магазинов
+разной ёмкости/веса/цены/иконки. Калибр магазин больше не содержит.
+
+`params`:
+
+| Поле | Описание |
+|---|---|
+| `caliberId` | обязательный ID калибра из базы или пака; в GUI — выпадающий список всех известных калибров |
+| `capacity` | обязательное целое `> 0` — патронов |
+| `weight` | обязательный базовый вес без патронов, кг, `> 0`; пишется в `baseWeight` и `Weight` скрипта |
+| `mountOn` | необязательный список платформ `pistol`/`rifle`; по умолчанию — платформы корпусов, поддерживающих калибр магазина |
+
+Верхнеуровневые `icon`, `price`, `loot` применяются к предмету магазина.
+Генерируются: запись в `magazines.LIST/ORDER` (`id`, `itemType`,
+`caliberId`, `capacity`, `baseWeight`), скрипт `base:weaponpart` с
+`PartType = IgstrelMag` и `MountOn`, перевод `ItemName`, иконка, каталог/лут.
+Теги `base:pistolmagazine` / `base:riflemagazine` выбираются по `mountOn`.
+Каждый калибр в итоговом наборе (база + пак) обязан иметь хотя бы один
+магазин: новый калибр без магазина в паке — ошибка `caliber_has_no_magazine`.
+
+### `caliber` — новый калибр и его патроны
+
+Калибр описывает только патрон; магазины — отдельные детали типа `magazine`.
+Верхнеуровневые `icon`, `price`, `loot`, `desc` не поддерживаются. `name` —
+отображаемое название калибра (RU/EN). Вложенный `params.magazine` больше не
+поддерживается (ошибка `unknown_field`) — это ошибка старого формата.
 
 `params`:
 
@@ -204,14 +229,7 @@ node tools/igstrel-pack/src/cli/index.js ui tools/igstrel-pack/examples/rifle-ki
 | `piercingN` | обязательное целое `>= 1` |
 | `weightPerRound` | обязательный вес одного патрона, кг, `> 0` |
 | `ammoPrefix` | необязателен; по умолчанию равен `id`. ID патрона = `IgstrelAmmo<ammoPrefix><AmmoTypeId>` |
-| `magazine` | обязательный объект магазина |
 | `ammo` | необязательные настройки патронов и переопределения по типам |
-
-`magazine`: `id`, `name.ru/en`, `capacity` (целое `> 0`), `weight` (`> 0`),
-`icon`, `price`, `loot`. Из него получаются `MAG_TO_CALIBER`, `MAG_CAPACITY`,
-`MAG_BASE_WEIGHT`, скрипт `base:weaponpart` с `PartType = IgstrelMag` и
-`MountOn` по платформам корпусов, которые поддерживают калибр. Теги
-`base:pistolmagazine` / `base:riflemagazine` выбираются по этим платформам.
 
 `ammo`:
 
@@ -240,9 +258,9 @@ node tools/igstrel-pack/src/cli/index.js ui tools/igstrel-pack/examples/rifle-ki
 - лут: `ammo.types[T].loot` заменяет всё; иначе складываются `loot` нового
   `ammoType` и `ammo.loot`.
 
-Один калибр — один магазин: так устроены данные базы (`caliber.magazineType`
-ссылается ровно на один предмет). Калибр обязан поддерживаться хотя бы одним
-корпусом базы или пака (обычно — новым корпусом из этого же пака).
+Калибр обязан поддерживаться хотя бы одним корпусом базы или пака (обычно —
+новым корпусом из этого же пака) и иметь хотя бы один магазин пака (см.
+`magazine`).
 
 ### `ammoType` — новый тип патрона
 
@@ -260,7 +278,7 @@ node tools/igstrel-pack/src/cli/index.js ui tools/igstrel-pack/examples/rifle-ki
 
 ## `icon`, `price`, `loot`
 
-Поле `icon` необязательно (у `mod`, `body`, `battery`, `ammoType`):
+Поле `icon` необязательно (у `mod`, `body`, `battery`, `magazine`, `ammoType`):
 
 - нет или `null` — детерминированная заглушка 32×32 (цвет по типу детали +
   1–3 буквы из ID); имя иконки в скрипте — `id` предмета. У `ammoType`
@@ -275,8 +293,8 @@ node tools/igstrel-pack/src/cli/index.js ui tools/igstrel-pack/examples/rifle-ki
 
 `price` (число `> 0`) добавляет предмет в `IgstrelEconomy.CATALOG`; категория
 выводится из типа: `mod` (или `attachment` для `slotType != "mod"`), `body`,
-`battery`, `magazine`, `ammo`. Для `caliber` цена магазина и патронов задаётся
-во вложенных объектах.
+`battery`, `magazine`, `ammo`. У `caliber` цены задаются для магазина (в его
+детали `magazine`) и для патронов (`params.ammo.price` / `types`).
 
 `loot` — массив `{ "container": "<имя ProceduralDistributions>", "weight": число > 0 }`.
 Неизвестный контейнер — предупреждение, повтор контейнера в одном списке —
@@ -288,7 +306,8 @@ node tools/igstrel-pack/src/cli/index.js ui tools/igstrel-pack/examples/rifle-ki
 Генератор сам создаёт ключи:
 
 - `ItemName`: `NizshiyIgstrel.<id>` для каждого физического предмета (моды,
-  корпуса, АКБ, магазины, патроны);
+  корпуса, АКБ, магазины, патроны); общих UI-ключей у `magazine` нет — имя
+  предмета берётся из `ItemName`;
 - `IG_UI`:
   - `mod`: `IGUI_IgstrelPack_<PackId>_<id>_Name` и `..._Desc`;
   - `body`: `IGUI_IgstrelPack_<PackId>_<id>_Name`;
@@ -370,7 +389,7 @@ cd tools\igstrel-pack
 node --test
 ```
 
-86 Node-тестов покрывают все пять типов, валидацию и негативные случаи,
+88 Node-тестов покрывают все шесть типов (включая отдельный `magazine`), валидацию и негативные случаи,
 эмиттеры, манифест, детерминизм, PNG-заглушки, иконки, CLI, пересборку со
 stale-файлами, `--dry-run`, защиту чужих/изменённых файлов, `--base`,
 UI-сервер (`ui`: API pack/validate/compile/files/icons/placeholder, dry-run и

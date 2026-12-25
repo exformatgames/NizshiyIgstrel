@@ -9,12 +9,8 @@ IgstrelPacks["<PackId>"] = {
     protocolVersion = 2,
     mods = { ORDER = { ... }, LIST = { ... } },
     bodies = { LIST = { ... } },
-    calibers = {
-        LIST = { ... },
-        MAG_TO_CALIBER = { ... },
-        MAG_CAPACITY = { ... },
-        MAG_BASE_WEIGHT = { ... },
-    },
+    calibers = { LIST = { ... } },
+    magazines = { ORDER = { ... }, LIST = { ... } },
     ammo = { TYPES = { ... }, ORDER = { ... } },
     batteries = { CAPACITIES = { ... }, ITEM_BY_CAPACITY = { ... } },
     economy = { CATALOG = { { itemType = "...", price = 80, category = "mod" } } },
@@ -32,19 +28,21 @@ IgstrelPacks["<PackId>"] = {
 | `mods.ORDER`, `mods.LIST` | `IgstrelMods.ORDER`, `IgstrelMods.LIST` |
 | `bodies.LIST` | `IgstrelBodies.LIST` |
 | `calibers.LIST` | `IgstrelCalibers.LIST` |
-| `calibers.MAG_TO_CALIBER` | `IgstrelCalibers.MAG_TO_CALIBER` |
-| `calibers.MAG_CAPACITY` | `IgstrelCalibers.MAG_CAPACITY` |
-| `calibers.MAG_BASE_WEIGHT` | `IgstrelCalibers.MAG_BASE_WEIGHT` |
+| `magazines.ORDER`, `magazines.LIST` | `IgstrelMagazineTypes.ORDER`, `IgstrelMagazineTypes.LIST` |
 | `ammo.TYPES`, `ammo.ORDER` | `IgstrelAmmo.TYPES`, `IgstrelAmmo.ORDER` |
 | `batteries.CAPACITIES` | `IgstrelConfig.BATTERY_CAPACITIES` |
 | `batteries.ITEM_BY_CAPACITY` | `IgstrelConfig.BATTERY_ITEM_BY_CAPACITY` |
 | `economy.CATALOG` | дописывается в `IgstrelEconomy.CATALOG` |
 
-Ключи `MAG_TO_CALIBER`, `MAG_CAPACITY`, `MAG_BASE_WEIGHT`, `CAPACITIES`,
-`ITEM_BY_CAPACITY` и значения `itemType` — полные типы вида
-`NizshiyIgstrel.<Id>`. Ёмкости АКБ в Lua-таблицах — в **сотых долях единицы**:
-`capacityUnits = 60` из `pack.json` → `6000`. Каталог экономики — массив
-`{ itemType, price, category }`.
+Магазины — отдельная сущность (`magazines`): запись `LIST[id]` = `{ id,
+itemType, caliberId, capacity, baseWeight }`. Калибр больше не содержит
+`magazineType`; устаревшие карты `MAG_TO_CALIBER` / `MAG_CAPACITY` /
+`MAG_BASE_WEIGHT` не поддерживаются и не сливаются.
+
+Ключи `CAPACITIES`, `ITEM_BY_CAPACITY` и значения `itemType` — полные типы
+вида `NizshiyIgstrel.<Id>`. Ёмкости АКБ в Lua-таблицах — в **сотых долях
+единицы**: `capacityUnits = 60` из `pack.json` → `6000`. Каталог экономики —
+массив `{ itemType, price, category }`.
 
 ## Применение
 
@@ -61,9 +59,9 @@ IgstrelPacks["<PackId>"] = {
 - Коллизия с базой или уже принятым паком → ошибка, **весь пак пропускается**
   (ни одна секция не применяется). Проверяются:
   - ID сущностей: `mods.LIST`/`ORDER`, `bodies.LIST`, `calibers.LIST`,
-    `ammo.TYPES`/`ORDER`;
-  - типы предметов: `itemType` модов и корпусов, `magazineType` и ключи трёх
-    карт калибров, типы предметов АКБ, а также вычисленные типы патронов
+    `magazines.LIST`/`ORDER`, `ammo.TYPES`/`ORDER`;
+  - типы предметов: `itemType` модов, корпусов и магазинов, типы предметов АКБ,
+    а также вычисленные типы патронов
     `NizshiyIgstrel.IgstrelAmmo<ammoPrefix><AmmoTypeId>` для новых калибров и
     новых типов патронов;
   - числовые ёмкости АКБ;

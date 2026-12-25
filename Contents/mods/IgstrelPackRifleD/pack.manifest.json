@@ -11,8 +11,8 @@
     },
     {
       "path": "42.23/media/lua/shared/IgstrelPacks/IgstrelPackRifleD.lua",
-      "sha256": "fec174488445c799709d7d6ab3e72779cd0a33c0a1274c5b6ef3ef24a53db17e",
-      "size": 6145
+      "sha256": "548225371387d0befbc3c7f2a4ef30af00afe2dc8ddc8c8299ae6602304d144a",
+      "size": 6165
     },
     {
       "path": "42.23/media/lua/shared/Translate/EN/IG_UI.json",
@@ -21,8 +21,8 @@
     },
     {
       "path": "42.23/media/lua/shared/Translate/EN/ItemName.json",
-      "sha256": "ae40b3c8e870a164b3b2772e217c2d301e6dd8e973cd5e78bfeb15f7618055bf",
-      "size": 1084
+      "sha256": "1e6d0c094f5a861a95730269adc87b17106808c1882ee7b4889d04c5f2d918b4",
+      "size": 1087
     },
     {
       "path": "42.23/media/lua/shared/Translate/RU/IG_UI.json",
@@ -31,8 +31,8 @@
     },
     {
       "path": "42.23/media/lua/shared/Translate/RU/ItemName.json",
-      "sha256": "e00f24ad9dc49c0582cdb099962c8124cdb700f3500dab6bdacbf96acaea0e86",
-      "size": 1458
+      "sha256": "33ba269406bb012361241211553e8e9c349516c1751ee421c477c2b074696301",
+      "size": 1461
     },
     {
       "path": "42.23/media/scripts/IgstrelPackRifleD_items.txt",

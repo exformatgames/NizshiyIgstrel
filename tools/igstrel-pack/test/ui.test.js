@@ -74,7 +74,7 @@ test("GET /api/pack reads the file and GET /api/describe exposes schema descript
     const described = await request("GET", "/api/describe");
     assert.equal(described.payload.ok, true);
     assert.deepEqual(described.payload.types.map((entry) => entry.id),
-        ["mod", "body", "battery", "caliber", "ammoType"]);
+        ["mod", "body", "battery", "magazine", "caliber", "ammoType"]);
     const mod = described.payload.types.find((entry) => entry.id === "mod");
     assert.equal(mod.fields["params.modifiers"].kind, "modifiers");
     assert.equal(mod.fields["params.grants"].kind, "grants");
@@ -86,6 +86,15 @@ test("GET /api/pack reads the file and GET /api/describe exposes schema descript
     assert.equal(body.fields["params.modifiers"].kind, "modifiers");
     assert.equal(body.fields["params.branches"].kind, "checkList");
     assert.deepEqual(body.fields["params.branches"].options, ["emitter", "coil", "power", "stabilizer", "caliber", "muzzle", "scope", "stock"]);
+    const magazine = described.payload.types.find((entry) => entry.id === "magazine");
+    assert.equal(magazine.fields["params.caliberId"].kind, "select");
+    assert.equal(magazine.fields["params.caliberId"].dynamicOptions, "calibers");
+    assert.equal(magazine.fields["params.caliberId"].required, true);
+    assert.equal(magazine.fields["params.capacity"].kind, "number");
+    assert.equal(magazine.fields["params.weight"].kind, "number");
+    assert.equal(magazine.fields["params.mountOn"].kind, "checkList");
+    const caliber = described.payload.types.find((entry) => entry.id === "caliber");
+    assert.equal(caliber.fields["params.magazine"], undefined, "caliber no longer embeds a magazine");
     assert.equal(typeof described.payload.base.modifierInfo.energyPercent.label, "string");
     assert.equal(described.payload.base.modifierInfo.energyPercent.unit, "%");
     assert.deepEqual(described.payload.base.modifiers, [
@@ -96,6 +105,10 @@ test("GET /api/pack reads the file and GET /api/describe exposes schema descript
         "knockdownPercent",
     ]);
     assert.equal(described.payload.calibers.includes("RifleA"), true);
+    assert.deepEqual(described.payload.base.magazines, [
+        "IgstrelMagPistol", "IgstrelMagPistolExt", "IgstrelMagRifleA",
+        "IgstrelMagRifleAExt", "IgstrelMagRifleB", "IgstrelMagRifleC",
+    ]);
     assert.equal(typeof described.payload.base.branches, "object");
     assert.equal(described.payload.packFile, packFile);
     assert.equal(described.payload.defaultOutDir.endsWith(path.join("Contents", "mods", "IgstrelPackCoils")), true);

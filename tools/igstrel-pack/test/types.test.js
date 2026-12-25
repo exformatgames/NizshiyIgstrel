@@ -39,11 +39,11 @@ function assertInvalid(kit, code, expectedPath) {
     return issues;
 }
 
-test("rifle-kit example validates and contains all five detail types", () => {
+test("rifle-kit example validates and contains all six detail types", () => {
     const kit = readRifleKit();
     assert.deepEqual(validatePack(kit), []);
     assert.deepEqual(kit.items.map((item) => item.type),
-        ["battery", "body", "caliber", "ammoType", "mod"]);
+        ["battery", "body", "magazine", "caliber", "ammoType", "mod"]);
     const { model, issues } = preparePack(kit);
     assert.deepEqual(issues, []);
     assert.equal(model.physicalItems.length, 13);
@@ -53,6 +53,72 @@ test("rifle-kit example validates and contains all five detail types", () => {
             "ammo", "ammo", "ammo", "ammo", "ammo",
             "ammo", "ammo", "ammo", "ammo"],
     );
+});
+
+test("magazine is a separate entity: own type, own params, caliber has no magazine fields", () => {
+    const kit = readRifleKit();
+    const magazine = kit.items.find((item) => item.type === "magazine");
+    assert.equal(magazine.id, "IgstrelMagRifleD");
+    assert.equal(magazine.params.caliberId, "RifleD");
+    assert.equal(magazine.params.capacity, 4);
+    assert.equal(magazine.params.weight, 0.4);
+    const caliber = kit.items.find((item) => item.type === "caliber");
+    assert.equal(caliber.params.magazine, undefined);
+
+    // Old nested magazine inside a caliber is rejected.
+    const legacy = cloneRifleKit();
+    const cal = legacy.items.find((item) => item.type === "caliber");
+    cal.params.magazine = { id: "IgstrelMagLegacy", name: { ru: "M", en: "M" }, capacity: 3, weight: 0.3 };
+    const issues = validatePack(legacy);
+    assert.equal(hasIssue(issues, "unknown_field"), true);
+    const legacyUnknown = issues.filter((entry) => entry.code === "unknown_field");
+    assert.equal(legacyUnknown.some((entry) => entry.path === `items[${legacy.items.indexOf(cal)}].params.magazine`), true);
+
+    // A new caliber needs at least one magazine.
+    const noMagazine = cloneRifleKit();
+    noMagazine.items = noMagazine.items.filter((item) => item.type !== "magazine");
+    const noMagIssues = assertInvalid(noMagazine, "caliber_has_no_magazine");
+    assert.equal(noMagIssues.find((entry) => entry.code === "caliber_has_no_magazine").path, "items[2].params");
+
+    // Magazine references an existing caliber and validates its params.
+    const badCaliber = cloneRifleKit();
+    badCaliber.items.find((item) => item.type === "magazine").params.caliberId = "Nope";
+    assertInvalid(badCaliber, "unknown_caliber_reference", "items[2].params.caliberId");
+
+    const badCapacity = cloneRifleKit();
+    badCapacity.items.find((item) => item.type === "magazine").params.capacity = 0;
+    assertInvalid(badCapacity, "invalid_value", "items[2].params.capacity");
+
+    const badWeight = cloneRifleKit();
+    badWeight.items.find((item) => item.type === "magazine").params.weight = -1;
+    assertInvalid(badWeight, "invalid_value", "items[2].params.weight");
+
+    // Two magazines of the same caliber, different capacity are allowed.
+    const second = cloneRifleKit();
+    const original = second.items.find((item) => item.type === "magazine");
+    const twin = structuredClone(original);
+    twin.id = "IgstrelMagRifleDExt";
+    twin.name = { ru: "Магазин игстрела (винтовка D, 6)", en: "Igstrel Magazine (Rifle D, 6)" };
+    twin.params.capacity = 6;
+    twin.params.weight = 0.5;
+    second.items.push(twin);
+    assert.deepEqual(validatePack(second), []);
+    const compiled = compilePack(second);
+    const dataText = textOf(compiled, DATA_PATH);
+    assert.match(dataText, /IgstrelMagRifleDExt = \{/);
+    assert.match(dataText, /caliberId = "RifleD",/);
+});
+
+test("magazine mountOn defaults to platforms of bodies supporting its caliber", () => {
+    const kit = cloneRifleKit();
+    const magazine = kit.items.find((item) => item.type === "magazine");
+    delete magazine.params.mountOn;
+    const { model } = preparePack(kit);
+    const physical = model.physicalItems.find((item) => item.kind === "magazine");
+    assert.deepEqual(physical.mountOnPlatforms, ["rifle"]);
+    assert.equal(physical.baseWeight, 0.4);
+    assert.equal(physical.capacity, 4);
+    assert.equal(physical.caliberId, "RifleD");
 });
 
 test("all-types example compiles to data, scripts, translations, icons, loot and manifest", () => {
@@ -100,10 +166,19 @@ test("pack data carries body, caliber, battery, ammo type and economy records", 
     assert.equal(caliber.piercingN, 5);
     assert.equal(caliber.weightPerRound, 0.03);
     assert.equal(caliber.ammoPrefix, "RifleD");
-    assert.equal(caliber.magazineType, "NizshiyIgstrel.IgstrelMagRifleD");
-    assert.equal(data.calibers.MAG_TO_CALIBER["NizshiyIgstrel.IgstrelMagRifleD"], "RifleD");
-    assert.equal(data.calibers.MAG_CAPACITY["NizshiyIgstrel.IgstrelMagRifleD"], 4);
-    assert.equal(data.calibers.MAG_BASE_WEIGHT["NizshiyIgstrel.IgstrelMagRifleD"], 0.4);
+    // Magazines are separate entities; calibers do not own them anymore.
+    assert.equal(caliber.magazineType, undefined);
+    assert.equal(data.calibers.MAG_TO_CALIBER, undefined);
+    assert.equal(data.calibers.MAG_CAPACITY, undefined);
+    assert.equal(data.calibers.MAG_BASE_WEIGHT, undefined);
+    assert.deepEqual(data.magazines.ORDER, ["IgstrelMagRifleD"]);
+    assert.deepEqual(data.magazines.LIST.IgstrelMagRifleD, {
+        id: "IgstrelMagRifleD",
+        itemType: "NizshiyIgstrel.IgstrelMagRifleD",
+        caliberId: "RifleD",
+        capacity: 4,
+        baseWeight: 0.4,
+    });
 
     assert.deepEqual(data.ammo.ORDER, ["PackSpecial"]);
     assert.deepEqual(Object.keys(data.ammo.TYPES), ["PackSpecial"]);
@@ -136,8 +211,9 @@ test("generated Lua text includes v2 maps with numeric battery keys", () => {
     assert.match(text, /IgstrelBodyRifleD = \{/);
     assert.match(text, /allowLoadedMagSwap = true,/);
     assert.match(text, /calibers = \{\n\s+"RifleA",\n\s+"RifleB",\n\s+"RifleC",\n\s+"RifleD",/);
-    assert.match(text, /\["NizshiyIgstrel\.IgstrelMagRifleD"\] = "RifleD",/);
-    assert.match(text, /MAG_CAPACITY = \{\n\s+\["NizshiyIgstrel\.IgstrelMagRifleD"\] = 4,/);
+    assert.match(text, /magazines = \{\n\s+ORDER = \{\n\s+"IgstrelMagRifleD",\n\s+\},\n\s+LIST = \{\n\s+IgstrelMagRifleD = \{\n\s+id = "IgstrelMagRifleD",\n\s+itemType = "NizshiyIgstrel\.IgstrelMagRifleD",\n\s+caliberId = "RifleD",\n\s+capacity = 4,\n\s+baseWeight = 0\.4,/);
+    assert.doesNotMatch(text, /MAG_TO_CALIBER|MAG_CAPACITY|MAG_BASE_WEIGHT/);
+    assert.doesNotMatch(text, /RifleD = \{\n\s+id = "RifleD",\n\s+nameKey = "[^"]+",\n\s+piercingN = 5,\n\s+magazineType/);
     assert.match(text, /\[6000\] = "NizshiyIgstrel\.IgstrelBattery60",/);
     assert.match(text, /PackSpecial = \{\n\s+id = "PackSpecial",/);
     assert.match(text, /economy = \{\n\s+CATALOG = \{/);
@@ -240,9 +316,9 @@ test("loot distribution includes type and caliber defaults, overrides and combin
 
 test("templates use defaults when optional ammo settings are omitted", () => {
     const kit = cloneRifleKit();
-    delete kit.items[2].params.ammoPrefix;
-    delete kit.items[2].params.ammo.name;
-    delete kit.items[3].params;
+    delete kit.items[3].params.ammoPrefix;
+    delete kit.items[3].params.ammo.name;
+    delete kit.items[4].params;
     const { model, issues } = preparePack(kit);
     assert.deepEqual(issues, []);
     const byId = new Map(model.physicalItems.map((item) => [item.id, item]));
@@ -266,7 +342,7 @@ test("battery capacity collisions with base or within pack are rejected", () => 
 test("new caliber must be supported by a body, and bodies may reference it", () => {
     const unsupported = cloneRifleKit();
     unsupported.items[1].params.calibers = ["RifleA", "RifleB", "RifleC"];
-    const issues = assertInvalid(unsupported, "caliber_not_supported_by_body", "items[2].params");
+    const issues = assertInvalid(unsupported, "caliber_not_supported_by_body", "items[3].params");
     assert.equal(hasIssue(issues, "caliber_not_supported_by_compatible_body"), true);
 
     const unknown = cloneRifleKit();
@@ -276,42 +352,42 @@ test("new caliber must be supported by a body, and bodies may reference it", () 
 
 test("mod slot types may be provided by a pack body and are otherwise rejected", () => {
     const withoutBodySlot = cloneRifleKit();
-    withoutBodySlot.items[4].params.slotType = "grip";
-    assertInvalid(withoutBodySlot, "unknown_slot_type", "items[4].params.slotType");
+    withoutBodySlot.items[5].params.slotType = "grip";
+    assertInvalid(withoutBodySlot, "unknown_slot_type", "items[5].params.slotType");
 
     const withBodySlot = cloneRifleKit();
     withBodySlot.items[1].params.slots.grip = 1;
-    withBodySlot.items[4].params.slotType = "grip";
+    withBodySlot.items[5].params.slotType = "grip";
     assert.deepEqual(validatePack(withBodySlot), []);
 });
 
 test("ammo type overrides must exist; generated item collisions are rejected", () => {
     const unknownOverride = cloneRifleKit();
-    unknownOverride.items[2].params.ammo.types.NoSuchType = { price: 9 };
+    unknownOverride.items[3].params.ammo.types.NoSuchType = { price: 9 };
     assertInvalid(unknownOverride, "unknown_ammo_type",
-        "items[2].params.ammo.types.NoSuchType");
+        "items[3].params.ammo.types.NoSuchType");
 
     const collidingPrefix = cloneRifleKit();
-    collidingPrefix.items[2].params.ammoPrefix = "Pistol";
-    assertInvalid(collidingPrefix, "item_type_collision", "items[2].params.ammoPrefix");
+    collidingPrefix.items[3].params.ammoPrefix = "Pistol";
+    assertInvalid(collidingPrefix, "item_type_collision", "items[3].params.ammoPrefix");
 
     const collidingMagazine = cloneRifleKit();
-    collidingMagazine.items[2].params.magazine.id = "IgstrelModMuzzle";
-    assertInvalid(collidingMagazine, "item_type_collision", "items[2].params.magazine.id");
+    collidingMagazine.items[2].id = "IgstrelModMuzzle";
+    assertInvalid(collidingMagazine, "item_type_collision", "items[2].id");
 
     const collidingType = cloneRifleKit();
-    collidingType.items[3].id = "Simple";
-    assertInvalid(collidingType, "entity_id_collision", "items[3].id");
+    collidingType.items[4].id = "Simple";
+    assertInvalid(collidingType, "entity_id_collision", "items[4].id");
 });
 
 test("templates require their differentiating placeholders", () => {
     const caliber = cloneRifleKit();
-    caliber.items[2].params.ammo.name.ru = "Иглы игстрела ({caliber})";
-    assertInvalid(caliber, "invalid_value", "items[2].params.ammo.name.ru");
+    caliber.items[3].params.ammo.name.ru = "Иглы игстрела ({caliber})";
+    assertInvalid(caliber, "invalid_value", "items[3].params.ammo.name.ru");
 
     const ammoType = cloneRifleKit();
-    ammoType.items[3].params.nameTemplate.en = "Igstrel Needles ({ammo})";
-    assertInvalid(ammoType, "invalid_value", "items[3].params.nameTemplate.en");
+    ammoType.items[4].params.nameTemplate.en = "Igstrel Needles ({ammo})";
+    assertInvalid(ammoType, "invalid_value", "items[4].params.nameTemplate.en");
 });
 
 test("prices, loot, rules and slots are validated", () => {

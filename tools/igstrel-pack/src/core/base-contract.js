@@ -39,6 +39,56 @@ const CALIBER_IDS = ["Pistol", "RifleA", "RifleB", "RifleC"];
 const AMMO_TYPE_IDS = ["Simple", "Explosive", "Incendiary", "ArmorPiercing"];
 const PLATFORM_IDS = ["pistol", "rifle"];
 
+// Magazines are separate entities since the magazine/caliber split
+// (IgstrelMagazineTypes.lua): a caliber may have several magazines.
+const MAGAZINE_IDS = [
+    "IgstrelMagPistol",
+    "IgstrelMagPistolExt",
+    "IgstrelMagRifleA",
+    "IgstrelMagRifleAExt",
+    "IgstrelMagRifleB",
+    "IgstrelMagRifleC",
+];
+
+const MAGAZINE_INFO = {
+    IgstrelMagPistol: {
+        name: { ru: "Магазин игстрела (пистолет, 5)", en: "Igstrel Magazine (Pistol, 5)" },
+        caliberId: "Pistol",
+        capacity: 5,
+        baseWeight: 0.3,
+    },
+    IgstrelMagPistolExt: {
+        name: { ru: "Магазин игстрела (пистолет, 8)", en: "Igstrel Magazine (Pistol, 8)" },
+        caliberId: "Pistol",
+        capacity: 8,
+        baseWeight: 0.45,
+    },
+    IgstrelMagRifleA: {
+        name: { ru: "Магазин игстрела (винтовка A, 3)", en: "Igstrel Magazine (Rifle A, 3)" },
+        caliberId: "RifleA",
+        capacity: 3,
+        baseWeight: 0.4,
+    },
+    IgstrelMagRifleAExt: {
+        name: { ru: "Магазин игстрела (винтовка A, 5)", en: "Igstrel Magazine (Rifle A, 5)" },
+        caliberId: "RifleA",
+        capacity: 5,
+        baseWeight: 0.5,
+    },
+    IgstrelMagRifleB: {
+        name: { ru: "Магазин игстрела (винтовка B, 3)", en: "Igstrel Magazine (Rifle B, 3)" },
+        caliberId: "RifleB",
+        capacity: 3,
+        baseWeight: 0.4,
+    },
+    IgstrelMagRifleC: {
+        name: { ru: "Магазин игстрела (винтовка C, 3)", en: "Igstrel Magazine (Rifle C, 3)" },
+        caliberId: "RifleC",
+        capacity: 3,
+        baseWeight: 0.4,
+    },
+};
+
 const BRANCH_KEYS = {
     emitter: "IGUI_Igstrel_Branch_Emitter",
     coil: "IGUI_Igstrel_Branch_Coil",
@@ -78,6 +128,12 @@ const BASE_ICONS = [
     "Igstrel",
     "IgstrelMk2",
     "IgstrelMag",
+    "IgstrelMagPistol",
+    "IgstrelMagPistolExt",
+    "IgstrelMagRifleA",
+    "IgstrelMagRifleAExt",
+    "IgstrelMagRifleB",
+    "IgstrelMagRifleC",
     "IgstrelAmmoSimple",
     "IgstrelAmmoExplosive",
     "IgstrelAmmoIncendiary",
@@ -160,10 +216,7 @@ const BASE_LOOT_CONTAINERS = [
 const BASE_ITEM_IDS = [
     "Igstrel",
     "IgstrelMk2",
-    "IgstrelMagPistol",
-    "IgstrelMagRifleA",
-    "IgstrelMagRifleB",
-    "IgstrelMagRifleC",
+    ...MAGAZINE_IDS,
     ...CALIBER_IDS.flatMap((caliber) =>
         AMMO_TYPE_IDS.map((ammoType) => `IgstrelAmmo${caliber}${ammoType}`)),
     "IgstrelBattery15",
@@ -181,10 +234,7 @@ const BASE_ITEM_IDS = [
 const BASE_CATALOG_ITEM_IDS = [
     "Igstrel",
     "IgstrelMk2",
-    "IgstrelMagPistol",
-    "IgstrelMagRifleA",
-    "IgstrelMagRifleB",
-    "IgstrelMagRifleC",
+    ...MAGAZINE_IDS,
     ...CALIBER_IDS.flatMap((caliber) =>
         AMMO_TYPE_IDS.map((ammoType) => `IgstrelAmmo${caliber}${ammoType}`)),
     "IgstrelBattery15",
@@ -207,6 +257,8 @@ export const BASE_CONTRACT = Object.freeze({
     }))),
     calibers: Object.freeze(CALIBER_IDS),
     caliberInfo: Object.freeze(CALIBER_INFO),
+    magazines: Object.freeze(MAGAZINE_IDS),
+    magazineInfo: Object.freeze(MAGAZINE_INFO),
     ammoTypes: Object.freeze(AMMO_TYPE_IDS),
     ammoTypeInfo: Object.freeze(AMMO_TYPE_INFO),
     platforms: Object.freeze(PLATFORM_IDS),
@@ -220,10 +272,12 @@ export const BASE_CONTRACT = Object.freeze({
     catalogItemTypes: Object.freeze(BASE_CATALOG_ITEM_IDS.map((id) => `${BASE_MOD_ID}.${id}`)),
     batteryCapacities: Object.freeze(BASE_BATTERY_CAPACITIES),
     lootContainers: Object.freeze(BASE_LOOT_CONTAINERS),
+    magazineItemTypes: Object.freeze(MAGAZINE_IDS.map((id) => `${BASE_MOD_ID}.${id}`)),
     entityIds: Object.freeze([
         ...MOD_IDS,
         ...BODY_IDS,
         ...CALIBER_IDS,
         ...AMMO_TYPE_IDS,
+        ...MAGAZINE_IDS,
     ]),
 });

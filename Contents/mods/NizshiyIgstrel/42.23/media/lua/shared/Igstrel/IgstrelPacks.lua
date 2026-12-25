@@ -11,6 +11,7 @@ require "Igstrel/IgstrelConfig"
 require "Igstrel/IgstrelMods"
 require "Igstrel/IgstrelBodies"
 require "Igstrel/IgstrelCalibers"
+require "Igstrel/IgstrelMagazineTypes"
 require "Igstrel/IgstrelAmmo"
 require "Igstrel/IgstrelEconomy"
 
@@ -114,17 +115,14 @@ local function collectState()
 
     for id, caliber in pairs(IgstrelCalibers.LIST or {}) do
         addSet(state.entityIds, id)
-        if type(caliber) == "table" then
-            addItemType(state.itemTypes, caliber.magazineType)
-            if type(caliber.ammoPrefix) == "string" then
-                state.calibers[#state.calibers + 1] = caliber
-            end
+        if type(caliber) == "table" and type(caliber.ammoPrefix) == "string" then
+            state.calibers[#state.calibers + 1] = caliber
         end
     end
-    for _, mapName in ipairs({ "MAG_TO_CALIBER", "MAG_CAPACITY", "MAG_BASE_WEIGHT" }) do
-        local map = IgstrelCalibers[mapName] or {}
-        for key in pairs(map) do
-            addItemType(state.itemTypes, key)
+    for id, def in pairs(IgstrelMagazineTypes.LIST or {}) do
+        addSet(state.entityIds, id)
+        if type(def) == "table" then
+            addItemType(state.itemTypes, def.itemType)
         end
     end
 
@@ -183,6 +181,7 @@ local function inspectPack(packId, pack)
         catalog = {},
         refs = {},
         newCalibers = {},
+        newMagazines = {},
         newAmmoTypes = {},
     }
 
@@ -366,7 +365,6 @@ local function inspectPack(packId, pack)
             end
             claims.refs.calibersList = list
 
-            local magazineOwner = {}
             if list ~= nil then
                 for _, id in ipairs(sortedKeys(list)) do
                     local entry = list[id]
@@ -377,30 +375,68 @@ local function inspectPack(packId, pack)
                     else
                         claimEntity(id, "caliber:" .. id, "calibers.LIST")
                         claims.newCalibers[id] = entry
-                        if entry.magazineType ~= nil then
-                            magazineOwner[entry.magazineType] = magazineOwner[entry.magazineType] or ("caliber-mag:" .. id)
-                            claimItemType(entry.magazineType, magazineOwner[entry.magazineType],
-                                "calibers.LIST[" .. id .. "].magazineType")
+                    end
+                end
+            end
+        end
+    end
+
+    -- ===================== magazines =====================
+    -- Magazines are separate entities (IgstrelMagazineTypes): each one has an
+    -- id, an itemType, a caliberId, a capacity and a baseWeight.
+    local magazines = pack.magazines
+    if magazines ~= nil then
+        if type(magazines) ~= "table" then
+            malformed("magazines", "must be a table")
+        else
+            local list = magazines.LIST
+            local order = magazines.ORDER
+            if list ~= nil and type(list) ~= "table" then
+                malformed("magazines.LIST", "must be a table")
+                list = nil
+            end
+            if order ~= nil and type(order) ~= "table" then
+                malformed("magazines.ORDER", "must be a table")
+                order = nil
+            end
+            claims.refs.magazinesList = list
+            claims.refs.magazinesOrder = order
+
+            local ids = {}
+            if list ~= nil then
+                for _, id in ipairs(sortedKeys(list)) do
+                    local entry = list[id]
+                    if type(id) ~= "string" or id == "" then
+                        malformed("magazines.LIST", "key must be a non-empty string")
+                    elseif type(entry) ~= "table" then
+                        malformed("magazines.LIST[" .. id .. "]", "must be a table")
+                    else
+                        ids[id] = true
+                        claims.newMagazines[id] = entry
+                        if entry.itemType ~= nil then
+                            claimItemType(entry.itemType, "magazine:" .. id, "magazines.LIST[" .. id .. "].itemType")
                         end
                     end
                 end
             end
-
-            for _, mapName in ipairs({ "MAG_TO_CALIBER", "MAG_CAPACITY", "MAG_BASE_WEIGHT" }) do
-                local map = calibers[mapName]
-                if map ~= nil and type(map) ~= "table" then
-                    malformed("calibers." .. mapName, "must be a table")
-                elseif map ~= nil then
-                    claims.refs["calibers" .. mapName] = map
-                    for _, key in ipairs(sortedKeys(map)) do
-                        if type(key) ~= "string" or key == "" then
-                            malformed("calibers." .. mapName, "key must be a non-empty string")
+            if order ~= nil then
+                local values = readArrayOfStrings(order, "magazines.ORDER")
+                if values ~= nil then
+                    local seen = {}
+                    for i = 1, #values do
+                        local id = values[i]
+                        if seen[id] then
+                            issues[#issues + 1] = makeIssue("error", "duplicate_order_entry", packId,
+                                "magazines.ORDER[" .. tostring(i) .. "]: duplicate id " .. id)
                         else
-                            local owner = magazineOwner[key] or ("caliber-map:" .. key)
-                            claimItemType(key, owner, "calibers." .. mapName .. "[" .. key .. "]")
+                            seen[id] = true
+                            ids[id] = true
                         end
                     end
                 end
+            end
+            for _, id in ipairs(sortedKeys(ids)) do
+                claimEntity(id, "magazine:" .. id, "magazines")
             end
         end
     end
@@ -651,19 +687,15 @@ local function mergePack(claims)
             IgstrelCalibers.LIST[id] = entry
         end
     end
-    if refs.calibersMAG_TO_CALIBER ~= nil then
-        for key, value in pairs(refs.calibersMAG_TO_CALIBER) do
-            IgstrelCalibers.MAG_TO_CALIBER[key] = value
+
+    if refs.magazinesList ~= nil then
+        for id, entry in pairs(refs.magazinesList) do
+            IgstrelMagazineTypes.LIST[id] = entry
         end
     end
-    if refs.calibersMAG_CAPACITY ~= nil then
-        for key, value in pairs(refs.calibersMAG_CAPACITY) do
-            IgstrelCalibers.MAG_CAPACITY[key] = value
-        end
-    end
-    if refs.calibersMAG_BASE_WEIGHT ~= nil then
-        for key, value in pairs(refs.calibersMAG_BASE_WEIGHT) do
-            IgstrelCalibers.MAG_BASE_WEIGHT[key] = value
+    if refs.magazinesOrder ~= nil then
+        for _, id in ipairs(refs.magazinesOrder) do
+            IgstrelMagazineTypes.ORDER[#IgstrelMagazineTypes.ORDER + 1] = id
         end
     end
 

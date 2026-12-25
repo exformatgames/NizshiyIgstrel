@@ -33,6 +33,7 @@ public class PzLuaRunner {
         "shared/Igstrel/IgstrelBodies.lua",
         "shared/Igstrel/IgstrelEconomy.lua",
         "shared/Igstrel/IgstrelCalibers.lua",
+        "shared/Igstrel/IgstrelMagazineTypes.lua",
         "shared/Igstrel/IgstrelAmmo.lua",
         "shared/Igstrel/IgstrelState.lua",
         "shared/Igstrel/IgstrelStats.lua",

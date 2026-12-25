@@ -257,3 +257,30 @@
   MIME. Node-тестов 86/86; DOM-смоук обновлён под новые виджеты (калибры,
   слоты, правила, модификаторы, ветки, grants, ошибка→раскрытие секции, смена
   типа). Руководство обновлено (`PACK_AUTHORING.md`).
+- **25.12.2026 — магазин как отдельная сущность (после merge `dev`).** Ветка
+  влила `dev` (разделение магазина и калибра, `IgstrelMagazineTypes`) и
+  поддержана новая модель:
+  - ядро/схема: новый тип детали `magazine` (`caliberId`, `capacity`, `weight`,
+    опц. `mountOn`; свои `icon`/`price`/`loot`); у `caliber` удалены
+    `params.magazine` (старый формат теперь `unknown_field`) и генерация
+    `MAG_TO_CALIBER`/`MAG_CAPACITY`/`MAG_BASE_WEIGHT`; проверка
+    `caliber_has_no_magazine` (калибр пака без магазина), `mountOn` по
+    умолчанию — платформы корпусов калибра;
+  - эмиттеры: `calibers.LIST` без `magazineType`; новая секция
+    `magazines = { ORDER, LIST }` с `{ id, itemType, caliberId, capacity,
+    baseWeight }`; скрипт магазина `PartType = IgstrelMag` c `MountOn`/тегами;
+  - загрузчик базы `IgstrelPacks.lua`: require `IgstrelMagazineTypes`, слияние
+    `magazines.LIST/ORDER`, коллизии по ID/itemType магазинов, старые карты
+    калибров больше не сливаются;
+  - снимок контракта `base-contract.js` и `--base` (`IgstrelMagazineTypes.lua`,
+    6 базовых магазинов, `IgstrelMagPistolExt`/`IgstrelMagRifleAExt`);
+  - пример `examples/rifle-kit/pack.json` переведён на отдельный `magazine`
+    (`IgstrelMagRifleD`), пак `Contents/mods/IgstrelPackRifleD` пересобран;
+  - GUI: новый тип в списке и форме; выбор калибра у магазина и мода-калибра —
+    выпадающий список всех известных калибров (база + калибры пака); платформы
+    (`mountOn`/`platforms`) — чекбоксами; новые магазины создаются с
+    `IgstrelMagNew`;
+  - тесты: Node 88/88; Kahlua-загрузчик 17/17 (обновлён `caliber_bundle_ok` под
+    `magazines`, добавлен `magazine_collision_skips_pack`); DOM-смоук проверяет
+    форму магазина (dropdown калибра, ёмкость, вес, платформы, добавление
+    магазина) и отсутствие поля `magazine` у калибра.

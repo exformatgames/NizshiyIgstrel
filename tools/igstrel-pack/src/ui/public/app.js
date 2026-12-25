@@ -445,6 +445,51 @@ function renderStringListField(container, { key, value, path, descriptor, onChan
     container.append(group);
 }
 
+function renderSelectField(container, { key, value, path, descriptor, onChange, fieldKey }) {
+    const group = document.createElement("div");
+    group.className = "span2 localized-group";
+    const caption = document.createElement("span");
+    caption.className = "group-caption";
+    caption.textContent = descriptor?.required ? `${descriptor?.label || key} *` : (descriptor?.label || key);
+    group.append(caption);
+
+    const control = document.createElement("div");
+    control.className = "field-control";
+    control.dataset.fieldKey = fieldKey ?? path;
+    const select = document.createElement("select");
+    const dynamicKey = descriptor?.dynamicOptions;
+    const options = dynamicKey && Array.isArray(state.describe?.[dynamicKey])
+        ? state.describe[dynamicKey]
+        : (descriptor?.options ?? []);
+    if (!descriptor?.required) {
+        const empty = document.createElement("option");
+        empty.value = "";
+        empty.textContent = "— не выбрано —";
+        select.append(empty);
+    }
+    for (const option of options) {
+        const node = document.createElement("option");
+        node.value = option;
+        node.textContent = option;
+        select.append(node);
+    }
+    if (value !== undefined && value !== null && value !== "" && !options.includes(value)) {
+        const custom = document.createElement("option");
+        custom.value = String(value);
+        custom.textContent = `(нет в списке) ${value}`;
+        select.append(custom);
+    }
+    select.value = value ?? "";
+    select.addEventListener("change", () => onChange(select.value === "" ? undefined : select.value));
+    control.append(select);
+    group.append(control);
+    const hint = descriptor?.hint
+        ? (() => { const span = document.createElement("span"); span.className = "field-hint"; span.textContent = descriptor.hint; return span; })()
+        : null;
+    if (hint) group.append(hint);
+    container.append(group);
+}
+
 function renderSlotCountsField(container, { key, value, path, descriptor, onChange }) {
     const knownSlots = state.describe?.base?.slotTypes ?? [];
     const group = document.createElement("div");
@@ -679,10 +724,10 @@ function renderModifiersField(container, { key, value, path, descriptor, onChang
     container.append(group);
 }
 
-function renderCheckListField(container, { key, value, path, descriptor, onChange }) {
+function renderCheckListField(container, { key, value, path, descriptor, onChange, fieldKey }) {
     const options = descriptor?.options ?? [];
     const all = options;
-    const checked = effectiveBranches(value, all).list;
+    const implicitAll = descriptor?.implicitAllOnEmpty !== false;
     const group = document.createElement("div");
     group.className = "span2 localized-group";
     const caption = document.createElement("span");
@@ -691,13 +736,25 @@ function renderCheckListField(container, { key, value, path, descriptor, onChang
     group.append(caption);
     const box = document.createElement("div");
     box.className = "checkbox-list checkbox-list-wrap";
-    box.dataset.fieldKey = path;
+    box.dataset.fieldKey = fieldKey ?? path;
     group.append(box);
+    if (descriptor?.hint) {
+        const hint = document.createElement("span");
+        hint.className = "field-hint";
+        hint.textContent = descriptor.hint;
+        group.append(hint);
+    }
     let current = Array.isArray(value) ? value.slice() : null;
 
+    const effectiveList = () => {
+        if (!implicitAll && current === null) {
+            return all.slice();
+        }
+        return effectiveBranches(current, all).list;
+    };
     const render = () => {
         box.innerHTML = "";
-        const active = effectiveBranches(current, all).list;
+        const active = effectiveList();
         for (const option of options) {
             const label = document.createElement("label");
             label.className = "checkbox";
@@ -706,7 +763,13 @@ function renderCheckListField(container, { key, value, path, descriptor, onChang
             input.checked = active.includes(option);
             input.dataset.checkValue = option;
             input.addEventListener("change", () => {
-                current = toggleBranch(current, option, input.checked, all);
+                const base = current === null
+                    ? (implicitAll ? all.slice() : [])
+                    : current.slice();
+                const set = new Set(base);
+                if (input.checked) set.add(option);
+                else set.delete(option);
+                current = all.filter((entry) => set.has(entry));
                 render();
                 onChange(current.slice());
             });
@@ -1246,6 +1309,8 @@ const SECTION_META = {
 };
 
 const SPECIAL_KINDS = new Set(["stringList", "slotCounts", "bodyRules", "modifiers", "checkList", "grants"]);
+// `select` with dynamicOptions and plain `checkList` (options inline, no
+// optionsKey) are special widgets rendered through renderSpecialField too.
 const SPECIAL_FIELD_TO_SECTION = {
     calibers: "calibers",
     slots: "slots",
@@ -1262,9 +1327,17 @@ function sectionKeyForPath(fieldPath) {
         if (SPECIAL_FIELD_TO_SECTION[root]) {
             return SPECIAL_FIELD_TO_SECTION[root];
         }
+        // `caliberId` on a magazine/mod is edited in the "Калибры" section (dropdown).
+        if (root === "caliberId") {
+            return "calibers";
+        }
         return "params";
     }
     return "basic";
+}
+
+function sectionKeyForField(fieldKey) {
+    return sectionKeyForPath(fieldKey);
 }
 
 function sectionOpen(sectionKey, defaultOpen) {
@@ -1277,6 +1350,9 @@ function sectionOpen(sectionKey, defaultOpen) {
 function sectionSummaryText(sectionKey, item, info) {
     const params = item.params ?? {};
     if (sectionKey === "calibers") {
+        if (item.type === "magazine" || item.type === "mod") {
+            return item.params?.caliberId || "не выбран";
+        }
         const list = Array.isArray(params.calibers) ? params.calibers : [];
         return `${list.length}`;
     }
@@ -1318,7 +1394,10 @@ function sectionErrorCount(sectionKey, item, index) {
         const parsed = parseIssuePath(issue.path);
         if (!parsed) continue;
         const path = parsed.rest ?? "";
-        if (parsed.scope === "item" && parsed.index === index && path.startsWith(`params.${sectionKey}`)) {
+        if (parsed.scope !== "item" || parsed.index !== index) continue;
+        if (path.startsWith(`params.${sectionKey}`) || path === `params.${sectionKey}`) {
+            count += 1;
+        } else if (sectionKey === "calibers" && (path === "params.caliberId" || path.startsWith("params.caliberId."))) {
             count += 1;
         }
     }
@@ -1360,8 +1439,14 @@ function createSectionContainer(sectionKey, defaultOpen, { item = null, index = 
     return { details, body };
 }
 
-function renderSpecialField(container, key, value, path, descriptor, onChange) {
+function renderSpecialField(container, key, value, path, descriptor, onChange, fieldKey) {
     switch (descriptor.kind) {
+        case "select":
+            renderSelectField(container, { key, value, path, descriptor, onChange, fieldKey });
+            break;
+        case "checkListFlat":
+            renderCheckListField(container, { key, value, path, descriptor, onChange, fieldKey });
+            break;
         case "stringList": {
             const desc = { ...descriptor };
             if (descriptor.suggestions === "calibers") {
@@ -1387,7 +1472,7 @@ function renderSpecialField(container, key, value, path, descriptor, onChange) {
             renderCheckListField(container, { key, value, path, descriptor, onChange });
             break;
         case "grants":
-            renderGrantsField(container, { key, value, path, descriptor, onChange });
+            renderGrantsField(container, { key, value, path, descriptor, onChange, fieldKey });
             break;
         default:
             return false;
@@ -1448,7 +1533,7 @@ function renderEditor() {
     for (const [fullKey, descriptor] of Object.entries(info.fields ?? {})) {
         const key = fullKey.startsWith("params.") ? fullKey.slice("params.".length) : fullKey;
         const path = `params.${key}`;
-        const sectionKey = sectionKeyForPath(path);
+        const sectionKey = sectionKeyForField(path, info);
         const body = getSection(sectionKey, defaultOpenBySection[sectionKey] ?? true);
         const wrapper = document.createElement("div");
         wrapper.className = "span2";
@@ -1458,8 +1543,10 @@ function renderEditor() {
             updateSummary(sectionKey);
             changed();
         };
-        if (SPECIAL_KINDS.has(descriptor.kind)) {
-            renderSpecialField(body, key, item.params[key], path, descriptor, setValue);
+        if (SPECIAL_KINDS.has(descriptor.kind)
+            || (descriptor.kind === "select" && typeof descriptor.dynamicOptions === "string")
+            || (descriptor.kind === "checkList" && descriptor.options !== undefined && descriptor.optionsKey === undefined)) {
+            renderSpecialField(body, key, item.params[key], path, descriptor, setValue, path);
             continue;
         }
         const isJsonLike = isComplexValue(item.params[key]) || descriptor.kind === "json";
@@ -1520,7 +1607,7 @@ function applyIssuesToFields() {
         return;
     }
     const markSectionFor = (fieldKey) => {
-        const sectionKey = sectionKeyForPath(fieldKey);
+        const sectionKey = sectionKeyForField(fieldKey);
         const details = document.querySelector(`#itemForm details[data-section="${CSS.escape(sectionKey)}"]`);
         if (details) {
             const summary = details.querySelector("summary");
@@ -1562,7 +1649,7 @@ function applyIssuesToFields() {
             // Nested path (e.g. params.rules.fireModes): mark the containing section
             // and its widget so the collapsed summary shows the error badge.
             markSectionFor(fieldKey);
-            const sectionKey = sectionKeyForPath(fieldKey);
+            const sectionKey = sectionKeyForField(fieldKey);
             const details = document.querySelector(`#itemForm details[data-section="${CSS.escape(sectionKey)}"]`);
             const nested = details?.querySelector(`[data-field-key="${CSS.escape(fieldKey)}"]`);
             const widget = details?.querySelector(`[data-field-key="${CSS.escape(`params.${sectionKey}`)}"]`)
@@ -1667,7 +1754,7 @@ function focusIssue(issue) {
         renderEditor();
     }
     const fieldKey = fieldKeyFromRest(parsed.rest) ?? "id";
-    const sectionKey = sectionKeyForPath(fieldKey);
+    const sectionKey = sectionKeyForField(fieldKey);
     for (const candidate of [sectionKey, "params", "basic"]) {
         const details = document.querySelector(`#itemForm details[data-section="${CSS.escape(candidate)}"]`);
         if (details) {
@@ -1824,8 +1911,7 @@ function selectItem(index) {
 /* -------------------------------- actions -------------------------------- */
 
 function idExists(candidate) {
-    return state.pack.items.some((item) => item.id === candidate
-        || (item.type === "caliber" && item.params?.magazine?.id === candidate));
+    return state.pack.items.some((item) => item.id === candidate);
 }
 
 function uniqueId(base) {
@@ -1839,7 +1925,7 @@ function uniqueId(base) {
 }
 
 function newItemForType(type) {
-    const base = { mod: "IgstrelModNew", body: "IgstrelBodyNew", battery: "IgstrelBatteryNew", caliber: "NewCaliber", ammoType: "NewAmmo" }[type] ?? "NewItem";
+    const base = { mod: "IgstrelModNew", body: "IgstrelBodyNew", battery: "IgstrelBatteryNew", magazine: "IgstrelMagNew", caliber: "NewCaliber", ammoType: "NewAmmo" }[type] ?? "NewItem";
     const id = uniqueId(base);
     const name = { ru: `Новая деталь ${id}`, en: `New item ${id}` };
     if (type === "mod") {
@@ -1864,20 +1950,19 @@ function newItemForType(type) {
     if (type === "battery") {
         return { type, id, name, params: { capacityUnits: 60, weight: 0.6 } };
     }
+    if (type === "magazine") {
+        return {
+            type, id, name,
+            params: { caliberId: "", capacity: 4, weight: 0.4 },
+        };
+    }
     if (type === "caliber") {
-        const magId = uniqueId(`IgstrelMag${id}`);
         return {
             type, id, name,
             params: {
                 piercingN: 3,
                 weightPerRound: 0.03,
                 ammoPrefix: id,
-                magazine: {
-                    id: magId,
-                    name: { ru: `Магазин (${id})`, en: `Magazine (${id})` },
-                    capacity: 3,
-                    weight: 0.4,
-                },
             },
         };
     }
@@ -1899,13 +1984,9 @@ function duplicateItem() {
     if (!item) return;
     const copy = clone(item);
     const oldPrefix = copy.type === "caliber" ? (copy.params?.ammoPrefix ?? copy.id) : null;
-    const oldMagId = copy.type === "caliber" ? copy.params?.magazine?.id : null;
     const newId = uniqueId(`${copy.id}Copy`);
     copy.id = newId;
     if (copy.type === "caliber") {
-        if (oldMagId) {
-            copy.params.magazine.id = uniqueId(`${oldMagId}Copy`);
-        }
         if (copy.params.ammoPrefix === undefined || copy.params.ammoPrefix === oldPrefix) {
             copy.params.ammoPrefix = newId;
         }
