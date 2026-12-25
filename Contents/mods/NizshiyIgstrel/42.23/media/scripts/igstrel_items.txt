@@ -1,0 +1,653 @@
+module NizshiyIgstrel
+{
+    imports
+    {
+        Base
+    }
+
+    /**************************** Оружие ****************************/
+
+    item Igstrel
+    {
+        DisplayCategory = Weapon,
+        ItemType = base:weapon,
+        Weight = 1.8,
+        Icon = Igstrel,
+        AimingPerkCritModifier = 6,
+        AimingPerkHitChanceModifier = 4,
+        AimingPerkMinAngleModifier = 0.05,
+        AimingPerkRangeModifier = 0,
+        Aimingtime = 25,
+        AmmoType = base:bullets_9mm,
+        AttachmentType = Holster,
+        chamberRoundType = LoadChamberHandgun,
+        ConditionLowerChanceOneIn = 250,
+        ConditionMax = 12,
+        CritDmgMultiplier = 4.0,
+        CriticalChance = 20.0,
+        DoorDamage = 5,
+        HitChance = 50,
+        HitSound = BulletImpact,
+        ImpactSound = null,
+        IsAimedFirearm = true,
+        JamGunChance = 1,
+        KnockBackOnNoDeath = true,
+        KnockdownMod = 1.5,
+        MaxAmmo = 5,
+        MaxDamage = 1.1,
+        MaxHitcount = 1,
+        MaxRange = 16.0,
+        MinSightRange = 2,
+        MaxSightRange = 6.0,
+        MetalValue = 35.0,
+        MinAngle = 0.95,
+        MinDamage = 0.7,
+        MinRange = 0.61,
+        MinimumSwingtime = 0.5,
+        MuzzleFlashModelKey = muzzle_flash_handgun,
+        NPCSoundBoost = 1.5,
+        Projectilecount = 1,
+        PushBackMod = 0.3,
+        Ranged = true,
+        RecoilDelay = 10,
+        Reloadtime = 25,
+        RunAnim = Run_Weapon2,
+        SoundGain = 1.5,
+        SoundRadius = 70,
+        SoundVolume = 25,
+        SplatBloodOnNoDeath = true,
+        SplatNumber = 3,
+        SplatSize = 3,
+        StopPower = 4.0,
+        SubCategory = Firearm,
+        SwingAmountBeforeImpact = 0.0,
+        SwingAnim = Handgun,
+        Swingtime = 0.5,
+        ToHitModifier = 1.5,
+        UseEndurance = false,
+        WeaponReloadType = handgun,
+        WeaponSprite = Handgun03,
+        Tags = base:hasmetal;base:firearm,
+        SwingSound = M9Shoot,
+        InsertAmmoSound = M9InsertAmmo,
+        EjectAmmoSound = M9EjectAmmo,
+        InsertAmmoStartSound = M9InsertAmmoStart,
+        InsertAmmoStopSound = M9InsertAmmoStop,
+        EjectAmmoStartSound = M9EjectAmmoStart,
+        EjectAmmoStopSound = M9EjectAmmoStop,
+        RackSound = M9Rack,
+        ClickSound = M9Jam,
+        BringToBearSound = M9BringToBear,
+        AimReleaseSound = M9AimRelease,
+        EquipSound = M9Equip,
+        UnequipSound = M9UnEquip,
+        BreakSound = M9Break,
+        DropSound = M9Drop,
+        ShellFallSound = M9CartridgeFall,
+        AttachSound = M9Attach,
+        DetachSound = M9Detach,
+    }
+
+    item IgstrelMk2
+    {
+        DisplayCategory = Weapon,
+        ItemType = base:weapon,
+        Weight = 4.2,
+        Icon = IgstrelMk2,
+        AimingPerkCritModifier = 6,
+        AimingPerkHitChanceModifier = 4,
+        AimingPerkMinAngleModifier = 0.03,
+        AimingPerkRangeModifier = 0,
+        Aimingtime = 40,
+        AmmoType = base:bullets_556,
+        AttachmentType = Rifle,
+        chamberRoundType = LoadChamberRifle,
+        ConditionLowerChanceOneIn = 200,
+        ConditionMax = 14,
+        CritDmgMultiplier = 4.0,
+        CriticalChance = 25.0,
+        DoorDamage = 5,
+        FireMode = Single,
+        FireModePossibilities = Single,
+        HitChance = 45,
+        HitSound = BulletImpact,
+        IdleAnim = Idle_Weapon2,
+        ImpactSound = null,
+        IsAimedFirearm = true,
+        JamGunChance = 1,
+        KnockBackOnNoDeath = true,
+        KnockdownMod = 4.0,
+        MaxAmmo = 3,
+        MaxDamage = 1.9,
+        MaxHitcount = 1,
+        MaxRange = 28.0,
+        MinSightRange = 2,
+        MaxSightRange = 10.0,
+        MetalValue = 60.0,
+        MinAngle = 0.965,
+        MinDamage = 1.2,
+        MinRange = 0.61,
+        MinimumSwingtime = 0.5,
+        MuzzleFlashModelKey = muzzle_flash_assault_rifle,
+        NPCSoundBoost = 1.5,
+        Projectilecount = 1,
+        PushBackMod = 0.4,
+        Ranged = true,
+        RecoilDelay = 22,
+        Reloadtime = 35,
+        RequiresEquippedBothHands = true,
+        RunAnim = Run_Weapon2,
+        SoundGain = 2.0,
+        SoundRadius = 130,
+        SoundVolume = 35,
+        SplatBloodOnNoDeath = true,
+        SplatNumber = 3,
+        SplatSize = 3,
+        StopPower = 2.0,
+        SubCategory = Firearm,
+        SwingAmountBeforeImpact = 0.0,
+        SwingAnim = Rifle,
+        Swingtime = 0.5,
+        ToHitModifier = 1.5,
+        TwoHandWeapon = true,
+        UseEndurance = false,
+        WeaponReloadType = boltaction,
+        WeaponSprite = AssaultRifle,
+        Tags = base:hasmetal;base:firearm,
+        SwingSound = M16Shoot,
+        InsertAmmoSound = M16InsertAmmo,
+        EjectAmmoSound = M16EjectAmmo,
+        InsertAmmoStartSound = M16InsertAmmoStart,
+        InsertAmmoStopSound = M16InsertAmmoStop,
+        EjectAmmoStartSound = M16EjectAmmoStart,
+        EjectAmmoStopSound = M16EjectAmmoStop,
+        RackSound = M16Rack,
+        ClickSound = M16Jam,
+        BringToBearSound = M16BringToBear,
+        AimReleaseSound = M16AimRelease,
+        EquipSound = M16Equip,
+        UnequipSound = M16UnEquip,
+        BreakSound = M16Break,
+        DropSound = M16Drop,
+        ShellFallSound = M16CartridgeFall,
+        AttachSound = M16Attach,
+        DetachSound = M16Detach,
+    }
+
+    /**************************** Магазины (плейсхолдеры, WeaponPart) ****************************/
+
+    item IgstrelMagPistol
+    {
+        DisplayName = Igstrel Magazine (Pistol),
+        DisplayCategory = WeaponPart,
+        ItemType = base:weaponpart,
+        Weight = 0.3,
+        Icon = IgstrelMag,
+        MetalValue = 5.0,
+        PartType = IgstrelMag,
+        MountOn = NizshiyIgstrel.Igstrel,
+        Tags = base:hasmetal;base:pistolmagazine,
+    }
+
+    item IgstrelMagRifleA
+    {
+        DisplayName = Igstrel Magazine (Rifle A),
+        DisplayCategory = WeaponPart,
+        ItemType = base:weaponpart,
+        Weight = 0.4,
+        Icon = IgstrelMag,
+        MetalValue = 6.0,
+        PartType = IgstrelMag,
+        MountOn = NizshiyIgstrel.IgstrelMk2,
+        Tags = base:hasmetal;base:riflemagazine,
+    }
+
+    /**************************** Патроны (плейсхолдеры) ****************************/
+
+    item IgstrelAmmoPistolSimple
+    {
+        DisplayCategory = Ammo,
+        ItemType = base:normal,
+        Weight = 0.02,
+        Icon = IgstrelAmmoSimple,
+        MetalValue = 1.0,
+        Tags = base:ammo;base:hasmetal,
+    }
+
+    item IgstrelAmmoPistolExplosive
+    {
+        DisplayCategory = Ammo,
+        ItemType = base:normal,
+        Weight = 0.02,
+        Icon = IgstrelAmmoExplosive,
+        MetalValue = 1.5,
+        Tags = base:ammo;base:hasmetal,
+    }
+
+    item IgstrelAmmoPistolIncendiary
+    {
+        DisplayCategory = Ammo,
+        ItemType = base:normal,
+        Weight = 0.02,
+        Icon = IgstrelAmmoIncendiary,
+        MetalValue = 1.5,
+        Tags = base:ammo;base:hasmetal,
+    }
+
+    item IgstrelAmmoPistolArmorPiercing
+    {
+        DisplayCategory = Ammo,
+        ItemType = base:normal,
+        Weight = 0.02,
+        Icon = IgstrelAmmoArmorPiercing,
+        MetalValue = 2.0,
+        Tags = base:ammo;base:hasmetal,
+    }
+
+    item IgstrelAmmoRifleASimple
+    {
+        DisplayCategory = Ammo,
+        ItemType = base:normal,
+        Weight = 0.03,
+        Icon = IgstrelAmmoSimple,
+        MetalValue = 1.5,
+        Tags = base:ammo;base:hasmetal,
+    }
+
+    item IgstrelAmmoRifleAExplosive
+    {
+        DisplayCategory = Ammo,
+        ItemType = base:normal,
+        Weight = 0.03,
+        Icon = IgstrelAmmoExplosive,
+        MetalValue = 2.0,
+        Tags = base:ammo;base:hasmetal,
+    }
+
+    item IgstrelAmmoRifleAIncendiary
+    {
+        DisplayCategory = Ammo,
+        ItemType = base:normal,
+        Weight = 0.03,
+        Icon = IgstrelAmmoIncendiary,
+        MetalValue = 2.0,
+        Tags = base:ammo;base:hasmetal,
+    }
+
+    item IgstrelAmmoRifleAArmorPiercing
+    {
+        DisplayCategory = Ammo,
+        ItemType = base:normal,
+        Weight = 0.03,
+        Icon = IgstrelAmmoArmorPiercing,
+        MetalValue = 2.5,
+        Tags = base:ammo;base:hasmetal,
+    }
+
+    /**************************** АКБ (плейсхолдеры) ****************************/
+
+    item IgstrelBattery15
+    {
+        DisplayName = Igstrel Battery (15),
+        DisplayCategory = WeaponPart,
+        ItemType = base:weaponpart,
+        Weight = 0.2,
+        Icon = IgstrelBattery,
+        MetalValue = 5.0,
+        PartType = IgstrelBattery,
+        MountOn = NizshiyIgstrel.Igstrel;NizshiyIgstrel.IgstrelMk2,
+        Tags = base:hasmetal,
+    }
+
+    item IgstrelBattery30
+    {
+        DisplayName = Igstrel Battery (30),
+        DisplayCategory = WeaponPart,
+        ItemType = base:weaponpart,
+        Weight = 0.35,
+        Icon = IgstrelBattery,
+        MetalValue = 8.0,
+        PartType = IgstrelBattery,
+        MountOn = NizshiyIgstrel.Igstrel;NizshiyIgstrel.IgstrelMk2,
+        Tags = base:hasmetal,
+    }
+
+    item IgstrelBattery45
+    {
+        DisplayName = Igstrel Battery (45),
+        DisplayCategory = WeaponPart,
+        ItemType = base:weaponpart,
+        Weight = 0.5,
+        Icon = IgstrelBattery,
+        MetalValue = 12.0,
+        PartType = IgstrelBattery,
+        MountOn = NizshiyIgstrel.Igstrel;NizshiyIgstrel.IgstrelMk2,
+        Tags = base:hasmetal,
+    }
+
+    /**************************** Корпуса (плейсхолдеры, WeaponPart) ****************************/
+
+    item IgstrelBodyPistolStd
+    {
+        DisplayName = Igstrel Body (Pistol Std),
+        DisplayCategory = WeaponPart,
+        ItemType = base:weaponpart,
+        Weight = 0.5,
+        Icon = IgstrelBody,
+        MetalValue = 10.0,
+        PartType = IgstrelBody,
+        MountOn = NizshiyIgstrel.Igstrel,
+        Tags = base:hasmetal,
+    }
+
+    item IgstrelBodyPistolDual
+    {
+        DisplayName = Igstrel Body (Pistol Dual),
+        DisplayCategory = WeaponPart,
+        ItemType = base:weaponpart,
+        Weight = 0.7,
+        Icon = IgstrelBody,
+        MetalValue = 14.0,
+        PartType = IgstrelBody,
+        MountOn = NizshiyIgstrel.Igstrel,
+        Tags = base:hasmetal,
+    }
+
+    item IgstrelBodyRifleStd
+    {
+        DisplayName = Igstrel Body (Rifle Std),
+        DisplayCategory = WeaponPart,
+        ItemType = base:weaponpart,
+        Weight = 0.8,
+        Icon = IgstrelBody,
+        MetalValue = 15.0,
+        PartType = IgstrelBody,
+        MountOn = NizshiyIgstrel.IgstrelMk2,
+        Tags = base:hasmetal,
+    }
+
+    item IgstrelBodyRifleDual
+    {
+        DisplayName = Igstrel Body (Rifle Dual),
+        DisplayCategory = WeaponPart,
+        ItemType = base:weaponpart,
+        Weight = 1.0,
+        Icon = IgstrelBody,
+        MetalValue = 20.0,
+        PartType = IgstrelBody,
+        MountOn = NizshiyIgstrel.IgstrelMk2,
+        Tags = base:hasmetal,
+    }
+
+    /**************************** Моды (плейсхолдеры) ****************************/
+
+    item IgstrelModEmitterTuned
+    {
+        DisplayName = Igstrel Mod: Tuned Emitter,
+        DisplayCategory = WeaponPart,
+        ItemType = base:normal,
+        Weight = 0.1,
+        Icon = IgstrelModEmitterTuned,
+        MetalValue = 4.0,
+        Tags = base:hasmetal,
+    }
+
+    item IgstrelModEmitterEco
+    {
+        DisplayName = Igstrel Mod: Eco Emitter,
+        DisplayCategory = WeaponPart,
+        ItemType = base:normal,
+        Weight = 0.1,
+        Icon = IgstrelModEmitterEco,
+        MetalValue = 4.0,
+        Tags = base:hasmetal,
+    }
+
+    item IgstrelModEmitterAP
+    {
+        DisplayName = Igstrel Mod: AP Emitter,
+        DisplayCategory = WeaponPart,
+        ItemType = base:normal,
+        Weight = 0.15,
+        Icon = IgstrelModEmitterAP,
+        MetalValue = 6.0,
+        Tags = base:hasmetal,
+    }
+
+    item IgstrelModCoilEfficient
+    {
+        DisplayName = Igstrel Mod: Efficient Coil,
+        DisplayCategory = WeaponPart,
+        ItemType = base:normal,
+        Weight = 0.15,
+        Icon = IgstrelModCoilEfficient,
+        MetalValue = 5.0,
+        Tags = base:hasmetal,
+    }
+
+    item IgstrelModCoilOverdrive
+    {
+        DisplayName = Igstrel Mod: Overdrive Coil,
+        DisplayCategory = WeaponPart,
+        ItemType = base:normal,
+        Weight = 0.2,
+        Icon = IgstrelModCoilOverdrive,
+        MetalValue = 7.0,
+        Tags = base:hasmetal,
+    }
+
+    item IgstrelModBatteryHotSwap
+    {
+        DisplayName = Igstrel Mod: Battery Hot-Swap,
+        DisplayCategory = WeaponPart,
+        ItemType = base:normal,
+        Weight = 0.1,
+        Icon = IgstrelModBatteryHotSwap,
+        MetalValue = 5.0,
+        Tags = base:hasmetal,
+    }
+
+    item IgstrelModStabilizer
+    {
+        DisplayName = Igstrel Mod: Stabilizer,
+        DisplayCategory = WeaponPart,
+        ItemType = base:normal,
+        Weight = 0.2,
+        Icon = IgstrelModStabilizer,
+        MetalValue = 5.0,
+        Tags = base:hasmetal,
+    }
+
+    /**************************** Навесное (тестовые экземпляры, Flexible slots) ****************************/
+
+    item IgstrelModMuzzle
+    {
+        DisplayName = Igstrel Attachment: Muzzle,
+        DisplayCategory = WeaponPart,
+        ItemType = base:normal,
+        Weight = 0.15,
+        Icon = IgstrelModMuzzle,
+        MetalValue = 6.0,
+        Tags = base:hasmetal,
+    }
+
+    item IgstrelModScope
+    {
+        DisplayName = Igstrel Attachment: Scope,
+        DisplayCategory = WeaponPart,
+        ItemType = base:normal,
+        Weight = 0.2,
+        Icon = IgstrelModScope,
+        MetalValue = 6.0,
+        Tags = base:hasmetal,
+    }
+
+    item IgstrelModStock
+    {
+        DisplayName = Igstrel Attachment: Stock,
+        DisplayCategory = WeaponPart,
+        ItemType = base:normal,
+        Weight = 0.3,
+        Icon = IgstrelModStock,
+        MetalValue = 6.0,
+        Tags = base:hasmetal,
+    }
+
+    /**************************** Mod-3: магазины и патроны калибров RifleB / RifleC ****************************/
+
+    item IgstrelMagRifleB
+    {
+        DisplayName = Igstrel Magazine (Rifle B),
+        DisplayCategory = WeaponPart,
+        ItemType = base:weaponpart,
+        Weight = 0.4,
+        Icon = IgstrelMag,
+        MetalValue = 6.0,
+        PartType = IgstrelMag,
+        MountOn = NizshiyIgstrel.IgstrelMk2,
+        Tags = base:hasmetal;base:riflemagazine,
+    }
+
+    item IgstrelMagRifleC
+    {
+        DisplayName = Igstrel Magazine (Rifle C),
+        DisplayCategory = WeaponPart,
+        ItemType = base:weaponpart,
+        Weight = 0.4,
+        Icon = IgstrelMag,
+        MetalValue = 6.0,
+        PartType = IgstrelMag,
+        MountOn = NizshiyIgstrel.IgstrelMk2,
+        Tags = base:hasmetal;base:riflemagazine,
+    }
+
+    item IgstrelAmmoRifleBSimple
+    {
+        DisplayCategory = Ammo,
+        ItemType = base:normal,
+        Weight = 0.03,
+        Icon = IgstrelAmmoSimple,
+        MetalValue = 1.5,
+        Tags = base:ammo;base:hasmetal,
+    }
+
+    item IgstrelAmmoRifleBExplosive
+    {
+        DisplayCategory = Ammo,
+        ItemType = base:normal,
+        Weight = 0.03,
+        Icon = IgstrelAmmoExplosive,
+        MetalValue = 2.0,
+        Tags = base:ammo;base:hasmetal,
+    }
+
+    item IgstrelAmmoRifleBIncendiary
+    {
+        DisplayCategory = Ammo,
+        ItemType = base:normal,
+        Weight = 0.03,
+        Icon = IgstrelAmmoIncendiary,
+        MetalValue = 2.0,
+        Tags = base:ammo;base:hasmetal,
+    }
+
+    item IgstrelAmmoRifleBArmorPiercing
+    {
+        DisplayCategory = Ammo,
+        ItemType = base:normal,
+        Weight = 0.03,
+        Icon = IgstrelAmmoArmorPiercing,
+        MetalValue = 2.5,
+        Tags = base:ammo;base:hasmetal,
+    }
+
+    item IgstrelAmmoRifleCSimple
+    {
+        DisplayCategory = Ammo,
+        ItemType = base:normal,
+        Weight = 0.03,
+        Icon = IgstrelAmmoSimple,
+        MetalValue = 1.5,
+        Tags = base:ammo;base:hasmetal,
+    }
+
+    item IgstrelAmmoRifleCExplosive
+    {
+        DisplayCategory = Ammo,
+        ItemType = base:normal,
+        Weight = 0.03,
+        Icon = IgstrelAmmoExplosive,
+        MetalValue = 2.0,
+        Tags = base:ammo;base:hasmetal,
+    }
+
+    item IgstrelAmmoRifleCIncendiary
+    {
+        DisplayCategory = Ammo,
+        ItemType = base:normal,
+        Weight = 0.03,
+        Icon = IgstrelAmmoIncendiary,
+        MetalValue = 2.0,
+        Tags = base:ammo;base:hasmetal,
+    }
+
+    item IgstrelAmmoRifleCArmorPiercing
+    {
+        DisplayCategory = Ammo,
+        ItemType = base:normal,
+        Weight = 0.03,
+        Icon = IgstrelAmmoArmorPiercing,
+        MetalValue = 2.5,
+        Tags = base:ammo;base:hasmetal,
+    }
+
+    /**************************** Mod-3: ветка калибров винтовки ****************************/
+
+    item IgstrelModCaliberRifleB
+    {
+        DisplayName = Igstrel Mod: Caliber Rifle B,
+        DisplayCategory = WeaponPart,
+        ItemType = base:normal,
+        Weight = 0.15,
+        Icon = IgstrelModCaliberRifleB,
+        MetalValue = 6.0,
+        Tags = base:hasmetal,
+    }
+
+    item IgstrelModCaliberRifleC
+    {
+        DisplayName = Igstrel Mod: Caliber Rifle C,
+        DisplayCategory = WeaponPart,
+        ItemType = base:normal,
+        Weight = 0.15,
+        Icon = IgstrelModCaliberRifleC,
+        MetalValue = 6.0,
+        Tags = base:hasmetal,
+    }
+
+    /**************************** Mod-4: станция ****************************/
+
+    item IgstrelStation
+    {
+        DisplayName = Igstrel Station,
+        DisplayCategory = Furniture,
+        ItemType = base:normal,
+        Weight = 8.0,
+        Icon = IgstrelStation,
+        MetalValue = 40.0,
+        Tags = base:hasmetal,
+    }
+    /**************************** Flexible slots: hidden weight carrier ****************************/
+    item IgstrelWeightCarrier
+    {
+        DisplayName = Igstrel Weight Carrier,
+        DisplayCategory = WeaponPart,
+        ItemType = base:weaponpart,
+        Weight = 0.01,
+        WeightModifier = 0.0,
+        PartType = IgstrelWeight,
+        MountOn = NizshiyIgstrel.Igstrel;NizshiyIgstrel.IgstrelMk2,
+        CanAttach = IgstrelStats.canAttachCarrier,
+        CanDetach = IgstrelStats.canDetachCarrier,
+    }
+}
