@@ -12,6 +12,8 @@ import {
     effectiveBranches,
     fireModeDisabledReason,
     hasPrefixes,
+    lootEditorRows,
+    lootSummary,
     normalizeRules,
     prefixForType,
     prefixMapForPack,
@@ -19,6 +21,7 @@ import {
     removeCaliber,
     removeListItem,
     renameItemId,
+    setLootWeight,
     setModifierValue,
     slotRows,
     slotsSummary,
@@ -564,6 +567,139 @@ function renderRefListField(container, { key, value, path, descriptor, onChange,
     refreshOptions();
 }
 
+function renderLootField(container, { key, value, path, descriptor, onChange, fieldKey }) {
+    const baseContainers = state.describe?.base?.lootContainers ?? [];
+    const group = document.createElement("div");
+    group.className = "span2 localized-group";
+    const caption = document.createElement("span");
+    caption.className = "group-caption";
+    caption.textContent = descriptor?.label || "Лут";
+    group.append(caption);
+
+    const wrap = document.createElement("div");
+    wrap.className = "loot-editor";
+    wrap.dataset.fieldKey = fieldKey ?? path;
+    group.append(wrap);
+
+    const hint = document.createElement("div");
+    hint.className = "field-hint";
+    hint.textContent = "Вес > 0 добавляет предмет в контейнер; пустое поле или 0 — убрать из контейнера. Сверху — подходящие для этого типа контейнеры.";
+    wrap.append(hint);
+
+    const listBox = document.createElement("div");
+    listBox.className = "loot-list";
+    wrap.append(listBox);
+
+    const extraRow = document.createElement("div");
+    extraRow.className = "ref-add";
+    const extraSelect = document.createElement("select");
+    extraSelect.title = "Добавить другой контейнер";
+    extraSelect.dataset.lootAdd = "container";
+    const extraInput = document.createElement("input");
+    extraInput.type = "number";
+    extraInput.step = "any";
+    extraInput.min = "0";
+    extraInput.placeholder = "вес";
+    extraInput.className = "loot-weight";
+    extraInput.dataset.lootAdd = "weight";
+    extraRow.append(extraSelect, extraInput);
+    wrap.append(extraRow);
+
+    let rows = lootEditorRows(state.pack?.items?.[state.selectedIndex] ?? {}, baseContainers);
+    const applyWeight = (container, rawText) => {
+        const raw = String(rawText ?? "").trim();
+        const weight = raw === "" ? NaN : Number(raw);
+        const next = setLootWeight(state.pack?.items?.[state.selectedIndex]?.loot, container, weight);
+        const item = state.pack?.items?.[state.selectedIndex];
+        if (item) {
+            if (next === undefined) delete item.loot;
+            else item.loot = next;
+        }
+        onChange(next);
+        const rowIndex = rows.findIndex((row) => row.container === container);
+        if (rowIndex >= 0) {
+            rows[rowIndex].weight = Number.isFinite(weight) && weight > 0 ? weight : null;
+        }
+    };
+
+    const syncExtra = () => {
+        const present = new Set(rows.map((row) => row.container));
+        const previous = extraSelect.value;
+        extraSelect.innerHTML = "";
+        const placeholder = document.createElement("option");
+        placeholder.value = "";
+        placeholder.textContent = "— добавить контейнер —";
+        extraSelect.append(placeholder);
+        for (const container of baseContainers) {
+            if (present.has(container)) continue;
+            const option = document.createElement("option");
+            option.value = container;
+            option.textContent = container;
+            extraSelect.append(option);
+        }
+        if (previous && !present.has(previous)) {
+            extraSelect.value = previous;
+        }
+    };
+
+    const renderRows = () => {
+        listBox.innerHTML = "";
+        for (const row of rows) {
+            const line = document.createElement("div");
+            line.className = "loot-row";
+            line.dataset.container = row.container;
+            const label = document.createElement("span");
+            label.className = "loot-label";
+            label.textContent = row.container;
+            if (!baseContainers.includes(row.container)) {
+                const unknown = document.createElement("span");
+                unknown.className = "field-hint";
+                unknown.textContent = " (не из базы)";
+                label.append(unknown);
+            }
+            const input = document.createElement("input");
+            input.type = "number";
+            input.step = "any";
+            input.min = "0";
+            input.placeholder = "0";
+            input.className = "loot-weight";
+            input.dataset.lootContainer = row.container;
+            input.value = row.weight === null ? "" : String(row.weight);
+            input.addEventListener("input", () => {
+                applyWeight(row.container, input.value);
+            });
+            line.append(label, input);
+            listBox.append(line);
+        }
+        if (rows.length === 0) {
+            const empty = document.createElement("div");
+            empty.className = "muted small";
+            empty.textContent = "Нет доступных контейнеров.";
+            listBox.append(empty);
+        }
+        syncExtra();
+    };
+
+    extraSelect.addEventListener("change", () => {
+        const container = extraSelect.value;
+        if (!container) return;
+        const weightText = extraInput.value.trim();
+        const weight = weightText === "" ? 1 : Number(weightText);
+        const valid = Number.isFinite(weight) && weight > 0 ? weight : 1;
+        applyWeight(container, valid);
+        if (!rows.some((row) => row.container === container)) {
+            rows.push({ container, weight: valid, recommended: false });
+        } else {
+            rows.find((row) => row.container === container).weight = valid;
+        }
+        extraInput.value = "";
+        renderRows();
+    });
+
+    renderRows();
+    group.append(wrap);
+    container.append(group);
+}
 function renderSelectField(container, { key, value, path, descriptor, onChange, fieldKey }) {
     const group = document.createElement("div");
     group.className = "span2 localized-group";
@@ -968,17 +1104,29 @@ function renderLocalizedField(container, { key, value, path, descriptor, onChang
         input.type = "text";
         input.spellcheck = false;
         input.value = value?.[language] ?? "";
+        cell.append(label, input);
+        cell.__input = input;
+        cell.__language = language;
+        row.append(cell);
+    }
+    // Keep the latest value locally: reading the closed-over `value` on every
+    // keystroke would reset the other language back to what it was at render time.
+    // The cell nodes are plain arrays so the code also works in DOM-less tests.
+    let current = value && typeof value === "object" && !Array.isArray(value) ? { ...value } : null;
+    for (const cell of row.children) {
+        const input = cell.__input;
+        const language = cell.__language;
+        if (!input) continue;
         input.addEventListener("input", () => {
-            const next = value && typeof value === "object" && !Array.isArray(value) ? { ...value } : { ru: "", en: "" };
+            const next = current ? { ...current } : { ru: "", en: "" };
             if (input.value === "" && !descriptor?.required) {
                 delete next[language];
             } else {
                 next[language] = input.value;
             }
+            current = next;
             onChange(next);
         });
-        cell.append(label, input);
-        row.append(cell);
     }
     group.append(row);
     container.append(group);
@@ -1136,7 +1284,7 @@ function renderBasicSection(container, item, info, index) {
         price: state.describe.rootFields.price ?? { kind: "number", label: "Цена на станции, кр." },
         loot: state.describe.rootFields.loot ?? { kind: "json", label: "Лут (JSON)" },
     };
-    const topKeys = info.topFields.filter((key) => key !== "icon" && key !== "params" && topDescriptors[key]);
+    const topKeys = info.topFields.filter((key) => key !== "icon" && key !== "params" && key !== "loot" && topDescriptors[key]);
     for (const key of topKeys) {
         const descriptor = topDescriptors[key];
         if (key === "id") {
@@ -1154,28 +1302,6 @@ function renderBasicSection(container, item, info, index) {
                     changed();
                 },
             });
-            continue;
-        }
-        if (key === "loot") {
-            const wrapper = document.createElement("div");
-            wrapper.className = "span2 localized-group";
-            const caption = document.createElement("span");
-            caption.className = "group-caption";
-            caption.textContent = "Лут (JSON): [{ container, weight }]";
-            wrapper.append(caption);
-            renderValueField(wrapper, {
-                key,
-                value: item[key],
-                path: key,
-                descriptor: { ...descriptor, kind: "json", label: "Лут (JSON)" },
-                onChange: (next) => {
-                    if (next === undefined) delete item[key];
-                    else item[key] = next;
-                    changed();
-                },
-                onChangeLive: () => changed(),
-            });
-            container.append(wrapper);
             continue;
         }
         const wrapper = document.createElement("div");
@@ -1664,10 +1790,11 @@ const SECTION_META = {
     modifiers: { title: "Модификаторы" },
     branches: { title: "Ветки" },
     grants: { title: "Разрешения" },
+    loot: { title: "Лут" },
     params: { title: "Параметры" },
 };
 
-const SPECIAL_KINDS = new Set(["stringList", "refList", "slotCounts", "bodyRules", "modifiers", "checkList", "grants"]);
+const SPECIAL_KINDS = new Set(["stringList", "refList", "slotCounts", "bodyRules", "modifiers", "checkList", "grants", "loot"]);
 // `select` with dynamicOptions and plain `checkList` (options inline, no
 // optionsKey) are special widgets rendered through renderSpecialField too.
 const SPECIAL_FIELD_TO_SECTION = {
@@ -1680,6 +1807,9 @@ const SPECIAL_FIELD_TO_SECTION = {
 };
 
 function sectionKeyForPath(fieldPath) {
+    if (fieldPath === "loot" || fieldPath.startsWith("loot.") || fieldPath.startsWith("loot[")) {
+        return "loot";
+    }
     if (fieldPath.startsWith("params.")) {
         const rest = fieldPath.slice("params.".length);
         const root = rest.split(".")[0];
@@ -1744,6 +1874,9 @@ function sectionSummaryText(sectionKey, item, info) {
         const count = Object.keys(params.grants ?? {}).length;
         return count > 0 ? `включено ${count}` : "0";
     }
+    if (sectionKey === "loot") {
+        return lootSummary(item.loot);
+    }
     return "";
 }
 
@@ -1758,6 +1891,12 @@ function sectionErrorCount(sectionKey, item, index) {
         if (!parsed) continue;
         const path = parsed.rest ?? "";
         if (parsed.scope !== "item" || parsed.index !== index) continue;
+        if (sectionKey === "loot") {
+            if (path === "loot" || path.startsWith("loot.") || path.startsWith("loot[")) {
+                count += 1;
+            }
+            continue;
+        }
         if (path.startsWith(`params.${sectionKey}`) || path === `params.${sectionKey}`) {
             count += 1;
         } else if (sectionKey === "calibers" && (path === "params.caliberId" || path.startsWith("params.caliberId."))) {
@@ -1804,6 +1943,9 @@ function createSectionContainer(sectionKey, defaultOpen, { item = null, index = 
 
 function renderSpecialField(container, key, value, path, descriptor, onChange, fieldKey) {
     switch (descriptor.kind) {
+        case "loot":
+            renderLootField(container, { key, value, path, descriptor, onChange, fieldKey });
+            break;
         case "refList":
             renderRefListField(container, { key, value, path, descriptor, onChange, fieldKey });
             break;
@@ -1893,10 +2035,32 @@ function renderEditor() {
         modifiers: false,
         branches: false,
         grants: false,
+        loot: false,
         params: true,
     };
 
+    if (info.topFields.includes("loot")) {
+        const lootBody = getSection("loot", defaultOpenBySection.loot);
+        const updateLootSummary = () => updateSummary("loot");
+        renderLootField(lootBody, {
+            key: "loot",
+            value: item.loot,
+            path: "loot",
+            descriptor: { label: "Лут по контейнерам" },
+            fieldKey: "loot",
+            onChange: (next) => {
+                if (next === undefined) delete item.loot;
+                else item.loot = next;
+                updateLootSummary();
+                changed();
+            },
+        });
+    }
+
     for (const [fullKey, descriptor] of Object.entries(info.fields ?? {})) {
+        if (descriptor.hidden === true) {
+            continue;
+        }
         const key = fullKey.startsWith("params.") ? fullKey.slice("params.".length) : fullKey;
         const path = `params.${key}`;
         const sectionKey = sectionKeyForField(path, info);

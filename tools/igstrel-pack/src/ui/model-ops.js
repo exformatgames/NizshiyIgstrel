@@ -471,3 +471,93 @@ export function uniqueName(base, existing) {
     }
     return `${base}${counter}`;
 }
+
+/* ------------------------------- loot editor ------------------------------- */
+
+/** Containers recommended first for an item, by type/platform. Unknown names are appended by the caller. */
+export function recommendedLootContainers(item, baseContainers) {
+    const base = Array.isArray(baseContainers) ? baseContainers.slice() : [];
+    const known = (list) => {
+        const result = list.filter((name) => base.includes(name));
+        for (const name of base) {
+            if (!result.includes(name)) result.push(name);
+        }
+        return result;
+    };
+    const type = item?.type;
+    const platform = item?.params?.platform;
+    const mountOn = item?.params?.mountOn;
+    if (type === "body") {
+        if (platform === "pistol") {
+            return known(["GunStorePistols", "PoliceStorageGuns", "ArmyStorageGuns", "GunStoreRifles", "GunStoreMagsAmmo", "ArmyStorageAmmunition"]);
+        }
+        return known(["GunStoreRifles", "ArmyStorageGuns", "PoliceStorageGuns", "GunStorePistols", "GunStoreMagsAmmo", "ArmyStorageAmmunition"]);
+    }
+    if (type === "magazine") {
+        if (Array.isArray(mountOn) && mountOn.includes("pistol") && !mountOn.includes("rifle")) {
+            return known(["GunStorePistols", "GunStoreMagsAmmo", "PoliceStorageGuns", "GunStoreRifles", "ArmyStorageGuns", "ArmyStorageAmmunition"]);
+        }
+        if (Array.isArray(mountOn) && mountOn.includes("pistol") && mountOn.includes("rifle")) {
+            return known(["GunStoreMagsAmmo", "GunStoreRifles", "GunStorePistols", "ArmyStorageGuns", "PoliceStorageGuns", "ArmyStorageAmmunition"]);
+        }
+        return known(["GunStoreRifles", "GunStoreMagsAmmo", "ArmyStorageGuns", "PoliceStorageGuns", "GunStorePistols", "ArmyStorageAmmunition"]);
+    }
+    if (type === "battery") {
+        return known(["GunStoreMagsAmmo", "GunStoreRifles", "GunStorePistols", "ArmyStorageGuns", "PoliceStorageGuns", "ArmyStorageAmmunition"]);
+    }
+    if (type === "ammoType") {
+        return known(["GunStoreMagsAmmo", "GunStoreRifles", "GunStorePistols", "ArmyStorageAmmunition", "PoliceStorageGuns", "ArmyStorageGuns"]);
+    }
+    if (type === "mod") {
+        if (item?.params?.slotType && item.params.slotType !== "mod") {
+            return known(["ArmyStorageGuns", "GunStoreRifles", "GunStorePistols", "GunStoreMagsAmmo", "PoliceStorageGuns", "ArmyStorageAmmunition"]);
+        }
+        return known(["GunStoreMagsAmmo", "GunStoreRifles", "GunStorePistols", "PoliceStorageGuns", "ArmyStorageGuns", "ArmyStorageAmmunition"]);
+    }
+    return known([]);
+}
+
+/**
+ * Rows for the loot editor: recommended containers first (marked), then the
+ * remaining base containers, then any non-base containers already in loot.
+ * Returns [{ container, weight|null, recommended }].
+ */
+export function lootEditorRows(item, baseContainers) {
+    const loot = Array.isArray(item?.loot) ? item.loot : [];
+    const weightByContainer = new Map();
+    for (const entry of loot) {
+        if (entry && typeof entry.container === "string") {
+            weightByContainer.set(entry.container, typeof entry.weight === "number" ? entry.weight : null);
+        }
+    }
+    const recommendedList = recommendedLootContainers(item, baseContainers);
+    const rows = [];
+    for (const container of recommendedList) {
+        rows.push({ container, weight: weightByContainer.get(container) ?? null, recommended: true });
+        weightByContainer.delete(container);
+    }
+    for (const container of weightByContainer.keys()) {
+        rows.push({ container, weight: weightByContainer.get(container) ?? null, recommended: false });
+    }
+    return rows;
+}
+
+/** Sets a loot entry (weight > 0) or removes it (weight missing/invalid). Returns new array or undefined. */
+export function setLootWeight(loot, container, weight) {
+    const current = Array.isArray(loot) ? loot.map((entry) => ({ ...entry })) : [];
+    const index = current.findIndex((entry) => entry && entry.container === container);
+    const valid = typeof weight === "number" && Number.isFinite(weight) && weight > 0;
+    if (!valid) {
+        if (index >= 0) current.splice(index, 1);
+    } else if (index >= 0) {
+        current[index].weight = weight;
+    } else {
+        current.push({ container, weight });
+    }
+    return current.length > 0 ? current : undefined;
+}
+
+export function lootSummary(loot) {
+    const count = Array.isArray(loot) ? loot.length : 0;
+    return count > 0 ? String(count) : "";
+}

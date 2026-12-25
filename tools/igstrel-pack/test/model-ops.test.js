@@ -10,13 +10,17 @@ import {
     effectiveBranches,
     fireModeDisabledReason,
     hasPrefixes,
+    lootEditorRows,
+    lootSummary,
     normalizeRules,
     prefixForType,
     prefixMapForPack,
+    recommendedLootContainers,
     referenceChoices,
     removeCaliber,
     removeListItem,
     renameItemId,
+    setLootWeight,
     setModifierValue,
     slotRows,
     slotsSummary,
@@ -249,4 +253,66 @@ test("addListItem / removeListItem manage unique reference lists", () => {
     assert.match(addListItem(["RifleA"], "   ").error, /Введите/);
     assert.deepEqual(removeListItem(["a", "b", "c"], 1), ["a", "c"]);
     assert.deepEqual(removeListItem(["a"], 9), ["a"]);
+});
+
+/* ------------------------------- loot editor ------------------------------- */
+
+const LOOT_BASE = ["GunStorePistols", "GunStoreRifles", "GunStoreMagsAmmo", "PoliceStorageGuns", "ArmyStorageGuns", "ArmyStorageAmmunition"];
+
+test("recommended loot containers put the matching container first and keep all base containers", () => {
+    const rifleBody = recommendedLootContainers({ type: "body", params: { platform: "rifle" } }, LOOT_BASE);
+    assert.equal(rifleBody[0], "GunStoreRifles");
+    assert.equal(rifleBody.length, LOOT_BASE.length);
+    const pistolBody = recommendedLootContainers({ type: "body", params: { platform: "pistol" } }, LOOT_BASE);
+    assert.equal(pistolBody[0], "GunStorePistols");
+    const rifleMag = recommendedLootContainers({ type: "magazine", params: { mountOn: ["rifle"] } }, LOOT_BASE);
+    assert.equal(rifleMag[0], "GunStoreRifles");
+    const bothMag = recommendedLootContainers({ type: "magazine", params: { mountOn: ["pistol", "rifle"] } }, LOOT_BASE);
+    assert.equal(bothMag[0], "GunStoreMagsAmmo");
+    const battery = recommendedLootContainers({ type: "battery", params: {} }, LOOT_BASE);
+    assert.equal(battery[0], "GunStoreMagsAmmo");
+    const mod = recommendedLootContainers({ type: "mod", params: {} }, LOOT_BASE);
+    assert.equal(mod[0], "GunStoreMagsAmmo");
+    const attachment = recommendedLootContainers({ type: "mod", params: { slotType: "scope" } }, LOOT_BASE);
+    assert.equal(attachment[0], "ArmyStorageGuns");
+    for (const list of [rifleBody, pistolBody, rifleMag, bothMag, battery, mod, attachment]) {
+        assert.deepEqual([...list].sort(), [...LOOT_BASE].sort());
+    }
+});
+
+test("lootEditorRows lists recommended first, keeps weights and appends custom containers", () => {
+    const item = {
+        type: "body",
+        params: { platform: "rifle" },
+        loot: [{ container: "ArmyStorageGuns", weight: 1 }, { container: "CustomBox", weight: 4 }],
+    };
+    const rows = lootEditorRows(item, LOOT_BASE);
+    assert.equal(rows[0].container, "GunStoreRifles");
+    assert.equal(rows[0].weight, null);
+    assert.equal(rows[0].recommended, true);
+    const army = rows.find((row) => row.container === "ArmyStorageGuns");
+    assert.equal(army.weight, 1);
+    assert.equal(army.recommended, true);
+    const custom = rows.find((row) => row.container === "CustomBox");
+    assert.equal(custom.weight, 4);
+    assert.equal(custom.recommended, false);
+    assert.equal(rows.filter((row) => LOOT_BASE.includes(row.container)).length, LOOT_BASE.length);
+});
+
+test("setLootWeight sets, updates and removes entries without mutating the input", () => {
+    const original = [{ container: "GunStoreRifles", weight: 2 }];
+    const added = setLootWeight(original, "ArmyStorageGuns", 1);
+    assert.deepEqual(added, [
+        { container: "GunStoreRifles", weight: 2 },
+        { container: "ArmyStorageGuns", weight: 1 },
+    ]);
+    assert.equal(original.length, 1, "input must not be mutated");
+    const updated = setLootWeight(added, "GunStoreRifles", 5);
+    assert.equal(updated.find((entry) => entry.container === "GunStoreRifles").weight, 5);
+    const removed = setLootWeight(updated, "GunStoreRifles", 0);
+    assert.equal(removed.some((entry) => entry.container === "GunStoreRifles"), false);
+    assert.equal(setLootWeight(removed, "ArmyStorageGuns", undefined), undefined);
+    assert.equal(setLootWeight(undefined, "ArmyStorageGuns", 2).length, 1);
+    assert.equal(lootSummary(added), "2");
+    assert.equal(lootSummary(undefined), "");
 });

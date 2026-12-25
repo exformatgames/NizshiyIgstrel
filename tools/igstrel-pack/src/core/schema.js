@@ -182,7 +182,7 @@ export const FIELD_DESCRIPTORS = Object.freeze({
     desc: { label: "Описание", kind: "localized" },
     icon: { label: "Иконка", kind: "icon" },
     price: { label: "Цена на станции, кр.", kind: "number", min: 0 },
-    loot: { label: "Лут", kind: "loot" },
+    loot: { label: "Лут", kind: "loot", hidden: true },
     params: { label: "Параметры", kind: "object" },
 });
 
@@ -230,7 +230,7 @@ export const TYPE_FIELD_DESCRIPTORS = Object.freeze({
         "params.piercingN": { label: "Пробитие N", kind: "number", required: true, min: 1, step: 1, integer: true },
         "params.weightPerRound": { label: "Вес патрона, кг", kind: "number", required: true, min: 0, step: 0.001, default: 0.03 },
         "params.ammoPrefix": { label: "Префикс патронов (по умолчанию = ID)", kind: "string" },
-        "params.ammo": { label: "Настройки патронов (объект)", kind: "json", hint: '{"name":{"ru":"... {ammo}","en":"... {ammo}"},"price":4}' },
+        "params.ammo": { label: "Настройки патронов (объект)", kind: "json", hidden: true, hint: '{"name":{"ru":"... {ammo}","en":"... {ammo}"},"price":4}' },
     }),
     ammoType: Object.freeze({
         "params.nameTemplate": { label: "Шаблон имени (объект ru/en)", kind: "json", hint: '{"ru":"Иглы игстрела ({caliber}, {ammo})","en":"Igstrel Needles ({caliber}, {ammo})"}' },

@@ -405,3 +405,19 @@ code, pre { font-family: var(--mono); }
 .ref-list li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 3px 8px; background: #f9fafb; border: 1px solid var(--border); border-radius: 6px; font-size: 12px; }
 .ref-list .ref-text { overflow-wrap: anywhere; }
 .ref-list .ref-sub { color: var(--muted); font-size: 11px; }
+
+/* ---- loot editor ---- */
+.loot-editor { display: flex; flex-direction: column; gap: 6px; }
+.loot-list { display: flex; flex-direction: column; gap: 4px; }
+.loot-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 3px 6px;
+    border-radius: 6px;
+    background: #f9fafb;
+    font-size: 12px;
+}
+.loot-label { flex: 1; font-family: var(--mono); overflow-wrap: anywhere; }
+.loot-weight { width: 90px; flex: none; }
+.loot-editor .ref-add input[type="number"] { flex: 1; }
