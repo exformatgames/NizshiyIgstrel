@@ -1,0 +1,504 @@
+{
+  "schemaVersion": 2,
+  "pack": {
+    "id": "IgstrlBase10mm",
+    "name": {
+      "ru": "Базовые модули 10мм.",
+      "en": "Basic modules 10 mm."
+    },
+    "description": {
+      "ru": "Набор базовых модулей для калибра 10мм.",
+      "en": "A set of basic modules for a 10 mm caliber."
+    },
+    "author": "exformat",
+    "version": "0.1.0",
+    "prefixes": {
+      "mod": "IgstrlBase10mmMod",
+      "body": "IgstrlBase10mmBody",
+      "magazine": "IgstrlBase10mmMag",
+      "battery": "IgstrlBase10mmBattery",
+      "caliber": "Caliber",
+      "ammoType": "Ammo"
+    }
+  },
+  "items": [
+    {
+      "type": "caliber",
+      "id": "CaliberRifle10mm",
+      "name": {
+        "ru": "Винтовочный калибр 10мм. ",
+        "en": "Rifle caliber 10 mm."
+      },
+      "params": {
+        "piercingN": 1,
+        "weightPerRound": 0.02,
+        "ammoPrefix": "IgstrlBaseRifle10mm"
+      }
+    },
+    {
+      "type": "magazine",
+      "id": "IgstrlBase10mmMagRifle",
+      "name": {
+        "ru": "Винтовочный магазин 10мм.",
+        "en": "10mm rifle magazine."
+      },
+      "params": {
+        "caliberId": "CaliberRifle10mm",
+        "capacity": 5,
+        "weight": 0.1,
+        "mountOn": [
+          "rifle"
+        ]
+      },
+      "price": 50,
+      "loot": [
+        {
+          "container": "ArmyStorageGuns",
+          "weight": 5
+        },
+        {
+          "container": "PoliceStorageGuns",
+          "weight": 3
+        },
+        {
+          "container": "ArmyStorageAmmunition",
+          "weight": 6
+        }
+      ]
+    },
+    {
+      "type": "magazine",
+      "id": "IgstrlBase10mmMagRifleC10",
+      "name": {
+        "ru": "Винтовочный магазин 10мм.",
+        "en": "10mm rifle magazine."
+      },
+      "params": {
+        "caliberId": "CaliberRifle10mm",
+        "capacity": 10,
+        "weight": 0.13,
+        "mountOn": [
+          "rifle"
+        ]
+      },
+      "price": 100,
+      "loot": [
+        {
+          "container": "ArmyStorageGuns",
+          "weight": 4
+        },
+        {
+          "container": "PoliceStorageGuns",
+          "weight": 2
+        },
+        {
+          "container": "ArmyStorageAmmunition",
+          "weight": 5
+        }
+      ]
+    },
+    {
+      "type": "magazine",
+      "id": "IgstrlBase10mmMagRifleC20",
+      "name": {
+        "ru": "Винтовочный магазин 10мм.",
+        "en": "10mm rifle magazine."
+      },
+      "params": {
+        "caliberId": "CaliberRifle10mm",
+        "capacity": 20,
+        "weight": 0.17,
+        "mountOn": [
+          "rifle"
+        ]
+      },
+      "price": 180,
+      "loot": [
+        {
+          "container": "ArmyStorageGuns",
+          "weight": 3
+        },
+        {
+          "container": "PoliceStorageGuns",
+          "weight": 1
+        },
+        {
+          "container": "ArmyStorageAmmunition",
+          "weight": 4
+        }
+      ]
+    },
+    {
+      "type": "magazine",
+      "id": "IgstrlBase10mmMagRifleC30",
+      "name": {
+        "ru": "Винтовочный магазин 10мм.",
+        "en": "10mm rifle magazine."
+      },
+      "params": {
+        "caliberId": "CaliberRifle10mm",
+        "capacity": 30,
+        "weight": 0.2,
+        "mountOn": [
+          "rifle"
+        ]
+      },
+      "price": 215,
+      "loot": [
+        {
+          "container": "ArmyStorageGuns",
+          "weight": 2
+        },
+        {
+          "container": "ArmyStorageAmmunition",
+          "weight": 3
+        }
+      ]
+    },
+    {
+      "type": "magazine",
+      "id": "IgstrlBase10mmMagRifleC50",
+      "name": {
+        "ru": "Винтовочный магазин 10мм.",
+        "en": "10mm rifle magazine."
+      },
+      "params": {
+        "caliberId": "CaliberRifle10mm",
+        "capacity": 50,
+        "weight": 0.25,
+        "mountOn": [
+          "rifle"
+        ]
+      },
+      "price": 300,
+      "loot": [
+        {
+          "container": "ArmyStorageGuns",
+          "weight": 1
+        },
+        {
+          "container": "ArmyStorageAmmunition",
+          "weight": 2
+        }
+      ]
+    },
+    {
+      "type": "magazine",
+      "id": "IgstrlBase10mmMagRifleC100",
+      "name": {
+        "ru": "Винтовочный магазин 10мм.",
+        "en": "10mm rifle magazine."
+      },
+      "params": {
+        "caliberId": "CaliberRifle10mm",
+        "capacity": 100,
+        "weight": 0.35,
+        "mountOn": [
+          "rifle"
+        ]
+      },
+      "price": 495,
+      "loot": [
+        {
+          "container": "ArmyStorageAmmunition",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "type": "body",
+      "id": "IgstrlBase10mmBodyStandart",
+      "name": {
+        "ru": "Стандартный корпус 10мм.",
+        "en": "Standard housing, 10 mm."
+      },
+      "params": {
+        "platform": "rifle",
+        "calibers": [
+          "CaliberRifle10mm"
+        ],
+        "slots": {
+          "magazine": 1,
+          "battery": 1,
+          "mod": 4,
+          "muzzle": 1,
+          "scope": 1,
+          "stock": 2
+        },
+        "rules": {
+          "allowLoadedMagSwap": false,
+          "batteryHotSwap": false,
+          "fireModes": [
+            "Single"
+          ]
+        },
+        "weight": 0.4,
+        "modifiers": {
+          "damagePercent": 5,
+          "aimingTimePercent": -2,
+          "magSwapSpeedPercent": -2,
+          "wearPercent": -5,
+          "rangePercent": 5
+        }
+      },
+      "price": 300,
+      "loot": [
+        {
+          "container": "ArmyStorageAmmunition",
+          "weight": 2
+        },
+        {
+          "container": "ArmyStorageGuns",
+          "weight": 2
+        },
+        {
+          "container": "PoliceStorageGuns",
+          "weight": 1
+        },
+        {
+          "container": "GunStoreRifles",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "type": "body",
+      "id": "IgstrlBase10mmBodyStandartHeavy",
+      "name": {
+        "ru": "Прочный корпус 10мм.",
+        "en": "Heavy housing, 10 mm."
+      },
+      "params": {
+        "platform": "rifle",
+        "calibers": [
+          "CaliberRifle10mm"
+        ],
+        "slots": {
+          "magazine": 2,
+          "battery": 2,
+          "mod": 6,
+          "muzzle": 1,
+          "scope": 1,
+          "stock": 2
+        },
+        "rules": {
+          "allowLoadedMagSwap": false,
+          "batteryHotSwap": false,
+          "fireModes": [
+            "Single",
+            "Auto"
+          ]
+        },
+        "weight": 0.98,
+        "modifiers": {
+          "damagePercent": 10,
+          "aimingTimePercent": -5,
+          "magSwapSpeedPercent": -5,
+          "wearPercent": -7,
+          "rangePercent": 5,
+          "energyPercent": 10,
+          "durabilityPercent": 20,
+          "noisePercent": 3
+        }
+      },
+      "price": 400,
+      "loot": [
+        {
+          "container": "ArmyStorageAmmunition",
+          "weight": 2
+        },
+        {
+          "container": "ArmyStorageGuns",
+          "weight": 2
+        },
+        {
+          "container": "PoliceStorageGuns",
+          "weight": 1
+        },
+        {
+          "container": "GunStoreRifles",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "type": "body",
+      "id": "IgstrlBase10mmBodyMG",
+      "name": {
+        "ru": "Пулемётный корпус 10мм.",
+        "en": "SMG housing, 10 mm."
+      },
+      "params": {
+        "platform": "rifle",
+        "calibers": [
+          "CaliberRifle10mm"
+        ],
+        "slots": {
+          "magazine": 2,
+          "battery": 3,
+          "mod": 6,
+          "muzzle": 1,
+          "scope": 1,
+          "stock": 2
+        },
+        "rules": {
+          "allowLoadedMagSwap": false,
+          "batteryHotSwap": false,
+          "fireModes": [
+            "Auto"
+          ]
+        },
+        "weight": 0.95,
+        "modifiers": {
+          "damagePercent": 11,
+          "aimingTimePercent": -7,
+          "magSwapSpeedPercent": -10,
+          "wearPercent": -7,
+          "rangePercent": 5,
+          "energyPercent": 15,
+          "durabilityPercent": 20,
+          "noisePercent": 3,
+          "recoilDelayPercent": -20,
+          "spreadPercent": 10
+        }
+      },
+      "price": 800,
+      "loot": [
+        {
+          "container": "ArmyStorageAmmunition",
+          "weight": 2
+        },
+        {
+          "container": "ArmyStorageGuns",
+          "weight": 2
+        },
+        {
+          "container": "PoliceStorageGuns",
+          "weight": 1
+        },
+        {
+          "container": "GunStoreRifles",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "type": "body",
+      "id": "IgstrlBase10mmBodyStandartLight",
+      "name": {
+        "ru": "Облегченный корпус 10мм.",
+        "en": "Light housing, 10 mm."
+      },
+      "params": {
+        "platform": "rifle",
+        "calibers": [
+          "CaliberRifle10mm"
+        ],
+        "slots": {
+          "magazine": 1,
+          "battery": 1,
+          "mod": 4,
+          "muzzle": 1,
+          "scope": 1,
+          "stock": 2
+        },
+        "rules": {
+          "allowLoadedMagSwap": false,
+          "batteryHotSwap": false,
+          "fireModes": [
+            "Single"
+          ]
+        },
+        "weight": 0.17,
+        "modifiers": {
+          "damagePercent": 3,
+          "recoilDelayPercent": -3,
+          "aimingTimePercent": -3,
+          "magSwapSpeedPercent": -3,
+          "wearPercent": 6,
+          "weightPercent": -5,
+          "hitChancePercent": 2,
+          "spreadPercent": -2
+        }
+      },
+      "price": 320,
+      "loot": [
+        {
+          "container": "ArmyStorageAmmunition",
+          "weight": 2
+        },
+        {
+          "container": "ArmyStorageGuns",
+          "weight": 2
+        },
+        {
+          "container": "PoliceStorageGuns",
+          "weight": 1
+        },
+        {
+          "container": "GunStoreRifles",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "type": "body",
+      "id": "IgstrlBase10mmBodyStandartLightAuto",
+      "name": {
+        "ru": "Облегченный корпус 10мм.",
+        "en": "Light housing, 10 mm."
+      },
+      "params": {
+        "platform": "rifle",
+        "calibers": [
+          "CaliberRifle10mm"
+        ],
+        "slots": {
+          "magazine": 1,
+          "battery": 1,
+          "mod": 4,
+          "muzzle": 1,
+          "scope": 1,
+          "stock": 2
+        },
+        "rules": {
+          "allowLoadedMagSwap": false,
+          "batteryHotSwap": false,
+          "fireModes": [
+            "Single",
+            "Auto"
+          ]
+        },
+        "weight": 0.18,
+        "modifiers": {
+          "damagePercent": 3,
+          "recoilDelayPercent": -3,
+          "aimingTimePercent": -3,
+          "magSwapSpeedPercent": -3,
+          "wearPercent": 6,
+          "weightPercent": -5,
+          "hitChancePercent": 2
+        }
+      },
+      "price": 380,
+      "loot": [
+        {
+          "container": "ArmyStorageAmmunition",
+          "weight": 2
+        },
+        {
+          "container": "ArmyStorageGuns",
+          "weight": 2
+        },
+        {
+          "container": "PoliceStorageGuns",
+          "weight": 1
+        },
+        {
+          "container": "GunStoreRifles",
+          "weight": 1
+        }
+      ]
+    }
+  ]
+}

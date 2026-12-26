@@ -1,0 +1,9 @@
+name=Базовые модули 10мм.
+id=IgstrlBase10mm
+author=exformat
+modversion=0.1.0
+versionMin=42.23.0
+description=Набор базовых модулей для калибра 10мм.
+description=A set of basic modules for a 10 mm caliber.
+require=NizshiyIgstrel
+poster=poster.png
