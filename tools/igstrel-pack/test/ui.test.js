@@ -287,3 +287,78 @@ test("server works when pack.json is missing and reports it on GET /api/pack", a
     assert.equal(loaded.payload.ok, false);
     assert.match(loaded.payload.error, /не найден/i);
 });
+
+test("POST /api/translate proxies to the free provider, keeps placeholders and caches", async (t) => {
+    const { packFile } = copyExample(t);
+    const calls = [];
+    const translateFetch = async (url) => {
+        calls.push(url);
+        if (url.startsWith("https://translate.googleapis.com/")) {
+            const q = new URL(url).searchParams.get("q");
+            const translated = q.replace("Иглы игстрела", "Igstrel Needles");
+            return {
+                ok: true,
+                status: 200,
+                json: async () => [[[translated, q]]],
+            };
+        }
+        return { ok: false, status: 503, json: async () => ({}) };
+    };
+    const { request } = await withServer(t, packFile, { translateFetch, translateTimeoutMs: 1000 });
+    const first = await request("POST", "/api/translate", {
+        text: "Иглы игстрела ({caliber}, {ammo})",
+        from: "ru",
+        to: "en",
+    });
+    assert.equal(first.status, 200);
+    assert.deepEqual(first.payload, {
+        ok: true,
+        translation: "Igstrel Needles ({caliber}, {ammo})",
+        provider: "google",
+        from: "ru",
+        to: "en",
+    });
+    assert.equal(calls.length, 1);
+    // Repeated text is served from the translation cache.
+    const second = await request("POST", "/api/translate", {
+        text: "Иглы игстрела ({caliber}, {ammo})",
+        from: "ru",
+        to: "en",
+    });
+    assert.equal(second.status, 200);
+    assert.equal(second.payload.translation, "Igstrel Needles ({caliber}, {ammo})");
+    assert.equal(calls.length, 1);
+
+    const invalidLang = await request("POST", "/api/translate", { text: "Привет", from: "de", to: "en" });
+    assert.equal(invalidLang.status, 400);
+    assert.equal(invalidLang.payload.ok, false);
+    const emptyText = await request("POST", "/api/translate", { text: "   ", from: "ru", to: "en" });
+    assert.equal(emptyText.status, 400);
+    assert.equal(calls.length, 1);
+});
+
+test("POST /api/translate reports provider failure as 502 without breaking the UI", async (t) => {
+    const { packFile } = copyExample(t);
+    const translateFetch = async (url) => {
+        if (url.startsWith("https://api.mymemory.translated.net/")) {
+            return {
+                ok: true,
+                status: 200,
+                json: async () => ({
+                    responseData: { translatedText: "MYMEMORY WARNING: YOU USED ALL AVAILABLE FREE TRANSLATIONS" },
+                    responseStatus: 200,
+                }),
+            };
+        }
+        throw new Error("offline");
+    };
+    const { request } = await withServer(t, packFile, { translateFetch, translateTimeoutMs: 1000 });
+    const failed = await request("POST", "/api/translate", { text: "Привет", from: "ru", to: "en" });
+    assert.equal(failed.status, 502);
+    assert.equal(failed.payload.ok, false);
+    assert.match(failed.payload.error, /недоступен/i);
+    // The regular pack API keeps working after a failed translation.
+    const loaded = await request("GET", "/api/pack");
+    assert.equal(loaded.status, 200);
+    assert.equal(loaded.payload.ok, true);
+});
