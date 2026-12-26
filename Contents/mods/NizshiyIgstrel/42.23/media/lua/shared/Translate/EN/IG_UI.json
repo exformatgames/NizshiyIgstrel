@@ -252,5 +252,18 @@
     "IGUI_Igstrel_Reason_bad_capacity": "invalid capacity",
     "IGUI_Igstrel_Reason_debug_disabled": "debug is disabled",
     "IGUI_Igstrel_Reason_not_implemented": "not implemented yet",
-    "IGUI_Igstrel_Reason_unknown_command": "unknown command"
+    "IGUI_Igstrel_Reason_unknown_command": "unknown command",
+    "IGUI_Igstrel_Tip_Effects": "Effects",
+    "IGUI_Igstrel_Effect_Damage": "Damage",
+    "IGUI_Igstrel_Effect_Pierce": "Penetration",
+    "IGUI_Igstrel_Effect_PierceByCaliber": "by caliber",
+    "IGUI_Igstrel_Effect_ArmorIgnore": "Armor ignore",
+    "IGUI_Igstrel_Effect_ArmorDamageScale": "Armor damage scale",
+    "IGUI_Igstrel_Effect_Knockdown": "Knockdown",
+    "IGUI_Igstrel_Effect_PushBack": "Push-back",
+    "IGUI_Igstrel_Effect_AlwaysKnockdown": "Knockdown",
+    "IGUI_Igstrel_Effect_Stick": "Sticking",
+    "IGUI_Igstrel_Effect_Ignite": "Ignite",
+    "IGUI_Igstrel_Effect_GroundFire": "Ground fire",
+    "IGUI_Igstrel_Effect_Explosion": "Explosion (radius)"
 }
