@@ -1,0 +1,117 @@
+// ШАБЛОН: скрипты предметов для вставки в Contents/mods/NizshiyIgstrel/42.23/media/scripts/igstrel_items.txt
+// Всё внутри module NizshiyIgstrel { ... }. Замените <...>. После вставки проверьте,
+// что для каждого Icon есть common/media/textures/Item_<Icon>.png (32x32).
+
+// ---------- 1. Предмет мода/навесного (физический: установка изымает из инвентаря, снятие возвращает) ----------
+// Weight должен совпадать с полем weight в IgstrelMods.LIST.
+item IgstrelMod<Name>
+{
+    DisplayName = Igstrel Mod: <Name text>,
+    DisplayCategory = WeaponPart,
+    ItemType = base:normal,
+    Weight = 0.15,
+    Icon = IgstrelMod<Name>,
+    MetalValue = 6.0,
+    Tags = base:hasmetal,
+}
+
+// ---------- 2. Магазин нового калибра (или второй магазин того же калибра) ----------
+item IgstrelMagRifle<X>
+{
+    DisplayName = Igstrel Magazine (Rifle <X>),
+    DisplayCategory = WeaponPart,
+    ItemType = base:weaponpart,
+    Weight = 0.4,
+    Icon = IgstrelMag,          // своя иконка: IgstrelMagRifle<X> + Item_IgstrelMagRifle<X>.png (tools/make_mag_icon.ps1)
+    MetalValue = 6.0,
+    PartType = IgstrelMag,
+    MountOn = NizshiyIgstrel.IgstrelMk2,
+    Tags = base:hasmetal;base:riflemagazine,
+}
+// Пистолетный вариант: MountOn = NizshiyIgstrel.Igstrel, тег base:pistolmagazine.
+// Магазин — отдельная сущность в IgstrelMagazineTypes.LIST (itemType, caliberId, capacity, baseWeight);
+// Weight скрипта = baseWeight. Вес с патронами считается как baseWeight + ammo * weightPerRound калибра.
+// Для второго магазина того же калибра: своя запись в IgstrelMagazineTypes, свой предмет, свой Icon/ItemName
+// (см. docs/templates/magazine_entry.lua и tools/make_mag_icon.ps1).
+
+// ---------- 3. Патроны нового калибра (4 типа; ID строго IgstrelAmmo<ammoPrefix><Type>) ----------
+item IgstrelAmmoRifle<X>Simple
+{
+    DisplayCategory = Ammo,
+    ItemType = base:normal,
+    Weight = 0.03,
+    Icon = IgstrelAmmoSimple,
+    MetalValue = 1.5,
+    Tags = base:ammo;base:hasmetal,
+}
+
+item IgstrelAmmoRifle<X>Explosive
+{
+    DisplayCategory = Ammo,
+    ItemType = base:normal,
+    Weight = 0.03,
+    Icon = IgstrelAmmoExplosive,
+    MetalValue = 2.0,
+    Tags = base:ammo;base:hasmetal,
+}
+
+item IgstrelAmmoRifle<X>Incendiary
+{
+    DisplayCategory = Ammo,
+    ItemType = base:normal,
+    Weight = 0.03,
+    Icon = IgstrelAmmoIncendiary,
+    MetalValue = 2.0,
+    Tags = base:ammo;base:hasmetal,
+}
+
+item IgstrelAmmoRifle<X>ArmorPiercing
+{
+    DisplayCategory = Ammo,
+    ItemType = base:normal,
+    Weight = 0.03,
+    Icon = IgstrelAmmoArmorPiercing,
+    MetalValue = 2.5,
+    Tags = base:ammo;base:hasmetal,
+}
+
+// ---------- 4. Аккумулятор (обязательно base:weaponpart + PartType = IgstrelBattery) ----------
+item IgstrelBattery<Capacity>
+{
+    DisplayName = Igstrel Battery (<Capacity>),
+    DisplayCategory = WeaponPart,
+    ItemType = base:weaponpart,
+    Weight = 0.6,
+    Icon = IgstrelBattery,
+    MetalValue = 15.0,
+    PartType = IgstrelBattery,
+    MountOn = NizshiyIgstrel.Igstrel;NizshiyIgstrel.IgstrelMk2,
+    Tags = base:hasmetal,
+}
+// Затем в IgstrelConfig.lua:
+//   BATTERY_CAPACITIES["NizshiyIgstrel.IgstrelBattery<Capacity>"] = <Capacity> * 100
+//   BATTERY_ITEM_BY_CAPACITY[<Capacity> * 100] = "NizshiyIgstrel.IgstrelBattery<Capacity>"
+
+// ---------- 5. Корпус (base:weaponpart + PartType = IgstrelBody) ----------
+item IgstrelBody<Name>
+{
+    DisplayName = Igstrel Body (<Name text>),
+    DisplayCategory = WeaponPart,
+    ItemType = base:weaponpart,
+    Weight = 0.6,
+    Icon = IgstrelBody,
+    MetalValue = 12.0,
+    PartType = IgstrelBody,
+    MountOn = NizshiyIgstrel.IgstrelMk2,
+    Tags = base:hasmetal,
+}
+
+// ---------- 6. Предмет-станция (для справки; уже есть в моде) ----------
+// item IgstrelStation
+// {
+//     DisplayCategory = Furniture,
+//     ItemType = base:normal,
+//     Weight = 8.0,
+//     Icon = IgstrelStation,
+//     Tags = base:hasmetal,
+// }

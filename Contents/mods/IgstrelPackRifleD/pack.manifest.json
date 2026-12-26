@@ -1,0 +1,78 @@
+{
+  "manifestVersion": 1,
+  "generator": "igstrel-pack",
+  "generatorVersion": "0.1.0",
+  "packId": "IgstrelPackRifleD",
+  "files": [
+    {
+      "path": "42.23/media/lua/server/Items/IgstrelPackRifleD_Distributions.lua",
+      "sha256": "a40183be98a8cfc9ab6b69584476f95a13eedf1ae3b2b4816e014db15d3cc673",
+      "size": 2207
+    },
+    {
+      "path": "42.23/media/lua/shared/IgstrelPacks/IgstrelPackRifleD.lua",
+      "sha256": "548225371387d0befbc3c7f2a4ef30af00afe2dc8ddc8c8299ae6602304d144a",
+      "size": 6165
+    },
+    {
+      "path": "42.23/media/lua/shared/Translate/EN/IG_UI.json",
+      "sha256": "fd4a3bbbc175be3cffade24fe612eb7ca4ddb8e63ab024f34b4c7771e128dc0b",
+      "size": 469
+    },
+    {
+      "path": "42.23/media/lua/shared/Translate/EN/ItemName.json",
+      "sha256": "1e6d0c094f5a861a95730269adc87b17106808c1882ee7b4889d04c5f2d918b4",
+      "size": 1087
+    },
+    {
+      "path": "42.23/media/lua/shared/Translate/RU/IG_UI.json",
+      "sha256": "6a608e91e7c42ef6715c2d1af50e4d82d12e1563f6bb06ab91f596cfeddfc412",
+      "size": 592
+    },
+    {
+      "path": "42.23/media/lua/shared/Translate/RU/ItemName.json",
+      "sha256": "33ba269406bb012361241211553e8e9c349516c1751ee421c477c2b074696301",
+      "size": 1461
+    },
+    {
+      "path": "42.23/media/scripts/IgstrelPackRifleD_items.txt",
+      "sha256": "603fc30d610c88d6046aea6b6bd899b8b0b52ac27c73f0e412f59087031d2be6",
+      "size": 3897
+    },
+    {
+      "path": "42.23/mod.info",
+      "sha256": "e3526ea28bde236b08c0317741fc7a2fff64fadfa3cd0f2ffb6c21064d70d160",
+      "size": 522
+    },
+    {
+      "path": "42.23/poster.png",
+      "sha256": "3b23c1c8c6214fb6344c483352a156c9f74ac9d1b6ce919b596dd674a47e88e3",
+      "size": 11238
+    },
+    {
+      "path": "common/media/textures/Item_IgstrelAmmoPistolPackSpecial.png",
+      "sha256": "e36f6a040b8d98dc06df142fcbb131909924f430e36417f22e9d7f9299ca2c3f",
+      "size": 347
+    },
+    {
+      "path": "common/media/textures/Item_IgstrelAmmoRifleAPackSpecial.png",
+      "sha256": "4d5d3aac7614e60348867289a2e177ebf7347c055decacd3360b8fc1b6fed4b8",
+      "size": 342
+    },
+    {
+      "path": "common/media/textures/Item_IgstrelAmmoRifleBPackSpecial.png",
+      "sha256": "0af6f63a05d559ada98e144b5e389065fa0b69bdf8fb19e4dd9e58590e7e13ac",
+      "size": 348
+    },
+    {
+      "path": "common/media/textures/Item_IgstrelAmmoRifleCPackSpecial.png",
+      "sha256": "1aca85c1647c251e978ff08aec4c84f7248fc35b8c9315fd101d935a5e091bcf",
+      "size": 363
+    },
+    {
+      "path": "common/media/textures/Item_IgstrelAmmoRifleDPackSpecial.png",
+      "sha256": "0206e97b9e36eb1c8319f1467ed7a8b4b0477d30401d4e492f26bddd9a3ca093",
+      "size": 352
+    }
+  ]
+}

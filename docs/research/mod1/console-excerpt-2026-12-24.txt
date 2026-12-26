@@ -1,0 +1,100 @@
+[Igstrel] client lua-load ok mod=NizshiyIgstrel version=1 isClient=false isServer=false
+[Igstrel] server lua-load ok mod=NizshiyIgstrel version=1 isClient=false isServer=false
+[Igstrel] hooks installed isClient=false isServer=false
+[Igstrel] client lua-load ok mod=NizshiyIgstrel version=1 isClient=false isServer=false
+[Igstrel] server lua-load ok mod=NizshiyIgstrel version=1 isClient=false isServer=false
+[Igstrel] selfTest passed 16/16
+[Igstrel] debugGiveMag type=NizshiyIgstrel.IgstrelMagPistol id=1184721607
+[Igstrel] removeMag weapon=NizshiyIgstrel.Igstrel mag=NizshiyIgstrel.IgstrelMagPistol
+[Igstrel] debugGiveMag type=NizshiyIgstrel.IgstrelMagPistol id=1665613800
+[Igstrel] debugFillMag mag=NizshiyIgstrel.IgstrelMagPistol type=Simple ammo=5/5
+[Igstrel] debugFillMag mag=NizshiyIgstrel.IgstrelMagPistol type=Incendiary ammo=5/5
+[Igstrel] swapMag weapon=NizshiyIgstrel.Igstrel mag=NizshiyIgstrel.IgstrelMagPistol ammo=5/5 ammoType=Simple
+[Igstrel] shot weapon=NizshiyIgstrel.Igstrel ammoType=Simple ammoLeft=4/5 cost=100 alloc={builtin:100} builtin=2900/3000
+[Igstrel] hit attacker=IsoPlayer{  Name:null,  ID:714 } target=IsoZombie{  Name:null,  ID:750  StateFlags:zombie.popman.ZombieStateFlags{ { Initialized, CanWalk, CanCrawlUnderVehicle }}} damage=2.7636494636535645 weapon=NizshiyIgstrel.Igstrel
+[Igstrel] shot weapon=NizshiyIgstrel.Igstrel ammoType=Simple ammoLeft=3/5 cost=100 alloc={builtin:100} builtin=2800/3000
+[Igstrel] hit attacker=IsoPlayer{  Name:null,  ID:714 } target=IsoZombie{  Name:null,  ID:745  StateFlags:zombie.popman.ZombieStateFlags{ { Initialized, CanWalk }}} damage=0.9438362717628479 weapon=NizshiyIgstrel.Igstrel
+[Igstrel] shot weapon=NizshiyIgstrel.Igstrel ammoType=Simple ammoLeft=2/5 cost=100 alloc={builtin:100} builtin=2700/3000
+[Igstrel] hit attacker=IsoPlayer{  Name:null,  ID:714 } target=IsoZombie{  Name:null,  ID:745  StateFlags:zombie.popman.ZombieStateFlags{ { Initialized, CanWalk }}} damage=0.04701145365834236 weapon=NizshiyIgstrel.Igstrel
+[Igstrel] shot weapon=NizshiyIgstrel.Igstrel ammoType=Simple ammoLeft=1/5 cost=100 alloc={builtin:100} builtin=2600/3000
+[Igstrel] hit attacker=IsoPlayer{  Name:null,  ID:714 } target=IsoZombie{  Name:null,  ID:745  StateFlags:zombie.popman.ZombieStateFlags{ { Initialized, CanWalk }}} damage=0.7328793406486511 weapon=NizshiyIgstrel.Igstrel
+[Igstrel] shot weapon=NizshiyIgstrel.Igstrel ammoType=Simple ammoLeft=0/5 cost=100 alloc={builtin:100} builtin=2500/3000
+[Igstrel] hit attacker=IsoPlayer{  Name:null,  ID:714 } target=IsoZombie{  Name:null,  ID:745  StateFlags:zombie.popman.ZombieStateFlags{ { Initialized, CanWalk }}} damage=2.719245672225952 weapon=NizshiyIgstrel.Igstrel
+[Igstrel] canShoot=false weapon=NizshiyIgstrel.Igstrel reason=empty_magazine
+[Igstrel] canShoot=false weapon=NizshiyIgstrel.Igstrel reason=empty_magazine
+[Igstrel] swapMag weapon=NizshiyIgstrel.Igstrel mag=NizshiyIgstrel.IgstrelMagPistol ammo=5/5 ammoType=Incendiary
+[Igstrel] shot weapon=NizshiyIgstrel.Igstrel ammoType=Incendiary ammoLeft=4/5 cost=100 alloc={builtin:100} builtin=2400/3000
+[Igstrel] hit attacker=IsoPlayer{  Name:null,  ID:714 } target=IsoZombie{  Name:null,  ID:738  StateFlags:zombie.popman.ZombieStateFlags{ { Initialized, CanWalk }}} damage=2.299407958984375 weapon=NizshiyIgstrel.Igstrel
+[Igstrel] shot weapon=NizshiyIgstrel.Igstrel ammoType=Incendiary ammoLeft=3/5 cost=100 alloc={builtin:100} builtin=2300/3000
+[Igstrel] hit attacker=IsoPlayer{  Name:null,  ID:714 } target=IsoZombie{  Name:null,  ID:739  StateFlags:zombie.popman.ZombieStateFlags{ { Initialized, CanWalk }}} damage=0.8801730871200562 weapon=NizshiyIgstrel.Igstrel
+[Igstrel] shot weapon=NizshiyIgstrel.Igstrel ammoType=Incendiary ammoLeft=2/5 cost=100 alloc={builtin:100} builtin=2200/3000
+[Igstrel] hit attacker=IsoPlayer{  Name:null,  ID:714 } target=IsoZombie{  Name:null,  ID:742  StateFlags:zombie.popman.ZombieStateFlags{ { Initialized, CanWalk }}} damage=0.9960131645202637 weapon=NizshiyIgstrel.Igstrel
+[Igstrel] shot weapon=NizshiyIgstrel.Igstrel ammoType=Incendiary ammoLeft=1/5 cost=100 alloc={builtin:100} builtin=2100/3000
+[Igstrel] hit attacker=IsoPlayer{  Name:null,  ID:714 } target=IsoZombie{  Name:null,  ID:739  StateFlags:zombie.popman.ZombieStateFlags{ { Initialized, CanWalk }}} damage=3.1624855995178223 weapon=NizshiyIgstrel.Igstrel
+[Igstrel] shot weapon=NizshiyIgstrel.Igstrel ammoType=Incendiary ammoLeft=0/5 cost=100 alloc={builtin:100} builtin=2000/3000
+[Igstrel] hit attacker=IsoPlayer{  Name:null,  ID:714 } target=IsoZombie{  Name:null,  ID:742  StateFlags:zombie.popman.ZombieStateFlags{ { Initialized, CanWalk }}} damage=0.05458759889006615 weapon=NizshiyIgstrel.Igstrel
+[Igstrel] canShoot=false weapon=NizshiyIgstrel.Igstrel reason=empty_magazine
+[Igstrel] canShoot=false weapon=NizshiyIgstrel.Igstrel reason=empty_magazine
+[Igstrel] swapMag weapon=NizshiyIgstrel.Igstrel mag=NizshiyIgstrel.IgstrelMagPistol ammo=0/5 ammoType=nil
+[Igstrel] removeMag weapon=NizshiyIgstrel.Igstrel mag=NizshiyIgstrel.IgstrelMagPistol
+[Igstrel] debugFillMag mag=NizshiyIgstrel.IgstrelMagPistol type=Incendiary ammo=5/5
+[Igstrel] debugFillMag mag=NizshiyIgstrel.IgstrelMagPistol type=ArmorPiercing ammo=5/5
+[Igstrel] shot weapon=NizshiyIgstrel.Igstrel ammoType=ArmorPiercing ammoLeft=4/5 cost=100 alloc={builtin:100} builtin=1900/3000
+[Igstrel] hit attacker=IsoPlayer{  Name:null,  ID:714 } target=IsoZombie{  Name:null,  ID:742  StateFlags:zombie.popman.ZombieStateFlags{ { Initialized, CanWalk }}} damage=0.8573881387710571 weapon=NizshiyIgstrel.Igstrel
+[Igstrel] shot weapon=NizshiyIgstrel.Igstrel ammoType=ArmorPiercing ammoLeft=3/5 cost=100 alloc={builtin:100} builtin=1800/3000
+[Igstrel] hit attacker=IsoPlayer{  Name:null,  ID:714 } target=IsoZombie{  Name:null,  ID:736  StateFlags:zombie.popman.ZombieStateFlags{ { Initialized, CanWalk }}} damage=0.05272957310080528 weapon=NizshiyIgstrel.Igstrel
+[Igstrel] shot weapon=NizshiyIgstrel.Igstrel ammoType=ArmorPiercing ammoLeft=2/5 cost=100 alloc={builtin:100} builtin=1700/3000
+[Igstrel] hit attacker=IsoPlayer{  Name:null,  ID:714 } target=IsoZombie{  Name:null,  ID:736  StateFlags:zombie.popman.ZombieStateFlags{ { Initialized, CanWalk }}} damage=0.052241142839193344 weapon=NizshiyIgstrel.Igstrel
+[Igstrel] shot weapon=NizshiyIgstrel.Igstrel ammoType=ArmorPiercing ammoLeft=1/5 cost=100 alloc={builtin:100} builtin=1600/3000
+[Igstrel] hit attacker=IsoPlayer{  Name:null,  ID:714 } target=IsoZombie{  Name:null,  ID:736  StateFlags:zombie.popman.ZombieStateFlags{ { Initialized, CanWalk }}} damage=0.036327991634607315 weapon=NizshiyIgstrel.Igstrel
+[Igstrel] shot weapon=NizshiyIgstrel.Igstrel ammoType=ArmorPiercing ammoLeft=0/5 cost=100 alloc={builtin:100} builtin=1500/3000
+[Igstrel] hit attacker=IsoPlayer{  Name:null,  ID:714 } target=IsoZombie{  Name:null,  ID:736  StateFlags:zombie.popman.ZombieStateFlags{ { Initialized, CanWalk }}} damage=0.9023072123527527 weapon=NizshiyIgstrel.Igstrel
+[Igstrel] canShoot=false weapon=NizshiyIgstrel.Igstrel reason=empty_magazine
+[Igstrel] canShoot=false weapon=NizshiyIgstrel.Igstrel reason=empty_magazine
+[Igstrel] canShoot=false weapon=NizshiyIgstrel.Igstrel reason=empty_magazine
+[Igstrel] removeMag weapon=NizshiyIgstrel.Igstrel mag=NizshiyIgstrel.IgstrelMagPistol
+[Igstrel] swapMag weapon=NizshiyIgstrel.Igstrel mag=NizshiyIgstrel.IgstrelMagPistol ammo=5/5 ammoType=Incendiary
+[Igstrel] shot weapon=NizshiyIgstrel.Igstrel ammoType=Incendiary ammoLeft=4/5 cost=100 alloc={builtin:100} builtin=1400/3000
+[Igstrel] hit attacker=IsoPlayer{  Name:null,  ID:714 } target=IsoZombie{  Name:null,  ID:736  StateFlags:zombie.popman.ZombieStateFlags{ { Initialized, CanWalk }}} damage=0.044052161276340485 weapon=NizshiyIgstrel.Igstrel
+[Igstrel] shot weapon=NizshiyIgstrel.Igstrel ammoType=Incendiary ammoLeft=3/5 cost=100 alloc={builtin:100} builtin=1300/3000
+[Igstrel] hit attacker=IsoPlayer{  Name:null,  ID:714 } target=IsoZombie{  Name:null,  ID:736  StateFlags:zombie.popman.ZombieStateFlags{ { Initialized, CanWalk }}} damage=0.05023273825645447 weapon=NizshiyIgstrel.Igstrel
+[Igstrel] shot weapon=NizshiyIgstrel.Igstrel ammoType=Incendiary ammoLeft=2/5 cost=100 alloc={builtin:100} builtin=1200/3000
+[Igstrel] hit attacker=IsoPlayer{  Name:null,  ID:714 } target=IsoZombie{  Name:null,  ID:736  StateFlags:zombie.popman.ZombieStateFlags{ { Initialized, CanWalk }}} damage=1.0740265846252441 weapon=NizshiyIgstrel.Igstrel
+[Igstrel] shot weapon=NizshiyIgstrel.Igstrel ammoType=Incendiary ammoLeft=1/5 cost=100 alloc={builtin:100} builtin=1100/3000
+[Igstrel] hit attacker=IsoPlayer{  Name:null,  ID:714 } target=IsoZombie{  Name:null,  ID:736  StateFlags:zombie.popman.ZombieStateFlags{ { Initialized, CanWalk }}} damage=0.04738829657435417 weapon=NizshiyIgstrel.Igstrel
+[Igstrel] shot weapon=NizshiyIgstrel.Igstrel ammoType=Incendiary ammoLeft=0/5 cost=100 alloc={builtin:100} builtin=1000/3000
+[Igstrel] hit attacker=IsoPlayer{  Name:null,  ID:714 } target=IsoZombie{  Name:null,  ID:736  StateFlags:zombie.popman.ZombieStateFlags{ { Initialized, CanWalk }}} damage=0.9713493585586548 weapon=NizshiyIgstrel.Igstrel
+[Igstrel] canShoot=false weapon=NizshiyIgstrel.Igstrel reason=empty_magazine
+[Igstrel] debugFillMag mag=NizshiyIgstrel.IgstrelMagPistol type=Incendiary ammo=5/5
+[Igstrel] swapMag weapon=NizshiyIgstrel.Igstrel mag=NizshiyIgstrel.IgstrelMagPistol ammo=5/5 ammoType=Incendiary
+[Igstrel] shot weapon=NizshiyIgstrel.Igstrel ammoType=Incendiary ammoLeft=4/5 cost=100 alloc={builtin:100} builtin=900/3000
+[Igstrel] hit attacker=IsoPlayer{  Name:null,  ID:714 } target=IsoZombie{  Name:null,  ID:736  StateFlags:zombie.popman.ZombieStateFlags{ { Initialized, CanWalk }}} damage=0.04872308298945427 weapon=NizshiyIgstrel.Igstrel
+[Igstrel] shot weapon=NizshiyIgstrel.Igstrel ammoType=Incendiary ammoLeft=3/5 cost=100 alloc={builtin:100} builtin=800/3000
+[Igstrel] hit attacker=IsoPlayer{  Name:null,  ID:714 } target=IsoZombie{  Name:null,  ID:736  StateFlags:zombie.popman.ZombieStateFlags{ { Initialized, CanWalk }}} damage=0.9469101428985596 weapon=NizshiyIgstrel.Igstrel
+[Igstrel] shot weapon=NizshiyIgstrel.Igstrel ammoType=Incendiary ammoLeft=2/5 cost=100 alloc={builtin:100} builtin=700/3000
+[Igstrel] shot weapon=NizshiyIgstrel.Igstrel ammoType=Incendiary ammoLeft=1/5 cost=100 alloc={builtin:100} builtin=600/3000
+[Igstrel] hit attacker=IsoPlayer{  Name:null,  ID:714 } target=IsoZombie{  Name:null,  ID:742  StateFlags:zombie.popman.ZombieStateFlags{ { Initialized, CanWalk }}} damage=0.04564477875828743 weapon=NizshiyIgstrel.Igstrel
+[Igstrel] shot weapon=NizshiyIgstrel.Igstrel ammoType=Incendiary ammoLeft=0/5 cost=100 alloc={builtin:100} builtin=500/3000
+[Igstrel] hit attacker=IsoPlayer{  Name:null,  ID:714 } target=IsoZombie{  Name:null,  ID:742  StateFlags:zombie.popman.ZombieStateFlags{ { Initialized, CanWalk }}} damage=0.03822280094027519 weapon=NizshiyIgstrel.Igstrel
+[Igstrel] canShoot=false weapon=NizshiyIgstrel.Igstrel reason=empty_magazine
+[Igstrel] debugFillMag mag=NizshiyIgstrel.IgstrelMagPistol type=Incendiary ammo=5/5
+[Igstrel] swapMag weapon=NizshiyIgstrel.Igstrel mag=NizshiyIgstrel.IgstrelMagPistol ammo=5/5 ammoType=Incendiary
+[Igstrel] shot weapon=NizshiyIgstrel.Igstrel ammoType=Incendiary ammoLeft=4/5 cost=100 alloc={builtin:100} builtin=400/3000
+[Igstrel] hit attacker=IsoPlayer{  Name:null,  ID:714 } target=IsoZombie{  Name:null,  ID:742  StateFlags:zombie.popman.ZombieStateFlags{ { Initialized, CanWalk }}} damage=0.05039072036743164 weapon=NizshiyIgstrel.Igstrel
+[Igstrel] shot weapon=NizshiyIgstrel.Igstrel ammoType=Incendiary ammoLeft=3/5 cost=100 alloc={builtin:100} builtin=300/3000
+[Igstrel] hit attacker=IsoPlayer{  Name:null,  ID:714 } target=IsoZombie{  Name:null,  ID:742  StateFlags:zombie.popman.ZombieStateFlags{ { Initialized, CanWalk }}} damage=0.05308416113257408 weapon=NizshiyIgstrel.Igstrel
+[Igstrel] shot weapon=NizshiyIgstrel.Igstrel ammoType=Incendiary ammoLeft=2/5 cost=100 alloc={builtin:100} builtin=200/3000
+[Igstrel] hit attacker=IsoPlayer{  Name:null,  ID:714 } target=IsoZombie{  Name:null,  ID:742  StateFlags:zombie.popman.ZombieStateFlags{ { Initialized, CanWalk }}} damage=0.04961695149540901 weapon=NizshiyIgstrel.Igstrel
+[Igstrel] shot weapon=NizshiyIgstrel.Igstrel ammoType=Incendiary ammoLeft=1/5 cost=100 alloc={builtin:100} builtin=100/3000
+[Igstrel] hit attacker=IsoPlayer{  Name:null,  ID:714 } target=IsoZombie{  Name:null,  ID:742  StateFlags:zombie.popman.ZombieStateFlags{ { Initialized, CanWalk }}} damage=0.04816390201449394 weapon=NizshiyIgstrel.Igstrel
+[Igstrel] shot weapon=NizshiyIgstrel.Igstrel ammoType=Incendiary ammoLeft=0/5 cost=100 alloc={builtin:100} builtin=0/3000
+[Igstrel] hit attacker=IsoPlayer{  Name:null,  ID:714 } target=IsoZombie{  Name:null,  ID:742  StateFlags:zombie.popman.ZombieStateFlags{ { Initialized, CanWalk }}} damage=0.049784522503614426 weapon=NizshiyIgstrel.Igstrel
+[Igstrel] canShoot=false weapon=NizshiyIgstrel.Igstrel reason=empty_magazine
+[Igstrel] debugFillMag mag=NizshiyIgstrel.IgstrelMagPistol type=Incendiary ammo=5/5
+[Igstrel] swapMag weapon=NizshiyIgstrel.Igstrel mag=NizshiyIgstrel.IgstrelMagPistol ammo=5/5 ammoType=Incendiary
+[Igstrel] canShoot=false weapon=NizshiyIgstrel.Igstrel reason=not_enough_energy
+[Igstrel] canShoot=false weapon=NizshiyIgstrel.Igstrel reason=not_enough_energy
+[Igstrel] hooks installed isClient=false isServer=false
+[Igstrel] client lua-load ok mod=NizshiyIgstrel version=1 isClient=false isServer=false
+[Igstrel] server lua-load ok mod=NizshiyIgstrel version=1 isClient=false isServer=false
+[Igstrel] selfTest passed 16/16

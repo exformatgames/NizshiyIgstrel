@@ -1,0 +1,46 @@
+// ШАБЛОН: переводы. Добавляйте ключи в ОБА языка (RU и EN), JSON должен остаться валидным.
+// Файлы:
+//   shared/Translate/RU/ItemName.json   shared/Translate/EN/ItemName.json
+//   shared/Translate/RU/IG_UI.json      shared/Translate/EN/IG_UI.json
+
+// ---------- ItemName.json: ключ = полный тип предмета ----------
+// RU:
+"NizshiyIgstrel.IgstrelMod<Name>": "Мод игстрела: <Имя>",
+"NizshiyIgstrel.IgstrelMag<Name>": "Магазин игстрела (<калибр>, <ёмкость>)",
+"NizshiyIgstrel.IgstrelMagRifle<X>": "Магазин игстрела (винтовка <X>)",
+"NizshiyIgstrel.IgstrelAmmoRifle<X>Simple": "Иглы игстрела (винтовка <X>, простые)",
+"NizshiyIgstrel.IgstrelAmmoRifle<X>Explosive": "Иглы игстрела (винтовка <X>, разрывные)",
+"NizshiyIgstrel.IgstrelAmmoRifle<X>Incendiary": "Иглы игстрела (винтовка <X>, зажигательные)",
+"NizshiyIgstrel.IgstrelAmmoRifle<X>ArmorPiercing": "Иглы игстрела (винтовка <X>, бронебойные)",
+"NizshiyIgstrel.IgstrelBattery<Capacity>": "АКБ игстрела (<Capacity> ед.)",
+"NizshiyIgstrel.IgstrelBody<Name>": "Корпус игстрела (<Имя>)",
+
+// EN:
+"NizshiyIgstrel.IgstrelMod<Name>": "Igstrel Mod: <Name text>",
+"NizshiyIgstrel.IgstrelMag<Name>": "Igstrel Magazine (<caliber>, <capacity>)",
+"NizshiyIgstrel.IgstrelMagRifle<X>": "Igstrel Magazine (Rifle <X>)",
+"NizshiyIgstrel.IgstrelAmmoRifle<X>Simple": "Igstrel Needles (Rifle <X>, Simple)",
+"NizshiyIgstrel.IgstrelAmmoRifle<X>Explosive": "Igstrel Needles (Rifle <X>, Explosive)",
+"NizshiyIgstrel.IgstrelAmmoRifle<X>Incendiary": "Igstrel Needles (Rifle <X>, Incendiary)",
+"NizshiyIgstrel.IgstrelAmmoRifle<X>ArmorPiercing": "Igstrel Needles (Rifle <X>, Armor-Piercing)",
+"NizshiyIgstrel.IgstrelBattery<Capacity>": "Igstrel Battery (<Capacity>)",
+"NizshiyIgstrel.IgstrelBody<Name>": "Igstrel Body (<Name text>)",
+
+// ---------- IG_UI.json: мод, ветка, калибр, корпус ----------
+// RU:
+"IGUI_Igstrel_Mod_<Name>": "<Имя мода>",
+"IGUI_Igstrel_ModDesc_<Name>": "Описание эффекта мода (например: Контур: C -5%%). ВАЖНО: литеральный процент пишите как %%",
+"IGUI_Igstrel_Branch_<Branch>": "<Ветка>",
+"IGUI_Igstrel_Caliber_Rifle<X>": "Винтовочный <X>",
+"IGUI_Igstrel_Body_<Name>": "Корпус: <Имя корпуса>",
+
+// EN:
+"IGUI_Igstrel_Mod_<Name>": "<Name text>",
+"IGUI_Igstrel_ModDesc_<Name>": "Mod effect description (e.g. Coil: C -5%%). NOTE: write literal percent as %%",
+"IGUI_Igstrel_Branch_<Branch>": "<Branch>",
+"IGUI_Igstrel_Caliber_Rifle<X>": "Rifle <X>",
+"IGUI_Igstrel_Body_<Name>": "Body: <Name text>",
+
+// Если добавляете новую причину отказа в логике — добавьте в оба языка:
+"IGUI_Igstrel_Reason_<reason_code>": "<текст причины>",
+"IGUI_Igstrel_Reason_<reason_code>": "<reason text>",
