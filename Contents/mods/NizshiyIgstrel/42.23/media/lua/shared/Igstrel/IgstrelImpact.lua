@@ -18,6 +18,31 @@ IgstrelImpact.SHOT_CONTEXT_KEY = "IgstrelShot"
 IgstrelImpact.TTL_TICKS = 240
 IgstrelImpact.tick = IgstrelImpact.tick or 0
 IgstrelImpact.active = IgstrelImpact.active or {}
+IgstrelImpact.recentParts = IgstrelImpact.recentParts or {}
+
+local function clamp(value, minValue, maxValue)
+    local n = tonumber(value) or minValue
+    if n < minValue then
+        n = minValue
+    end
+    if n > maxValue then
+        n = maxValue
+    end
+    return n
+end
+
+local function targetId(target)
+    if not target or type(target.getID) ~= "function" then
+        return nil
+    end
+    local ok, id = pcall(function()
+        return target:getID()
+    end)
+    if ok then
+        return id
+    end
+    return nil
+end
 
 local function log(message)
     if IgstrelConfig.DEBUG then
@@ -175,6 +200,7 @@ function IgstrelImpact.beginShot(player, weapon, ammoType, state)
     local context = {
         ammoType = tostring(ammoType),
         effects = effects,
+        player = player,
         startedTick = IgstrelImpact.tick,
         hitTargets = {},
         hitCount = 0,
@@ -241,6 +267,199 @@ function IgstrelImpact.endShot(player, weapon, reason)
         .. " hits=" .. tostring(context.hitCount or 0))
 end
 
+-- ============================ Armor ============================
+
+local function sandboxArmorSettings()
+    local factor = 1
+    local maxDefense = 100
+    if SandboxOptions ~= nil then
+        local okOptions, options = pcall(function()
+            if SandboxOptions.instance ~= nil then
+                return SandboxOptions.instance
+            end
+            if type(SandboxOptions.getInstance) == "function" then
+                return SandboxOptions.getInstance()
+            end
+            return nil
+        end)
+        if okOptions and options ~= nil then
+            local okLore, lore = pcall(function()
+                return options.lore
+            end)
+            if okLore and lore ~= nil then
+                pcall(function()
+                    if lore.zombiesArmorFactor ~= nil then
+                        factor = tonumber(lore.zombiesArmorFactor:getValue()) or factor
+                    end
+                end)
+                pcall(function()
+                    if lore.zombiesMaxDefense ~= nil then
+                        maxDefense = tonumber(lore.zombiesMaxDefense:getValue()) or maxDefense
+                    end
+                end)
+            end
+        end
+    end
+    return factor, clamp(maxDefense, 0, 100)
+end
+
+local function bodyPartIndexFor(target)
+    local id = targetId(target)
+    if id ~= nil then
+        local entry = IgstrelImpact.recentParts[id]
+        if type(entry) == "table" and IgstrelImpact.tick - (tonumber(entry.tick) or 0) <= 5 then
+            return entry.index
+        end
+    end
+    -- Fallback: try the target's last hit part field.
+    local okPart, part = pcall(function()
+        return target.lastHitPart
+    end)
+    if okPart and part ~= nil and BodyPartType ~= nil then
+        local okIndex, index = pcall(function()
+            return BodyPartType.ToIndex(part)
+        end)
+        if okIndex and type(index) == "number" then
+            return index
+        end
+    end
+    if BodyPartType ~= nil and BodyPartType.Torso_Upper ~= nil then
+        local okIndex, index = pcall(function()
+            return BodyPartType.ToIndex(BodyPartType.Torso_Upper)
+        end)
+        if okIndex and type(index) == "number" then
+            return index
+        end
+    end
+    return nil
+end
+
+-- Effective armor of the target at the hit body part, 0..100,
+-- following vanilla calculateTotalDefense() for ranged attacks.
+function IgstrelImpact.getTargetArmor(target, bodyPartIndex)
+    if not target or bodyPartIndex == nil then
+        return 0
+    end
+    if type(target.getBodyPartClothingDefense) ~= "function" then
+        return 0
+    end
+    local okA, defenseA = pcall(function()
+        return target:getBodyPartClothingDefense(bodyPartIndex, false, true)
+    end)
+    local okB, defenseB = pcall(function()
+        return target:getBodyPartClothingDefense(bodyPartIndex, true, true)
+    end)
+    local armor = 0
+    if okA then
+        armor = armor + (tonumber(defenseA) or 0) * 0.5
+    end
+    if okB then
+        armor = armor + (tonumber(defenseB) or 0)
+    end
+    if armor <= 0 then
+        return 0
+    end
+    local factor, maxDefense = sandboxArmorSettings()
+    armor = armor * factor
+    if armor > maxDefense then
+        armor = maxDefense
+    end
+    return clamp(armor, 0, 100)
+end
+
+-- OnHitZombie handler: remembers the body part for the upcoming hit.
+function IgstrelImpact.onHitZombie(zombie, wielder, bodyPart, weapon)
+    if isClient() or not zombie or not weapon then
+        return
+    end
+    if not IgstrelImpact.getContext(weapon) then
+        return
+    end
+    local id = targetId(zombie)
+    if id == nil or bodyPart == nil or BodyPartType == nil then
+        return
+    end
+    local okIndex, index = pcall(function()
+        return BodyPartType.ToIndex(bodyPart)
+    end)
+    if okIndex and type(index) == "number" then
+        IgstrelImpact.recentParts[id] = {
+            index = index,
+            tick = IgstrelImpact.tick,
+        }
+    end
+end
+
+-- Applies armor ignore and armor damage scale by adding the missing damage
+-- before vanilla's own armor reduction/hit consequences run.
+--   armorEff = armor * (1 - armorIgnorePercent / 100)
+--   desired  = damage * (1 - armorEff/100) * (1 + (scale - 1) * (1 - armorEff/100))
+--   vanilla  = damage * (1 - armor/100)
+function IgstrelImpact.applyArmorEffects(context, target, damage)
+    local effects = context and context.effects or nil
+    if not effects or not target then
+        return 0
+    end
+    local ignore = clamp(effects.armorIgnorePercent, 0, 100)
+    local scale = tonumber(effects.armorDamageScale) or 1
+    if ignore <= 0 and math.abs(scale - 1) < 0.0001 then
+        return 0
+    end
+    local raw = tonumber(damage) or 0
+    if raw <= 0 then
+        return 0
+    end
+    local partIndex = bodyPartIndexFor(target)
+    local armor = IgstrelImpact.getTargetArmor(target, partIndex)
+    local armorEff = armor * (1 - ignore / 100)
+    local remaining = 1 - armorEff / 100
+    local desired = raw * remaining * (1 + (scale - 1) * remaining)
+    local vanilla = raw * (1 - armor / 100)
+    local extra = desired - vanilla
+    if extra <= 0.0001 then
+        log("impact armor weapon=" .. tostring(context.ammoType)
+            .. " armor=" .. string.format("%.1f", armor)
+            .. " armorEff=" .. string.format("%.1f", armorEff)
+            .. " scale=" .. tostring(scale)
+            .. " raw=" .. string.format("%.2f", raw)
+            .. " desired=" .. string.format("%.2f", desired)
+            .. " extra=0")
+        return 0
+    end
+    local dead = false
+    if type(target.isDead) == "function" then
+        local okDead, value = pcall(function()
+            return target:isDead()
+        end)
+        dead = okDead and value == true
+    end
+    if dead then
+        return 0
+    end
+    local applied = false
+    if CombatManager ~= nil and type(CombatManager.getInstance) == "function" then
+        local ok, value = pcall(function()
+            CombatManager.getInstance():applyDamage(target, extra)
+        end)
+        applied = ok
+    end
+    if not applied and type(target.applyDamage) == "function" then
+        local ok = pcall(function()
+            target:applyDamage(extra)
+        end)
+        applied = ok
+    end
+    log("impact armor weapon=" .. tostring(context.ammoType)
+        .. " armor=" .. string.format("%.1f", armor)
+        .. " armorEff=" .. string.format("%.1f", armorEff)
+        .. " scale=" .. tostring(scale)
+        .. " raw=" .. string.format("%.2f", raw)
+        .. " desired=" .. string.format("%.2f", desired)
+        .. " extra=" .. string.format("%.2f", extra)
+        .. " applied=" .. tostring(applied))
+    return extra
+end
+
 -- OnWeaponHitCharacter handler (server/SP).
 function IgstrelImpact.onHit(attacker, target, weapon, damage)
     if isClient() then
@@ -254,19 +473,16 @@ function IgstrelImpact.onHit(attacker, target, weapon, damage)
         return
     end
     context.hitCount = (context.hitCount or 0) + 1
-    if type(context.hitTargets) == "table" and type(target.getID) == "function" then
-        local ok, targetId = pcall(function()
-            return target:getID()
-        end)
-        if ok and targetId ~= nil then
-            context.hitTargets[targetId] = true
-        end
+    local id = targetId(target)
+    if type(context.hitTargets) == "table" and id ~= nil then
+        context.hitTargets[id] = true
     end
     log("impact hit weapon=" .. tostring(weapon:getFullType())
         .. " ammo=" .. tostring(context.ammoType)
         .. " target=" .. tostring(target)
         .. " damage=" .. tostring(damage)
         .. " hit=" .. tostring(context.hitCount))
+    IgstrelImpact.applyArmorEffects(context, target, damage)
 end
 
 -- OnPlayerAttackFinished handler.

@@ -43,6 +43,15 @@ function IgstrelHooks.install()
         end
     end)
 
+    if Events and Events.OnHitZombie and Events.OnHitZombie.Add then
+        Events.OnHitZombie.Add(function(zombie, wielder, bodyPart, weapon)
+            if IgstrelState.isWeapon(weapon) and IgstrelImpact ~= nil
+                and type(IgstrelImpact.onHitZombie) == "function" then
+                IgstrelImpact.onHitZombie(zombie, wielder, bodyPart, weapon)
+            end
+        end)
+    end
+
     if Events and Events.OnWeaponHitCharacter and Events.OnWeaponHitCharacter.Add then
         Events.OnWeaponHitCharacter.Add(function(attacker, target, weapon, damage)
             if IgstrelState.isWeapon(weapon) then
