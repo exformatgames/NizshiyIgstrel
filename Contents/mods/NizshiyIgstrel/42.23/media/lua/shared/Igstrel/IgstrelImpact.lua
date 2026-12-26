@@ -199,6 +199,7 @@ function IgstrelImpact.beginShot(player, weapon, ammoType, state)
     end
     local context = {
         ammoType = tostring(ammoType),
+        caliberId = state.caliberId,
         effects = effects,
         player = player,
         startedTick = IgstrelImpact.tick,
@@ -460,6 +461,186 @@ function IgstrelImpact.applyArmorEffects(context, target, damage)
     return extra
 end
 
+-- ============================ Ignition ============================
+
+local function targetSquare(target)
+    if not target then
+        return nil
+    end
+    local methods = { "getSquare", "getCurrentSquare" }
+    for _, method in ipairs(methods) do
+        if type(target[method]) == "function" then
+            local ok, square = pcall(function()
+                return target[method](target)
+            end)
+            if ok and square ~= nil then
+                return square
+            end
+        end
+    end
+    return nil
+end
+
+local function startGroundFire(target)
+    local square = targetSquare(target)
+    if not square or IsoFireManager == nil or type(IsoFireManager.StartFire) ~= "function" then
+        return false
+    end
+    local cell = nil
+    if type(square.getCell) == "function" then
+        local ok, value = pcall(function()
+            return square:getCell()
+        end)
+        if ok then
+            cell = value
+        end
+    end
+    if not cell and type(getCell) == "function" then
+        local ok, value = pcall(getCell)
+        if ok then
+            cell = value
+        end
+    end
+    if not cell then
+        return false
+    end
+    local ok = pcall(function()
+        IsoFireManager.StartFire(cell, square, false, 100, 250)
+    end)
+    return ok
+end
+
+-- Applies igniteChance / ignitePartBurn / groundFireChance to a hit target.
+function IgstrelImpact.applyIgnition(context, target)
+    local effects = context and context.effects or nil
+    if not effects or not target or isClient() then
+        return
+    end
+    local igniteChance = tonumber(effects.igniteChance) or 0
+    if igniteChance > 0 and IgstrelImpact.rollChance(igniteChance) then
+        local already = false
+        if type(target.isOnFire) == "function" then
+            local ok, value = pcall(function()
+                return target:isOnFire()
+            end)
+            already = ok and value == true
+        end
+        if not already then
+            local lit = false
+            if type(target.SetOnFire) == "function" then
+                lit = pcall(function()
+                    target:SetOnFire()
+                end)
+            elseif type(target.setOnFire) == "function" then
+                lit = pcall(function()
+                    target:setOnFire(true)
+                end)
+            end
+            log("impact ignite ammo=" .. tostring(context.ammoType)
+                .. " target=" .. tostring(target)
+                .. " lit=" .. tostring(lit))
+        end
+        if effects.ignitePartBurn and target.getBodyDamage ~= nil and BodyPartType ~= nil then
+            local partIndex = bodyPartIndexFor(target)
+            if partIndex ~= nil then
+                pcall(function()
+                    local part = target:getBodyDamage():getBodyPart(BodyPartType.FromIndex(partIndex))
+                    if part ~= nil and type(part.setBurned) == "function" then
+                        part:setBurned()
+                    end
+                end)
+            end
+        end
+    end
+    local groundChance = tonumber(effects.groundFireChance) or 0
+    if groundChance > 0 and IgstrelImpact.rollChance(groundChance) then
+        local started = startGroundFire(target)
+        log("impact groundFire ammo=" .. tostring(context.ammoType)
+            .. " target=" .. tostring(target)
+            .. " started=" .. tostring(started))
+    end
+end
+
+-- ============================ Sticking ============================
+
+local function createItemInInventory(player, itemType)
+    if not player or not itemType then
+        return nil
+    end
+    local okInv, inventory = pcall(function()
+        return player:getInventory()
+    end)
+    if not okInv or not inventory then
+        return nil
+    end
+    local okAdd, item = pcall(function()
+        return inventory:AddItem(itemType)
+    end)
+    if not okAdd or not item then
+        return nil
+    end
+    pcall(function()
+        inventory:Remove(item)
+    end)
+    return item
+end
+
+-- Queues a surviving stuck round for the corpse loot (zombies only).
+function IgstrelImpact.addStuckRound(target, player, caliberId, ammoType)
+    if not target or isClient() then
+        return false
+    end
+    if type(target.isZombie) == "function" then
+        local okZ, isZ = pcall(function()
+            return target:isZombie()
+        end)
+        if not okZ or not isZ then
+            return false
+        end
+    end
+    if type(target.addItemToSpawnAtDeath) ~= "function" then
+        return false
+    end
+    local itemType = IgstrelAmmo.getItemType(caliberId, ammoType)
+    if not itemType then
+        return false
+    end
+    local item = createItemInInventory(player, itemType)
+    if not item then
+        return false
+    end
+    local ok = pcall(function()
+        target:addItemToSpawnAtDeath(item)
+    end)
+    return ok
+end
+
+-- Applies stickChance / stickSurviveChance to a hit target.
+function IgstrelImpact.applyStick(context, target, player)
+    local effects = context and context.effects or nil
+    if not effects or not target or isClient() then
+        return
+    end
+    local stickChance = tonumber(effects.stickChance) or 0
+    if stickChance <= 0 then
+        return
+    end
+    if not IgstrelImpact.rollChance(stickChance) then
+        return
+    end
+    local surviveChance = tonumber(effects.stickSurviveChance) or 0
+    local survived = surviveChance > 0 and IgstrelImpact.rollChance(surviveChance)
+    local looted = false
+    if survived then
+        looted = IgstrelImpact.addStuckRound(target, player or context.player,
+            context.caliberId, context.ammoType)
+    end
+    log("impact stick ammo=" .. tostring(context.ammoType)
+        .. " target=" .. tostring(target)
+        .. " survive=" .. tostring(survived)
+        .. " loot=" .. tostring(looted))
+end
+
 -- OnWeaponHitCharacter handler (server/SP).
 function IgstrelImpact.onHit(attacker, target, weapon, damage)
     if isClient() then
@@ -483,6 +664,8 @@ function IgstrelImpact.onHit(attacker, target, weapon, damage)
         .. " damage=" .. tostring(damage)
         .. " hit=" .. tostring(context.hitCount))
     IgstrelImpact.applyArmorEffects(context, target, damage)
+    IgstrelImpact.applyIgnition(context, target)
+    IgstrelImpact.applyStick(context, target, attacker or context.player)
 end
 
 -- OnPlayerAttackFinished handler.
