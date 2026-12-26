@@ -1,0 +1,9 @@
+name=Базовый набор модов.
+id=IgstrelBaseMods
+author=exformat
+modversion=0.1.0
+versionMin=42.23.0
+description=Набор базовых модов для игстрелов всех типов.
+description=A set of basic mods for all types of igstrels.
+require=NizshiyIgstrel
+poster=poster.png

@@ -1,0 +1,83 @@
+{
+  "manifestVersion": 1,
+  "generator": "igstrel-pack",
+  "generatorVersion": "0.1.0",
+  "packId": "IgstrelBaseMods",
+  "files": [
+    {
+      "path": "42.23/media/lua/server/Items/IgstrelBaseMods_Distributions.lua",
+      "sha256": "1ef24ca6d9f5ad1f83c73fef8b49245645f7182fb2c3f978b3e086974f304d48",
+      "size": 805
+    },
+    {
+      "path": "42.23/media/lua/shared/IgstrelPacks/IgstrelBaseMods.lua",
+      "sha256": "dd284ae134fa5efe920b6ce28113d0e31ed102da96308fe457e8943959eaca37",
+      "size": 8054
+    },
+    {
+      "path": "42.23/media/lua/shared/Translate/EN/IG_UI.json",
+      "sha256": "cb5e05068cc0fa9e972ef1c700fac58aacd9d281d3f90247d8c3c297d3467fe1",
+      "size": 1167
+    },
+    {
+      "path": "42.23/media/lua/shared/Translate/EN/ItemName.json",
+      "sha256": "c33b59c085c84992ec10fd52797c5d627c6a07514250fe958fe55ebfc0a6ef89",
+      "size": 447
+    },
+    {
+      "path": "42.23/media/lua/shared/Translate/RU/IG_UI.json",
+      "sha256": "3f48a776fded6cf9784fd770b170f8d0a5cf806fe4f6698b77135f1898c04658",
+      "size": 1437
+    },
+    {
+      "path": "42.23/media/lua/shared/Translate/RU/ItemName.json",
+      "sha256": "94b21de243271a5d00715ec7df0c6138b49c2a3cc9e87489f59a96a28dcfbe2a",
+      "size": 573
+    },
+    {
+      "path": "42.23/media/scripts/IgstrelBaseMods_items.txt",
+      "sha256": "9bd5fe8dc89c1a9b2b43d0415dd0cafeb28842a7c20008a5927128e30d900c28",
+      "size": 1833
+    },
+    {
+      "path": "42.23/mod.info",
+      "sha256": "75ebbd0eb8e7011070d9047f46bdf2489bb93f99e0ac8c16165a85016c0f3903",
+      "size": 310
+    },
+    {
+      "path": "42.23/poster.png",
+      "sha256": "768d882c86a7f48076578f605fecb946f863b032a4c66d24685a1aab7459ec10",
+      "size": 10258
+    },
+    {
+      "path": "common/media/textures/Item_IgstrelBaseModsModDmg10.png",
+      "sha256": "e6bd8f2f3b913341dd67c8dadb8dcb367ac3c2e1a4611f6c8f2ef95607b84caa",
+      "size": 367
+    },
+    {
+      "path": "common/media/textures/Item_IgstrelBaseModsModDmg15.png",
+      "sha256": "cc3715d992179cde810f9eef7b3a2e32526f213d57f7654315232b84dfef8ce1",
+      "size": 358
+    },
+    {
+      "path": "common/media/textures/Item_IgstrelBaseModsModDmg15Leg.png",
+      "sha256": "e6bd8f2f3b913341dd67c8dadb8dcb367ac3c2e1a4611f6c8f2ef95607b84caa",
+      "size": 367
+    },
+    {
+      "path": "common/media/textures/Item_IgstrelBaseModsModDmg20.png",
+      "sha256": "aa61f1bcf051a7d187a381e447c6fe1c1e9870df7b4fbfd889e0f68bad07d3a2",
+      "size": 354
+    },
+    {
+      "path": "common/media/textures/Item_IgstrelBaseModsModDmg25Leg.png",
+      "sha256": "3cad2a0ed28a3824d21664a812bc941b83565f9b58ccfb823d5b297b3bb9b0f4",
+      "size": 360
+    },
+    {
+      "path": "common/media/textures/Item_IgstrelBaseModsModDmg30.png",
+      "sha256": "3cad2a0ed28a3824d21664a812bc941b83565f9b58ccfb823d5b297b3bb9b0f4",
+      "size": 360
+    }
+  ]
+}
