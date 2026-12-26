@@ -5,6 +5,8 @@
  * - no framework, no build step: Node http + static ES modules from ./public;
  * - reads/writes only the opened pack.json (and reads icons from the pack dir
  *   or the bundled assets/icons library);
+ * - the only outbound requests are the keyless translation providers used by
+ *   POST /api/translate (only when the user asks for a translation suggestion);
  * - validation and compilation go through the same core as the CLI.
  */
 
@@ -31,6 +33,7 @@ import { readBaseFacts } from "../cli/base.js";
 import { createAssetReader, findDefaultOutDir } from "../cli/io.js";
 import { applyRebuildPlan, planRebuild, summarizePlan } from "../cli/sync.js";
 import { BASE_CONTRACT } from "../core/base-contract.js";
+import { createTranslator } from "./translate.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const publicDir = path.join(here, "public");
@@ -382,6 +385,11 @@ export function createUiServer(options = {}) {
     let context = { packFile };
     const outOverride = options.outDir ? path.resolve(options.outDir) : null;
     const baseFacts = loadBaseFactsIfPossible();
+    const translator = createTranslator({
+        fetchImpl: typeof options.translateFetch === "function" ? options.translateFetch : undefined,
+        providers: Array.isArray(options.translateProviders) ? options.translateProviders : undefined,
+        timeoutMs: options.translateTimeoutMs,
+    });
 
     function activeFile() {
         return packFile;
@@ -722,6 +730,37 @@ export function createUiServer(options = {}) {
                     return sendJson(res, 500, { ok: false, error: `Не удалось скопировать иконку: ${cause.message}` });
                 }
                 return sendJson(res, 200, { ok: true, file: `icons/${targetName}` });
+            }
+
+            if (pathname === "/api/translate" && req.method === "POST") {
+                let body;
+                try {
+                    body = await readJsonBody(req);
+                } catch (cause) {
+                    return sendJson(res, 400, { ok: false, error: cause.message });
+                }
+                try {
+                    const result = await translator.translate({
+                        text: body?.text,
+                        from: body?.from,
+                        to: body?.to,
+                    });
+                    return sendJson(res, 200, {
+                        ok: true,
+                        translation: result.translation,
+                        provider: result.provider,
+                        from: result.from,
+                        to: result.to,
+                    });
+                } catch (cause) {
+                    if (cause?.code === "invalid_request" || cause?.code === "too_long") {
+                        return sendJson(res, 400, { ok: false, error: cause.message });
+                    }
+                    return sendJson(res, 502, {
+                        ok: false,
+                        error: "Переводчик недоступен: нет сети или закончился бесплатный лимит. Попробуйте позже.",
+                    });
+                }
             }
 
             if (pathname === "/api/validate" && req.method === "POST") {

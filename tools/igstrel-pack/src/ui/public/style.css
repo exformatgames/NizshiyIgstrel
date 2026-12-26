@@ -494,3 +494,48 @@ code, pre { font-family: var(--mono); }
 .ammo-effect-control input[type="number"],
 .ammo-effect-control input[type="text"] { width: 110px; max-width: 110px; box-sizing: border-box; }
 .ammo-effect-state { white-space: nowrap; }
+
+/* ---- autotranslation suggestions ---- */
+.translate-label-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+}
+.translate-btn {
+    padding: 1px 7px;
+    font-size: 11px;
+    line-height: 1.5;
+    border-radius: 5px;
+    color: #1d4ed8;
+    background: #eff6ff;
+    border-color: #bfdbfe;
+    white-space: nowrap;
+}
+.translate-btn:hover { background: #dbeafe; }
+.translate-btn:disabled { opacity: 0.45; cursor: default; }
+.translate-btn-pack { align-self: flex-end; margin-top: -4px; }
+.translate-suggestion {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-top: 4px;
+    padding: 5px 7px;
+    border: 1px solid #bfdbfe;
+    border-radius: 6px;
+    background: #eff6ff;
+    font-size: 12px;
+}
+.translate-suggestion-label { color: var(--muted); white-space: nowrap; }
+.translate-suggestion-text { flex: 1 1 100%; color: var(--text); word-break: break-word; }
+.translate-suggestion .translate-apply {
+    padding: 2px 8px;
+    font-size: 11px;
+    color: #fff;
+    background: var(--accent);
+    border-color: var(--accent);
+}
+.translate-suggestion .translate-apply:hover { background: var(--accent-dark); }
+.translate-dismiss { padding: 1px 6px; font-size: 13px; line-height: 1.2; }
+.translate-suggestion-error { color: var(--danger); }

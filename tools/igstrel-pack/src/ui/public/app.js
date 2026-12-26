@@ -58,6 +58,9 @@ const state = {
     previewPath: null,
 };
 
+let packTranslation = null;
+let localizedTranslationPairs = [];
+
 const LOCALE_PARENTS = new Set(["name", "desc", "description", "nameTemplate"]);
 const LABELS = {
     name: "Название",
@@ -1339,6 +1342,190 @@ function renderGrantsField(container, { key, value, path, descriptor, onChange }
     container.append(group);
 }
 
+/* ------------------------- autotranslation (free) ------------------------- */
+
+const TRANSLATE_DEBOUNCE_MS = 650;
+let editorRenderSeq = 0;
+
+/**
+ * Wires RU/EN controls as a translation pair:
+ * - typing into one field (with the other still empty) requests a translation
+ *   after a short debounce and offers it as a suggestion under the empty field;
+ * - the small `RU→EN` / `EN→RU` button requests a suggestion on demand even
+ *   when the target already has text (applying it replaces the text);
+ * - nothing is written into the model until the user clicks the suggestion.
+ */
+function attachTranslationPair({ controls, hosts, buttons, onApplied, isActive }) {
+    const languages = ["ru", "en"];
+    const otherOf = (lang) => (lang === "ru" ? "en" : "ru");
+    const targets = { ru: null, en: null };
+    const updateButtons = () => {
+        for (const lang of languages) {
+            const button = buttons?.[lang];
+            if (!button) continue;
+            const source = controls?.[otherOf(lang)]?.value?.trim() ?? "";
+            button.disabled = source === "";
+        }
+    };
+    for (const lang of languages) {
+        targets[lang] = { seq: 0, timer: null, suggestion: null, dismissedFor: null };
+    }
+    const hideSuggestion = (lang) => {
+        const state = targets[lang];
+        if (!state) return;
+        state.suggestion = null;
+        const host = hosts?.[lang];
+        if (host) {
+            host.classList.add("hidden");
+            host.innerHTML = "";
+        }
+    };
+    const cancel = (lang) => {
+        const state = targets[lang];
+        if (!state) return;
+        state.seq += 1;
+        clearTimeout(state.timer);
+        state.timer = null;
+    };
+    const showError = (lang, message) => {
+        const host = hosts?.[lang];
+        if (!host) return;
+        hideSuggestion(lang);
+        const note = document.createElement("span");
+        note.className = "translate-suggestion-error";
+        note.textContent = message || "Переводчик недоступен.";
+        host.append(note);
+        host.classList.remove("hidden");
+    };
+    const showSuggestion = (lang, translation, sourceText) => {
+        const host = hosts?.[lang];
+        const target = controls?.[lang];
+        const state = targets[lang];
+        if (!host || !target || !state) return;
+        hideSuggestion(lang);
+        host.innerHTML = "";
+        state.suggestion = { translation, sourceText };
+        const label = document.createElement("span");
+        label.className = "translate-suggestion-label";
+        label.textContent = `Перевод ${lang.toUpperCase()}:`;
+        const text = document.createElement("span");
+        text.className = "translate-suggestion-text";
+        text.textContent = translation;
+        const apply = document.createElement("button");
+        apply.type = "button";
+        apply.className = "translate-apply";
+        apply.title = "Подставить перевод в поле";
+        apply.textContent = target.value.trim() === "" ? "Вставить" : "Заменить";
+        apply.addEventListener("click", () => {
+            target.value = translation;
+            hideSuggestion(lang);
+            updateButtons();
+            onApplied?.(lang, translation);
+        });
+        const dismiss = document.createElement("button");
+        dismiss.type = "button";
+        dismiss.className = "translate-dismiss";
+        dismiss.title = "Скрыть подсказку";
+        dismiss.textContent = "×";
+        dismiss.addEventListener("click", () => {
+            state.dismissedFor = sourceText;
+            hideSuggestion(lang);
+        });
+        host.append(label, text, apply, dismiss);
+        host.classList.remove("hidden");
+    };
+    const request = async (lang, { force = false } = {}) => {
+        const state = targets[lang];
+        const sourceLang = otherOf(lang);
+        const sourceControl = controls?.[sourceLang];
+        const targetControl = controls?.[lang];
+        if (!state || !sourceControl || !targetControl) return;
+        const sourceText = sourceControl.value.trim();
+        const targetText = targetControl.value.trim();
+        if (sourceText === "") {
+            cancel(lang);
+            hideSuggestion(lang);
+            return;
+        }
+        if (force) {
+            state.dismissedFor = null;
+        } else if (targetText !== "" || state.dismissedFor === sourceText) {
+            return;
+        }
+        cancel(lang);
+        const seq = state.seq;
+        try {
+            const payload = await api("POST", "/api/translate", { text: sourceText, from: sourceLang, to: lang });
+            if (seq !== state.seq || (typeof isActive === "function" && !isActive())) return;
+            if (sourceControl.value.trim() !== sourceText) return;
+            if (!force && targetControl.value.trim() !== "") return;
+            const translation = typeof payload?.translation === "string" ? payload.translation.trim() : "";
+            if (translation === "" || translation === targetControl.value.trim()) {
+                hideSuggestion(lang);
+                return;
+            }
+            showSuggestion(lang, translation, sourceText);
+        } catch (error) {
+            if (seq !== state.seq || (typeof isActive === "function" && !isActive())) return;
+            // Automatic suggestions fail silently (offline / free quota);
+            // an explicit click explains why nothing appeared.
+            if (force) {
+                showError(lang, error?.message);
+            }
+        }
+    };
+    const schedule = (lang) => {
+        const state = targets[lang];
+        cancel(lang);
+        hideSuggestion(lang);
+        const sourceText = controls?.[otherOf(lang)]?.value?.trim() ?? "";
+        if (sourceText === "" || (controls?.[lang]?.value?.trim() ?? "") !== "") return;
+        if (state.dismissedFor === sourceText) return;
+        state.timer = setTimeout(() => {
+            state.timer = null;
+            request(lang);
+        }, TRANSLATE_DEBOUNCE_MS);
+    };
+    for (const lang of languages) {
+        const control = controls?.[lang];
+        if (!control) continue;
+        control.addEventListener("input", () => {
+            cancel(lang);
+            hideSuggestion(lang);
+            const opposite = otherOf(lang);
+            cancel(opposite);
+            hideSuggestion(opposite);
+            if (targets[opposite]) targets[opposite].dismissedFor = null;
+            updateButtons();
+            schedule(opposite);
+        });
+        const button = buttons?.[lang];
+        if (button) {
+            button.addEventListener("click", () => {
+                cancel(lang);
+                request(lang, { force: true });
+            });
+        }
+    }
+    updateButtons();
+    return {
+        reset() {
+            for (const lang of languages) {
+                cancel(lang);
+                hideSuggestion(lang);
+                targets[lang].dismissedFor = null;
+            }
+            updateButtons();
+        },
+        dispose() {
+            for (const lang of languages) {
+                cancel(lang);
+                hideSuggestion(lang);
+            }
+        },
+    };
+}
+
 function renderLocalizedField(container, { key, value, path, descriptor, onChange }) {
     const group = document.createElement("div");
     group.className = "span2 localized-group";
@@ -1346,43 +1533,61 @@ function renderLocalizedField(container, { key, value, path, descriptor, onChang
     caption.className = "group-caption";
     caption.textContent = descriptor?.required ? `${descriptor?.label || LABELS[key] || key} *` : (descriptor?.label || LABELS[key] || key);
     group.append(caption);
+    const renderSeq = editorRenderSeq;
     const row = document.createElement("div");
     row.className = "row";
+    const controls = {};
+    const hosts = {};
+    const buttons = {};
+    // Keep the latest value locally: reading the closed-over `value` on every
+    // keystroke would reset the other language back to what it was at render time.
+    let current = value && typeof value === "object" && !Array.isArray(value) ? { ...value } : null;
+    const commit = (language, rawValue) => {
+        const next = current ? { ...current } : { ru: "", en: "" };
+        if (rawValue === "" && !descriptor?.required) {
+            delete next[language];
+        } else {
+            next[language] = rawValue;
+        }
+        current = next;
+        onChange(next);
+    };
     for (const language of ["ru", "en"]) {
         const cell = document.createElement("div");
         cell.className = "field-control";
         cell.dataset.fieldKey = `${path}.${language}`;
+        const labelRow = document.createElement("div");
+        labelRow.className = "translate-label-row";
         const label = document.createElement("span");
         label.className = "field-hint";
         label.textContent = language.toUpperCase();
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "translate-btn";
+        const sourceLabel = language === "ru" ? "EN" : "RU";
+        button.textContent = `${sourceLabel}→${language.toUpperCase()}`;
+        button.title = `Перевести из ${sourceLabel} в ${language.toUpperCase()}`;
+        labelRow.append(label, button);
         const input = document.createElement("input");
         input.type = "text";
         input.spellcheck = false;
         input.value = value?.[language] ?? "";
-        cell.append(label, input);
-        cell.__input = input;
-        cell.__language = language;
+        const host = document.createElement("div");
+        host.className = "translate-suggestion hidden";
+        cell.append(labelRow, input, host);
+        input.addEventListener("input", () => commit(language, input.value));
+        controls[language] = input;
+        hosts[language] = host;
+        buttons[language] = button;
         row.append(cell);
     }
-    // Keep the latest value locally: reading the closed-over `value` on every
-    // keystroke would reset the other language back to what it was at render time.
-    // The cell nodes are plain arrays so the code also works in DOM-less tests.
-    let current = value && typeof value === "object" && !Array.isArray(value) ? { ...value } : null;
-    for (const cell of row.children) {
-        const input = cell.__input;
-        const language = cell.__language;
-        if (!input) continue;
-        input.addEventListener("input", () => {
-            const next = current ? { ...current } : { ru: "", en: "" };
-            if (input.value === "" && !descriptor?.required) {
-                delete next[language];
-            } else {
-                next[language] = input.value;
-            }
-            current = next;
-            onChange(next);
-        });
-    }
+    localizedTranslationPairs.push(attachTranslationPair({
+        controls,
+        hosts,
+        buttons,
+        onApplied: (language, text) => commit(language, text),
+        isActive: () => renderSeq === editorRenderSeq,
+    }));
     group.append(row);
     container.append(group);
 }
@@ -1848,6 +2053,8 @@ function renderPackPanel() {
     $("packDescEn").value = pack.description?.en ?? "";
     $("packAuthor").value = pack.author ?? "";
     $("packVersion").value = pack.version ?? "";
+    packTranslation?.name.reset();
+    packTranslation?.description.reset();
     renderPrefixesPanel();
 }
 
@@ -1954,6 +2161,28 @@ function bindPackPanel() {
         if (value === "" && state.pack.pack.description === undefined) return;
         ensureLocalized(state.pack.pack, "description").en = value;
     });
+    packTranslation = {
+        name: attachTranslationPair({
+            controls: { ru: $("packNameRu"), en: $("packNameEn") },
+            hosts: { ru: $("packNameRuSuggestion"), en: $("packNameEnSuggestion") },
+            buttons: { ru: $("packNameRuTranslate"), en: $("packNameEnTranslate") },
+            onApplied: (language, text) => {
+                if (!state.pack?.pack) return;
+                ensureLocalized(state.pack.pack, "name")[language] = text;
+                changed();
+            },
+        }),
+        description: attachTranslationPair({
+            controls: { ru: $("packDescRu"), en: $("packDescEn") },
+            hosts: { ru: $("packDescRuSuggestion"), en: $("packDescEnSuggestion") },
+            buttons: { ru: $("packDescRuTranslate"), en: $("packDescEnTranslate") },
+            onApplied: (language, text) => {
+                if (!state.pack?.pack) return;
+                ensureLocalized(state.pack.pack, "description")[language] = text;
+                changed();
+            },
+        }),
+    };
     bind("packAuthor", (value) => {
         if (value === "") delete state.pack.pack.author;
         else state.pack.pack.author = value;
@@ -2256,6 +2485,9 @@ function renderSpecialField(container, key, value, path, descriptor, onChange, f
 }
 
 function renderEditor() {
+    editorRenderSeq += 1;
+    for (const pair of localizedTranslationPairs) pair.dispose();
+    localizedTranslationPairs = [];
     const items = state.pack?.items ?? [];
     const item = items[state.selectedIndex];
     $("noSelection").classList.toggle("hidden", item !== undefined);
