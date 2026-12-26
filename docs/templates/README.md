@@ -13,6 +13,7 @@
 | `mod_entry.lua` | запись нового мода/навесного | `shared/Igstrel/IgstrelMods.lua` (`ORDER` + `LIST`) |
 | `caliber_entry.lua` | новый калибр (патрон) + мод-калибр | `IgstrelCalibers.lua`, `IgstrelBodies.lua`, `IgstrelMods.lua` |
 | `magazine_entry.lua` | новый магазин (в т.ч. второй магазин того же калибра) | `shared/Igstrel/IgstrelMagazineTypes.lua` (`ORDER` + `LIST`) |
+| `ammo_entry.lua` | новый тип патрона (`extends` + `effects`: урон, броня, поджог, взрыв…) | `shared/Igstrel/IgstrelAmmo.lua` (`ORDER` + `TYPES` или `defineType`) |
 | `body_entry.lua` | новый корпус | `IgstrelBodies.lua` |
 | `item_scripts.txt` | скрипты предметов (мод, магазин, патроны, АКБ, корпус, станция) | `42.23/media/scripts/igstrel_items.txt` |
 | `translations.txt` | ключи переводов RU/EN | `shared/Translate/{RU,EN}/ItemName.json` и `IG_UI.json` |
