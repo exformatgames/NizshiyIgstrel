@@ -9,6 +9,7 @@ require "Igstrel/IgstrelEnergy"
 require "Igstrel/IgstrelMagazines"
 require "Igstrel/IgstrelAmmo"
 require "Igstrel/IgstrelStats"
+require "Igstrel/IgstrelImpact"
 
 IgstrelShoot = IgstrelShoot or {}
 
@@ -181,6 +182,11 @@ function IgstrelShoot.performShot(player, weapon)
     end
 
     IgstrelMagazines.advanceCycle(weapon, state, slotType)
+
+    -- Per-shot ammo effect context (temporary weapon modifiers + hit effects).
+    if IgstrelImpact ~= nil and type(IgstrelImpact.beginShot) == "function" then
+        IgstrelImpact.beginShot(player, weapon, ammoType, state)
+    end
 
     local builtin = state.builtInBattery
     local allocationText = {}
