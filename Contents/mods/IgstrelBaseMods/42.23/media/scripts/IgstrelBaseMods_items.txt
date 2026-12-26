@@ -17,6 +17,50 @@ module NizshiyIgstrel
         Tags = base:hasmetal,
     }
 
+    item IgstrelBaseModsModDmg10P
+    {
+        DisplayName = IgstrelBaseModsModDmg10P,
+        DisplayCategory = WeaponPart,
+        ItemType = base:normal,
+        Weight = 0.13,
+        Icon = IgstrelBaseModsModDmg10P,
+        MetalValue = 6.0,
+        Tags = base:hasmetal,
+    }
+
+    item IgstrelBaseModsModDmg10R
+    {
+        DisplayName = IgstrelBaseModsModDmg10R,
+        DisplayCategory = WeaponPart,
+        ItemType = base:normal,
+        Weight = 0.13,
+        Icon = IgstrelBaseModsModDmg10R,
+        MetalValue = 6.0,
+        Tags = base:hasmetal,
+    }
+
+    item IgstrelBaseModsModDmg5P
+    {
+        DisplayName = IgstrelBaseModsModDmg5P,
+        DisplayCategory = WeaponPart,
+        ItemType = base:normal,
+        Weight = 0.13,
+        Icon = IgstrelBaseModsModDmg5P,
+        MetalValue = 6.0,
+        Tags = base:hasmetal,
+    }
+
+    item IgstrelBaseModsModDmg5R
+    {
+        DisplayName = IgstrelBaseModsModDmg5R,
+        DisplayCategory = WeaponPart,
+        ItemType = base:normal,
+        Weight = 0.13,
+        Icon = IgstrelBaseModsModDmg5R,
+        MetalValue = 6.0,
+        Tags = base:hasmetal,
+    }
+
     item IgstrelBaseModsModDmg15
     {
         DisplayName = IgstrelBaseModsModDmg15,
@@ -24,6 +68,28 @@ module NizshiyIgstrel
         ItemType = base:normal,
         Weight = 0.15,
         Icon = IgstrelBaseModsModDmg15,
+        MetalValue = 6.0,
+        Tags = base:hasmetal,
+    }
+
+    item IgstrelBaseModsModDmg15P
+    {
+        DisplayName = IgstrelBaseModsModDmg15P,
+        DisplayCategory = WeaponPart,
+        ItemType = base:normal,
+        Weight = 0.15,
+        Icon = IgstrelBaseModsModDmg15P,
+        MetalValue = 6.0,
+        Tags = base:hasmetal,
+    }
+
+    item IgstrelBaseModsModDmg15R
+    {
+        DisplayName = IgstrelBaseModsModDmg15R,
+        DisplayCategory = WeaponPart,
+        ItemType = base:normal,
+        Weight = 0.15,
+        Icon = IgstrelBaseModsModDmg15R,
         MetalValue = 6.0,
         Tags = base:hasmetal,
     }
@@ -61,6 +127,28 @@ module NizshiyIgstrel
         Tags = base:hasmetal,
     }
 
+    item IgstrelBaseModsModDmg15RLeg
+    {
+        DisplayName = IgstrelBaseModsModDmg15RLeg,
+        DisplayCategory = WeaponPart,
+        ItemType = base:normal,
+        Weight = 0.24,
+        Icon = IgstrelBaseModsModDmg15RLeg,
+        MetalValue = 6.0,
+        Tags = base:hasmetal,
+    }
+
+    item IgstrelBaseModsModDmg15PLeg
+    {
+        DisplayName = IgstrelBaseModsModDmg15PLeg,
+        DisplayCategory = WeaponPart,
+        ItemType = base:normal,
+        Weight = 0.18,
+        Icon = IgstrelBaseModsModDmg15PLeg,
+        MetalValue = 6.0,
+        Tags = base:hasmetal,
+    }
+
     item IgstrelBaseModsModDmg25Leg
     {
         DisplayName = IgstrelBaseModsModDmg25Leg,
@@ -68,6 +156,28 @@ module NizshiyIgstrel
         ItemType = base:normal,
         Weight = 0.3,
         Icon = IgstrelBaseModsModDmg25Leg,
+        MetalValue = 6.0,
+        Tags = base:hasmetal,
+    }
+
+    item IgstrelBaseModsModDmg25PLeg
+    {
+        DisplayName = IgstrelBaseModsModDmg25PLeg,
+        DisplayCategory = WeaponPart,
+        ItemType = base:normal,
+        Weight = 0.3,
+        Icon = IgstrelBaseModsModDmg25PLeg,
+        MetalValue = 6.0,
+        Tags = base:hasmetal,
+    }
+
+    item IgstrelBaseModsModDmg25HLeg
+    {
+        DisplayName = IgstrelBaseModsModDmg25HLeg,
+        DisplayCategory = WeaponPart,
+        ItemType = base:normal,
+        Weight = 0.3,
+        Icon = IgstrelBaseModsModDmg25HLeg,
         MetalValue = 6.0,
         Tags = base:hasmetal,
     }

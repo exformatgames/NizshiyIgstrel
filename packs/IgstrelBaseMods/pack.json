@@ -60,6 +60,160 @@
     },
     {
       "type": "mod",
+      "id": "IgstrelBaseModsModDmg10P",
+      "name": {
+        "ru": "Ускорительный модуль V1.3P",
+        "en": "Accelerator module V1.3P"
+      },
+      "desc": {
+        "ru": "Увеличивает скорость игл.",
+        "en": "Increases needle speed."
+      },
+      "params": {
+        "branch": "emitter",
+        "slotType": "mod",
+        "weight": 0.13,
+        "hotSwap": true,
+        "fieldTool": "screwdriver",
+        "stationPrice": 30,
+        "modifiers": {
+          "damagePercent": 10,
+          "energyPercent": 4,
+          "wearPercent": 5,
+          "noisePercent": 2,
+          "rangePercent": 6,
+          "critChancePercent": 4,
+          "knockdownPercent": 1
+        },
+        "platforms": [
+          "pistol"
+        ]
+      },
+      "price": 230,
+      "loot": [
+        {
+          "container": "ArmyStorageAmmunition",
+          "weight": 3
+        }
+      ]
+    },
+    {
+      "type": "mod",
+      "id": "IgstrelBaseModsModDmg10R",
+      "name": {
+        "ru": "Ускорительный модуль V1.3R",
+        "en": "Accelerator module V1.3R"
+      },
+      "desc": {
+        "ru": "Увеличивает скорость игл.",
+        "en": "Increases needle speed."
+      },
+      "params": {
+        "branch": "emitter",
+        "slotType": "mod",
+        "weight": 0.13,
+        "hotSwap": true,
+        "fieldTool": "screwdriver",
+        "stationPrice": 30,
+        "modifiers": {
+          "damagePercent": 10,
+          "energyPercent": 6,
+          "wearPercent": 6,
+          "noisePercent": 3,
+          "rangePercent": 9,
+          "critChancePercent": 6,
+          "knockdownPercent": 2
+        },
+        "platforms": [
+          "rifle"
+        ]
+      },
+      "price": 230,
+      "loot": [
+        {
+          "container": "ArmyStorageAmmunition",
+          "weight": 3
+        }
+      ]
+    },
+    {
+      "type": "mod",
+      "id": "IgstrelBaseModsModDmg5P",
+      "name": {
+        "ru": "Ускорительный модуль V1P",
+        "en": "Accelerator module V1P"
+      },
+      "desc": {
+        "ru": "Увеличивает скорость игл.",
+        "en": "Increases needle speed."
+      },
+      "params": {
+        "branch": "emitter",
+        "slotType": "mod",
+        "weight": 0.13,
+        "hotSwap": true,
+        "fieldTool": "screwdriver",
+        "stationPrice": 20,
+        "modifiers": {
+          "damagePercent": 5,
+          "energyPercent": 3,
+          "wearPercent": 2,
+          "noisePercent": 1,
+          "rangePercent": 3,
+          "critChancePercent": 2
+        },
+        "platforms": [
+          "pistol"
+        ]
+      },
+      "price": 180,
+      "loot": [
+        {
+          "container": "ArmyStorageAmmunition",
+          "weight": 3
+        }
+      ]
+    },
+    {
+      "type": "mod",
+      "id": "IgstrelBaseModsModDmg5R",
+      "name": {
+        "ru": "Ускорительный модуль V1R",
+        "en": "Accelerator module V1R"
+      },
+      "desc": {
+        "ru": "Увеличивает скорость игл.",
+        "en": "Increases needle speed."
+      },
+      "params": {
+        "branch": "emitter",
+        "slotType": "mod",
+        "weight": 0.13,
+        "hotSwap": true,
+        "fieldTool": "screwdriver",
+        "stationPrice": 20,
+        "modifiers": {
+          "damagePercent": 5,
+          "energyPercent": 4,
+          "wearPercent": 3,
+          "noisePercent": 3,
+          "rangePercent": 6,
+          "critChancePercent": 3
+        },
+        "platforms": [
+          "rifle"
+        ]
+      },
+      "price": 180,
+      "loot": [
+        {
+          "container": "ArmyStorageAmmunition",
+          "weight": 3
+        }
+      ]
+    },
+    {
+      "type": "mod",
       "id": "IgstrelBaseModsModDmg15",
       "name": {
         "ru": "Ускорительный модуль V1.4",
@@ -86,7 +240,85 @@
           "knockdownPercent": 2
         }
       },
-      "price": 397,
+      "price": 400,
+      "loot": [
+        {
+          "container": "ArmyStorageAmmunition",
+          "weight": 2
+        }
+      ]
+    },
+    {
+      "type": "mod",
+      "id": "IgstrelBaseModsModDmg15P",
+      "name": {
+        "ru": "Ускорительный модуль V1.4P",
+        "en": "Accelerator module V1.4P"
+      },
+      "desc": {
+        "ru": "Увеличивает скорость игл.",
+        "en": "Increases needle speed."
+      },
+      "params": {
+        "branch": "emitter",
+        "slotType": "mod",
+        "weight": 0.15,
+        "hotSwap": true,
+        "fieldTool": "screwdriver",
+        "stationPrice": 30,
+        "modifiers": {
+          "damagePercent": 15,
+          "energyPercent": 7,
+          "wearPercent": 7,
+          "noisePercent": 3,
+          "rangePercent": 7,
+          "critChancePercent": 5,
+          "critDamagePercent": 2
+        },
+        "platforms": [
+          "pistol"
+        ]
+      },
+      "price": 400,
+      "loot": [
+        {
+          "container": "ArmyStorageAmmunition",
+          "weight": 2
+        }
+      ]
+    },
+    {
+      "type": "mod",
+      "id": "IgstrelBaseModsModDmg15R",
+      "name": {
+        "ru": "Ускорительный модуль V1.4R",
+        "en": "Accelerator module V1.4R"
+      },
+      "desc": {
+        "ru": "Увеличивает скорость игл.",
+        "en": "Increases needle speed."
+      },
+      "params": {
+        "branch": "emitter",
+        "slotType": "mod",
+        "weight": 0.15,
+        "hotSwap": true,
+        "fieldTool": "screwdriver",
+        "stationPrice": 30,
+        "modifiers": {
+          "damagePercent": 15,
+          "energyPercent": 9,
+          "wearPercent": 8,
+          "noisePercent": 4,
+          "rangePercent": 10,
+          "critChancePercent": 7,
+          "knockdownPercent": 2
+        },
+        "platforms": [
+          "rifle"
+        ]
+      },
+      "price": 400,
       "loot": [
         {
           "container": "ArmyStorageAmmunition",
@@ -198,6 +430,72 @@
     },
     {
       "type": "mod",
+      "id": "IgstrelBaseModsModDmg15RLeg",
+      "name": {
+        "ru": "Ускорительный модуль V2RL",
+        "en": "Accelerator module V2RL"
+      },
+      "desc": {
+        "ru": "Увеличивает скорость игл.",
+        "en": "Increases needle speed."
+      },
+      "params": {
+        "branch": "emitter",
+        "slotType": "mod",
+        "weight": 0.24,
+        "hotSwap": false,
+        "fieldTool": "none",
+        "stationPrice": 280,
+        "modifiers": {
+          "energyPercent": 4,
+          "wearPercent": 0,
+          "rangePercent": 15,
+          "critChancePercent": 5,
+          "knockdownPercent": 2,
+          "noisePercent": 4,
+          "damagePercent": 15
+        },
+        "platforms": [
+          "rifle"
+        ]
+      },
+      "price": 1450
+    },
+    {
+      "type": "mod",
+      "id": "IgstrelBaseModsModDmg15PLeg",
+      "name": {
+        "ru": "Ускорительный модуль V2PL",
+        "en": "Accelerator module V2PL"
+      },
+      "desc": {
+        "ru": "Увеличивает скорость игл.",
+        "en": "Increases needle speed."
+      },
+      "params": {
+        "branch": "emitter",
+        "slotType": "mod",
+        "weight": 0.18,
+        "hotSwap": false,
+        "fieldTool": "none",
+        "stationPrice": 260,
+        "modifiers": {
+          "energyPercent": 3,
+          "wearPercent": 2,
+          "rangePercent": 8,
+          "critChancePercent": 8,
+          "knockdownPercent": 1,
+          "noisePercent": 4,
+          "damagePercent": 15
+        },
+        "platforms": [
+          "pistol"
+        ]
+      },
+      "price": 1400
+    },
+    {
+      "type": "mod",
       "id": "IgstrelBaseModsModDmg25Leg",
       "name": {
         "ru": "Ускорительный модуль V2.8L",
@@ -224,6 +522,72 @@
         }
       },
       "price": 2200
+    },
+    {
+      "type": "mod",
+      "id": "IgstrelBaseModsModDmg25PLeg",
+      "name": {
+        "ru": "Ускорительный модуль V2.8PL",
+        "en": "Accelerator module V2.8PL"
+      },
+      "desc": {
+        "ru": "Увеличивает скорость игл.",
+        "en": "Increases needle speed."
+      },
+      "params": {
+        "branch": "emitter",
+        "slotType": "mod",
+        "weight": 0.3,
+        "hotSwap": false,
+        "fieldTool": "screwdriver",
+        "stationPrice": 399,
+        "modifiers": {
+          "energyPercent": 4,
+          "rangePercent": 9,
+          "critChancePercent": 10,
+          "knockdownPercent": 1,
+          "noisePercent": 3,
+          "damagePercent": 25,
+          "critDamagePercent": 3
+        },
+        "platforms": [
+          "pistol"
+        ]
+      },
+      "price": 2000
+    },
+    {
+      "type": "mod",
+      "id": "IgstrelBaseModsModDmg25HLeg",
+      "name": {
+        "ru": "Ускорительный модуль V2.8HL",
+        "en": "Accelerator module V2.8HL"
+      },
+      "desc": {
+        "ru": "Увеличивает скорость игл.",
+        "en": "Increases needle speed."
+      },
+      "params": {
+        "branch": "emitter",
+        "slotType": "mod",
+        "weight": 0.3,
+        "hotSwap": false,
+        "fieldTool": "screwdriver",
+        "stationPrice": 415,
+        "modifiers": {
+          "energyPercent": 10,
+          "rangePercent": 15,
+          "critChancePercent": 10,
+          "knockdownPercent": 4,
+          "noisePercent": 6,
+          "damagePercent": 25,
+          "critDamagePercent": 6
+        },
+        "platforms": [
+          "rifle"
+        ]
+      },
+      "price": 2100
     }
   ]
 }

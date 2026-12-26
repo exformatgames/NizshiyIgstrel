@@ -1,8 +1,18 @@
 {
     "NizshiyIgstrel.IgstrelBaseModsModDmg10": "Accelerator module V1.3",
+    "NizshiyIgstrel.IgstrelBaseModsModDmg10P": "Accelerator module V1.3P",
+    "NizshiyIgstrel.IgstrelBaseModsModDmg10R": "Accelerator module V1.3R",
+    "NizshiyIgstrel.IgstrelBaseModsModDmg5P": "Accelerator module V1P",
+    "NizshiyIgstrel.IgstrelBaseModsModDmg5R": "Accelerator module V1R",
     "NizshiyIgstrel.IgstrelBaseModsModDmg15": "Accelerator module V1.4",
+    "NizshiyIgstrel.IgstrelBaseModsModDmg15P": "Accelerator module V1.4P",
+    "NizshiyIgstrel.IgstrelBaseModsModDmg15R": "Accelerator module V1.4R",
     "NizshiyIgstrel.IgstrelBaseModsModDmg20": "Accelerator module V1.6",
     "NizshiyIgstrel.IgstrelBaseModsModDmg30": "Accelerator module V2HP",
     "NizshiyIgstrel.IgstrelBaseModsModDmg15Leg": "Accelerator module V2L",
-    "NizshiyIgstrel.IgstrelBaseModsModDmg25Leg": "Accelerator module V2.8L"
+    "NizshiyIgstrel.IgstrelBaseModsModDmg15RLeg": "Accelerator module V2RL",
+    "NizshiyIgstrel.IgstrelBaseModsModDmg15PLeg": "Accelerator module V2PL",
+    "NizshiyIgstrel.IgstrelBaseModsModDmg25Leg": "Accelerator module V2.8L",
+    "NizshiyIgstrel.IgstrelBaseModsModDmg25PLeg": "Accelerator module V2.8PL",
+    "NizshiyIgstrel.IgstrelBaseModsModDmg25HLeg": "Accelerator module V2.8HL"
 }

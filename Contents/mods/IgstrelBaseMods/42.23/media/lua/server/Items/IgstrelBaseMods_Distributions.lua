@@ -14,7 +14,13 @@ local function addItem(containerName, itemType, weight)
 end
 
 addItem("ArmyStorageAmmunition", "NizshiyIgstrel.IgstrelBaseModsModDmg10", 3)
+addItem("ArmyStorageAmmunition", "NizshiyIgstrel.IgstrelBaseModsModDmg10P", 3)
+addItem("ArmyStorageAmmunition", "NizshiyIgstrel.IgstrelBaseModsModDmg10R", 3)
+addItem("ArmyStorageAmmunition", "NizshiyIgstrel.IgstrelBaseModsModDmg5P", 3)
+addItem("ArmyStorageAmmunition", "NizshiyIgstrel.IgstrelBaseModsModDmg5R", 3)
 addItem("ArmyStorageAmmunition", "NizshiyIgstrel.IgstrelBaseModsModDmg15", 2)
+addItem("ArmyStorageAmmunition", "NizshiyIgstrel.IgstrelBaseModsModDmg15P", 2)
+addItem("ArmyStorageAmmunition", "NizshiyIgstrel.IgstrelBaseModsModDmg15R", 2)
 addItem("ArmyStorageAmmunition", "NizshiyIgstrel.IgstrelBaseModsModDmg20", 1)
 addItem("ArmyStorageAmmunition", "NizshiyIgstrel.IgstrelBaseModsModDmg30", 1)
 

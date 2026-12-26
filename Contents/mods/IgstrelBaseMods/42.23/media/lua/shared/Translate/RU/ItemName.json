@@ -1,8 +1,18 @@
 {
     "NizshiyIgstrel.IgstrelBaseModsModDmg10": "Ускорительный модуль V1.3",
+    "NizshiyIgstrel.IgstrelBaseModsModDmg10P": "Ускорительный модуль V1.3P",
+    "NizshiyIgstrel.IgstrelBaseModsModDmg10R": "Ускорительный модуль V1.3R",
+    "NizshiyIgstrel.IgstrelBaseModsModDmg5P": "Ускорительный модуль V1P",
+    "NizshiyIgstrel.IgstrelBaseModsModDmg5R": "Ускорительный модуль V1R",
     "NizshiyIgstrel.IgstrelBaseModsModDmg15": "Ускорительный модуль V1.4",
+    "NizshiyIgstrel.IgstrelBaseModsModDmg15P": "Ускорительный модуль V1.4P",
+    "NizshiyIgstrel.IgstrelBaseModsModDmg15R": "Ускорительный модуль V1.4R",
     "NizshiyIgstrel.IgstrelBaseModsModDmg20": "Ускорительный модуль V1.6",
     "NizshiyIgstrel.IgstrelBaseModsModDmg30": "Ускорительный модуль V2HP",
     "NizshiyIgstrel.IgstrelBaseModsModDmg15Leg": "Ускорительный модуль V2L",
-    "NizshiyIgstrel.IgstrelBaseModsModDmg25Leg": "Ускорительный модуль V2.8L"
+    "NizshiyIgstrel.IgstrelBaseModsModDmg15RLeg": "Ускорительный модуль V2RL",
+    "NizshiyIgstrel.IgstrelBaseModsModDmg15PLeg": "Ускорительный модуль V2PL",
+    "NizshiyIgstrel.IgstrelBaseModsModDmg25Leg": "Ускорительный модуль V2.8L",
+    "NizshiyIgstrel.IgstrelBaseModsModDmg25PLeg": "Ускорительный модуль V2.8PL",
+    "NizshiyIgstrel.IgstrelBaseModsModDmg25HLeg": "Ускорительный модуль V2.8HL"
 }
