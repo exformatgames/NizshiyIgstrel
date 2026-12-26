@@ -6,6 +6,7 @@
 require "Igstrel/IgstrelConfig"
 require "Igstrel/IgstrelState"
 require "Igstrel/IgstrelShoot"
+require "Igstrel/IgstrelImpact"
 
 IgstrelHooks = IgstrelHooks or {}
 
@@ -42,6 +43,15 @@ function IgstrelHooks.install()
         end
     end)
 
+    if Events and Events.OnHitZombie and Events.OnHitZombie.Add then
+        Events.OnHitZombie.Add(function(zombie, wielder, bodyPart, weapon)
+            if IgstrelState.isWeapon(weapon) and IgstrelImpact ~= nil
+                and type(IgstrelImpact.onHitZombie) == "function" then
+                IgstrelImpact.onHitZombie(zombie, wielder, bodyPart, weapon)
+            end
+        end)
+    end
+
     if Events and Events.OnWeaponHitCharacter and Events.OnWeaponHitCharacter.Add then
         Events.OnWeaponHitCharacter.Add(function(attacker, target, weapon, damage)
             if IgstrelState.isWeapon(weapon) then
@@ -49,6 +59,26 @@ function IgstrelHooks.install()
                     .. " target=" .. tostring(target)
                     .. " damage=" .. tostring(damage)
                     .. " weapon=" .. tostring(weapon:getFullType()))
+                if IgstrelImpact ~= nil and type(IgstrelImpact.onHit) == "function" then
+                    IgstrelImpact.onHit(attacker, target, weapon, damage)
+                end
+            end
+        end)
+    end
+
+    if Events and Events.OnPlayerAttackFinished and Events.OnPlayerAttackFinished.Add then
+        Events.OnPlayerAttackFinished.Add(function(player, weapon)
+            if IgstrelState.isWeapon(weapon) and IgstrelImpact ~= nil
+                and type(IgstrelImpact.onAttackFinished) == "function" then
+                IgstrelImpact.onAttackFinished(player, weapon)
+            end
+        end)
+    end
+
+    if Events and Events.OnTick and Events.OnTick.Add then
+        Events.OnTick.Add(function()
+            if IgstrelImpact ~= nil and type(IgstrelImpact.onTick) == "function" then
+                IgstrelImpact.onTick()
             end
         end)
     end

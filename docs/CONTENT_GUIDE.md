@@ -184,7 +184,24 @@ item IgstrelAmmoRifleDSimple
 
 ### 2.2. Новый тип патрона (для всех калибров)
 
-`IgstrelAmmo.TYPES` + `ORDER` (добавить запись с `nameKey`), перевод `IGUI_Igstrel_Ammo_<Type>`, предметы `IgstrelAmmo<Prefix><Type>` для каждого калибра (или только нужных), переводы `ItemName`. Эффекты типов патронов (застревание/урон/поджог/пробитие) пока не подключены к выстрелу — если нужны, логика добавляется в `IgstrelShoot`/`IgstrelHooks` (`OnWeaponHitCharacter`).
+`IgstrelAmmo.TYPES` + `ORDER` (запись с `nameKey` и, при необходимости, `extends` и `effects`), перевод `IGUI_Igstrel_Ammo_<Type>`, предметы `IgstrelAmmo<Prefix><Type>` для каждого калибра (или только нужных), переводы `ItemName`.
+
+**Эффекты патронов — универсальные параметры** (`IgstrelAmmo.EFFECT_DEFAULTS`, полный список и формулы — [`AMMO_EFFECTS_PLAN.md`](AMMO_EFFECTS_PLAN.md)): у любого типа доступны все поля, по умолчанию выключенные/нейтральные (`0`, `false`, `armorDamageScale = 1`). Тип включает только нужные:
+
+```lua
+IgstrelAmmo.TYPES.IncendiaryHeavy = {
+    id = "IncendiaryHeavy",
+    nameKey = "IGUI_Igstrel_Ammo_IncendiaryHeavy",
+    extends = "Incendiary",           -- наследовать эффекты другого типа (опционально)
+    effects = {
+        damagePercent = 15,           -- % к урону оружия на этот выстрел
+        igniteChance = 65,            -- % шанс поджога цели
+        groundFireChance = 10,        -- % шанс огня на клетке
+    },
+}
+```
+
+Все параметры: `damagePercent`, `pierceTargets`/`pierceFromCaliber`, `armorIgnorePercent`, `armorDamageScale` (экспансивные: множитель урона при 0 брони, линейно к 1 при 100% брони), `knockdownPercent`, `pushBackPercent`, `alwaysKnockdown`, `stickChance`/`stickSurviveChance`, `igniteChance`/`ignitePartBurn`/`groundFireChance`, `explosionRadius`/`explosionDamagePercent`/`explosionFalloff`/`explosionKnockdownPercent`/`explosionFireChance`/`explosionSound`. Можно использовать `IgstrelAmmo.defineType(id, { ... })`; шаблон — `docs/templates/ammo_entry.lua`. `IgstrelContent` проверяет ключи, типы и диапазоны (`IgstrelAmmo.EFFECT_RANGES`), `extends` без циклов; тултип патрона/магазина показывает включённые эффекты (`IgstrelAmmo.describeEffects`).
 
 ### 2.3. Новый магазин (в т.ч. второй магазин того же калибра)
 
@@ -354,7 +371,7 @@ item IgstrelBodyRifleLight
   - `IgstrelMods.ORDER` ↔ `LIST` (дубли, пропуски, `id`), обязательные поля модов, ссылки `requiresAll`/`requiresAny`/`conflicts` на существующие моды, `exclusiveGroup`, `platforms`/`compatibleBodies`/`compatibleCalibers`, `caliberId` (существует и поддерживается хотя бы одним совместимым корпусом), `hotSwap`/`fieldTool`/`weight`/`stationPrice`, `slotType` (непустая строка; для типизированных слотов — обеспечивается хотя бы одним корпусом), ключи и числа `modifiers` (известные `IgstrelStats.MODIFIER_KEYS`), ключи/булевы значения `grants`, отсутствие удалённых держателей АКБ (`IgstrelModBatteryHolder`, `IgstrelModBatteryHolderII`);
   - калибры: `nameKey`, `weightPerRound`, `ammoPrefix`, отсутствие устаревших `magazineType`/`MAG_TO_CALIBER`/`MAG_CAPACITY`/`MAG_BASE_WEIGHT`, наличие всех 4 типов патронов по схеме `IgstrelAmmo<ammoPrefix><Type>`, поддержка каждого калибра хотя бы одним корпусом, минимум один магазин в `IgstrelMagazineTypes` для каждого калибра;
   - магазины (`IgstrelMagazineTypes`): `ORDER` ↔ `LIST` (дубли, пропуски, `id`), непустой `itemType` (уникальный среди магазинов, существует в скриптах и имеет `ItemName`), существующий `caliberId`, `capacity` — целое > 0, `baseWeight` > 0;
-  - типы патронов: `TYPES` ↔ `ORDER`, `nameKey`;
+  - типы патронов: `TYPES` ↔ `ORDER`, `nameKey`, `extends` (существующий тип, без циклов), `effects` (только ключи из `IgstrelAmmo.EFFECT_DEFAULTS`, числа в диапазонах `IgstrelAmmo.EFFECT_RANGES`, булевы/строки — по типу);
   - корпуса: `nameKey`, `itemType`, платформа, калибры (существуют), `slots` (неотрицательные целые, обязательны `magazine`/`battery`/`mod`), `rules` (`allowLoadedMagSwap`/`batteryHotSwap` — булевы, `fireModes` — непустой список `Single`/`Auto`), `modifiers` (ключи/числа), `weight` > 0;
   - платформы: `itemType`, `WEAPON_TO_PLATFORM` ↔ `PLATFORMS`, `defaultBody` (существует, та же платформа), `defaultCaliber` поддерживается корпусом, `fixedCaliber`;
   - АКБ: `BATTERY_CAPACITIES` ↔ `BATTERY_ITEM_BY_CAPACITY` ↔ скрипты предметов, ёмкость кратна 100 (иначе предупреждение);
@@ -398,6 +415,7 @@ item IgstrelBodyRifleLight
 - `caliber_entry.lua` — калибр, маг/патроны и мод-калибр;
 - `body_entry.lua` — корпус;
 - `magazine_entry.lua` — запись магазина для `IgstrelMagazineTypes` (+ скрипт/иконка/перевод);
+- `ammo_entry.lua` — новый тип патрона с универсальными параметрами эффектов (`extends`, `effects`);
 - `item_scripts.txt` — скрипты предметов (мод/навесное, магазин, патроны, АКБ, корпус, станция);
 - `translations.txt` — ключи `ItemName.json` и `IG_UI.json` для RU/EN;
 - `templates/README.md` — порядок работы и список плейсхолдеров.

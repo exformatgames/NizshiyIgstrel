@@ -428,6 +428,64 @@ function IgstrelContent.validate()
         else
             checkTranslation(ammo.nameKey, context)
         end
+        -- Effect parameters: only known keys, valid types/ranges, valid extends chain.
+        if ammo.extends ~= nil then
+            if type(ammo.extends) ~= "string" or not IgstrelAmmo.TYPES[ammo.extends] then
+                addIssue(issues, "error", context .. ": extends references unknown ammo type "
+                    .. tostring(ammo.extends))
+            elseif ammo.extends == typeId then
+                addIssue(issues, "error", context .. ": extends references itself")
+            else
+                local seen = { [typeId] = true }
+                local parent = ammo.extends
+                while parent do
+                    if seen[parent] then
+                        addIssue(issues, "error", context .. ": extends cycle")
+                        break
+                    end
+                    seen[parent] = true
+                    local parentDef = IgstrelAmmo.TYPES[parent]
+                    parent = parentDef and parentDef.extends or nil
+                end
+            end
+        end
+        if ammo.effects ~= nil then
+            if type(ammo.effects) ~= "table" then
+                addIssue(issues, "error", context .. ": effects must be a table")
+            else
+                for key, value in pairs(ammo.effects) do
+                    local default = IgstrelAmmo.EFFECT_DEFAULTS[key]
+                    if default == nil then
+                        addIssue(issues, "error", context .. ": unknown effect key " .. tostring(key))
+                    elseif type(default) == "number" then
+                        if type(value) ~= "number" then
+                            addIssue(issues, "error", context .. ": effect " .. tostring(key) .. " must be a number")
+                        else
+                            local range = IgstrelAmmo.EFFECT_RANGES[key]
+                            if range then
+                                if value < range.min or value > range.max then
+                                    addIssue(issues, "error", context .. ": effect " .. tostring(key) .. "="
+                                        .. tostring(value) .. " out of range " .. tostring(range.min)
+                                        .. ".." .. tostring(range.max))
+                                end
+                                if range.integer and value ~= math.floor(value) then
+                                    addIssue(issues, "error", context .. ": effect " .. tostring(key)
+                                        .. " must be an integer")
+                                end
+                            end
+                        end
+                    elseif type(default) == "boolean" then
+                        if type(value) ~= "boolean" then
+                            addIssue(issues, "error", context .. ": effect " .. tostring(key) .. " must be a boolean")
+                        end
+                    elseif type(default) == "string" then
+                        if type(value) ~= "string" then
+                            addIssue(issues, "error", context .. ": effect " .. tostring(key) .. " must be a string")
+                        end
+                    end
+                end
+            end
+        end
     end
 
     -- ===================== Bodies =====================
