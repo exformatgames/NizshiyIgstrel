@@ -77,6 +77,55 @@ local function formatWeight(value)
     return string.format("%.2f", tonumber(value) or 0) .. " " .. T("IGUI_Igstrel_UnitKg")
 end
 
+local function formatSignedNumber(value, suffix)
+    local n = tonumber(value) or 0
+    local sign = "+"
+    if n < 0 then
+        sign = "-"
+        n = -n
+    end
+    local text
+    if n == math.floor(n) then
+        text = string.format("%.0f", n)
+    else
+        text = string.format("%.2f", n)
+    end
+    return sign .. text .. (suffix or "")
+end
+
+local function effectValueText(entry)
+    local value = entry.value
+    if entry.kind == "signedPercent" then
+        return formatSignedNumber(value, "%")
+    elseif entry.kind == "percent" then
+        return tostring(math.floor((tonumber(value) or 0) + 0.5)) .. "%"
+    elseif entry.kind == "mult" then
+        return string.format("x%.2f", tonumber(value) or 1):gsub("0+$", ""):gsub("%.$", "")
+    elseif entry.kind == "bool" then
+        return nil
+    elseif entry.kind == "caliber" then
+        return T("IGUI_Igstrel_Effect_PierceByCaliber")
+    end
+    return tostring(value)
+end
+
+function IgstrelClient.formatEffects(ammoType)
+    local parts = {}
+    for _, entry in ipairs(IgstrelAmmo.describeEffects(ammoType)) do
+        local label = T(entry.labelKey)
+        local valueText = effectValueText(entry)
+        if valueText and valueText ~= "" then
+            table.insert(parts, label .. " " .. valueText)
+        else
+            table.insert(parts, label)
+        end
+    end
+    if #parts == 0 then
+        return nil
+    end
+    return table.concat(parts, "; ")
+end
+
 local function reasonText(reason)
     local key = "IGUI_Igstrel_Reason_" .. tostring(reason or "unknown")
     local text = getText(key)
@@ -506,6 +555,15 @@ local function magazineTooltipLines(mag)
         label = T("IGUI_Igstrel_Tip_Weight"),
         value = formatWeight(IgstrelMagazines.getWeightForData(data)),
     })
+    if data.ammo > 0 and data.ammoType then
+        local effectsText = IgstrelClient.formatEffects(data.ammoType)
+        if effectsText then
+            table.insert(lines, {
+                label = T("IGUI_Igstrel_Tip_Effects"),
+                value = effectsText,
+            })
+        end
+    end
     return lines
 end
 
@@ -526,6 +584,13 @@ local function ammoTooltipLines(item)
                     label = T("IGUI_Igstrel_Tip_AmmoType"),
                     value = T(IgstrelAmmo.getNameKey(ammoType)),
                 })
+                local effectsText = IgstrelClient.formatEffects(ammoType)
+                if effectsText then
+                    table.insert(lines, {
+                        label = T("IGUI_Igstrel_Tip_Effects"),
+                        value = effectsText,
+                    })
+                end
                 return lines
             end
         end
