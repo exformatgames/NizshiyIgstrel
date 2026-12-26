@@ -102,8 +102,27 @@ test("GET /api/pack reads the file and GET /api/describe exposes schema descript
     assert.equal(magazine.fields["params.capacity"].kind, "number");
     assert.equal(magazine.fields["params.weight"].kind, "number");
     assert.equal(magazine.fields["params.mountOn"].kind, "checkList");
+    const ammoType = described.payload.types.find((entry) => entry.id === "ammoType");
+    assert.equal(ammoType.fields["params.extends"].kind, "select");
+    assert.equal(ammoType.fields["params.extends"].hidden, true);
+    assert.equal(ammoType.fields["params.effects"].kind, "ammoEffects");
+    assert.equal(ammoType.fields["params.effects"].hidden, true);
+    assert.deepEqual(ammoType.fields["params.effects"].groups.map((group) => group.key),
+        ["shot", "armor", "stick", "ignite", "explosion"]);
+    const damageMeta = ammoType.fields["params.effects"].groups[0].items[0];
+    assert.equal(damageMeta.key, "damagePercent");
+    assert.equal(damageMeta.kind, "number");
+    assert.equal(damageMeta.min, -90);
+    assert.equal(damageMeta.max, 500);
+    assert.equal(damageMeta.default, 0);
     const caliber = described.payload.types.find((entry) => entry.id === "caliber");
     assert.equal(caliber.fields["params.magazine"], undefined, "caliber no longer embeds a magazine");
+    assert.equal(described.payload.base.ammoTypeEffects.Explosive.explosionRadius, 2);
+    assert.equal(described.payload.base.ammoEffectDefaults.explosionFalloff, true);
+    assert.equal(described.payload.base.ammoEffectRanges.pierceTargets.integer, true);
+    assert.equal(described.payload.base.ammoTypes.includes("ArmorPiercing"), true);
+    assert.deepEqual(described.payload.base.ammoEffectBoolKeys,
+        ["pierceFromCaliber", "alwaysKnockdown", "ignitePartBurn", "explosionFalloff"]);
     assert.equal(typeof described.payload.base.modifierInfo.energyPercent.label, "string");
     assert.equal(described.payload.base.modifierInfo.energyPercent.unit, "%");
     assert.deepEqual(described.payload.base.modifiers, [

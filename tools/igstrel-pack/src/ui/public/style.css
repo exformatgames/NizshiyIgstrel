@@ -447,3 +447,50 @@ code, pre { font-family: var(--mono); }
 .loot-editor .ref-add { display: flex; align-items: center; gap: 6px; }
 .loot-editor .ref-add select { flex: 1 1 auto; min-width: 0; }
 .loot-editor .ref-add input[type="number"] { flex: 0 0 84px; width: 84px; max-width: 84px; box-sizing: border-box; }
+
+/* ---- ammo effects editor ---- */
+.ammo-effects-editor { display: block; }
+.ammo-effects-editor > .field-hint { display: block; margin-bottom: 6px; }
+.ammo-extends-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 8px;
+    padding: 5px 6px;
+    border-radius: 6px;
+    background: #f9fafb;
+}
+.ammo-effects-label { flex: 0 0 auto; font-size: 12px; color: #374151; }
+.ammo-extends-row .field-control { flex: 1 1 auto; min-width: 0; display: flex; }
+.ammo-extends-row select { flex: 1 1 auto; min-width: 0; }
+.ammo-effects-groups { display: flex; flex-direction: column; gap: 8px; }
+.ammo-effect-group { border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+.ammo-effect-group-title {
+    padding: 4px 8px;
+    font-size: 12px;
+    font-weight: 600;
+    background: #f3f4f6;
+    color: #374151;
+}
+.ammo-effect-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 8px;
+    border-top: 1px solid #eef0f3;
+    font-size: 12px;
+}
+.ammo-effect-row.overridden { background: #f5f9ff; }
+.ammo-effect-label {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 6px;
+}
+.ammo-effect-key { font-size: 11px; }
+.ammo-effect-control { flex: 0 0 auto; display: flex; align-items: center; gap: 6px; }
+.ammo-effect-control input[type="number"],
+.ammo-effect-control input[type="text"] { width: 110px; max-width: 110px; box-sizing: border-box; }
+.ammo-effect-state { white-space: nowrap; }

@@ -421,3 +421,156 @@ test("prices, loot, rules and slots are validated", () => {
     unknownRule.items[1].params.rules.explosive = true;
     assertInvalid(unknownRule, "unknown_field", "items[1].params.rules.explosive");
 });
+
+test("ammo type extends and effects validate, normalize and compile to Lua", () => {
+    const kit = cloneRifleKit();
+    kit.items[4].params.extends = "Explosive";
+    kit.items[4].params.effects = {
+        explosionSound: "customBoom",
+        stickChance: 75,
+        explosionFalloff: false,
+        pierceTargets: 2,
+        damagePercent: 15,
+    };
+    assert.deepEqual(validatePack(kit), []);
+
+    const { model } = preparePack(kit);
+    const data = buildPackData(model);
+    const entry = data.ammo.TYPES.PackSpecial;
+    assert.equal(entry.extends, "Explosive");
+    // Deterministic key order (contract order), regardless of JSON key order.
+    assert.deepEqual(Object.keys(entry.effects), [
+        "damagePercent", "pierceTargets", "stickChance", "explosionFalloff", "explosionSound",
+    ]);
+    assert.deepEqual(entry.effects, {
+        damagePercent: 15,
+        pierceTargets: 2,
+        stickChance: 75,
+        explosionFalloff: false,
+        explosionSound: "customBoom",
+    });
+
+    const compiled = compilePack(kit);
+    assert.deepEqual(compiled.issues, []);
+    const text = textOf(compiled, DATA_PATH);
+    assert.match(text, /PackSpecial = \{\n\s+id = "PackSpecial",\n\s+nameKey = "[^"]+",\n\s+extends = "Explosive",\n\s+effects = \{\n\s+damagePercent = 15,\n\s+pierceTargets = 2,\n\s+stickChance = 75,\n\s+explosionFalloff = false,\n\s+explosionSound = "customBoom",\n\s+\},/);
+
+    // Empty effects/absent extends are omitted from generated data.
+    const empty = cloneRifleKit();
+    empty.items[4].params.effects = {};
+    const { model: emptyModel } = preparePack(empty);
+    const emptyEntry = buildPackData(emptyModel).ammo.TYPES.PackSpecial;
+    assert.equal(emptyEntry.extends, undefined);
+    assert.equal(emptyEntry.effects, undefined);
+});
+
+test("ammo type effects accept boundary values and all parameter kinds", () => {
+    const kit = cloneRifleKit();
+    kit.items[4].params.effects = {
+        damagePercent: 500,
+        pierceTargets: 10,
+        pierceFromCaliber: true,
+        knockdownPercent: -90,
+        pushBackPercent: 500,
+        alwaysKnockdown: true,
+        armorIgnorePercent: 100,
+        armorDamageScale: 2.5,
+        stickChance: 100,
+        stickSurviveChance: 0,
+        igniteChance: 100,
+        ignitePartBurn: true,
+        groundFireChance: 100,
+        explosionRadius: 15,
+        explosionDamagePercent: 500,
+        explosionFalloff: false,
+        explosionKnockdownPercent: 100,
+        explosionFireChance: 100,
+        explosionSound: "boom",
+    };
+    assert.deepEqual(validatePack(kit), []);
+});
+
+test("ammo type extends chain accepts pack types and rejects unknown, self and cycles", () => {
+    const kit = cloneRifleKit();
+    const parent = structuredClone(kit.items[4]);
+    parent.id = "PackParent";
+    parent.name = { ru: "Родитель", en: "Parent" };
+    parent.params.effects = { damagePercent: 20 };
+    const child = structuredClone(kit.items[4]);
+    child.id = "PackChild";
+    child.name = { ru: "Потомок", en: "Child" };
+    child.params.extends = "PackParent";
+    kit.items.push(parent, child);
+    assert.deepEqual(validatePack(kit), []);
+
+    const unknown = cloneRifleKit();
+    unknown.items[4].params.extends = "Nope";
+    assertInvalid(unknown, "unknown_ammo_type_reference", "items[4].params.extends");
+
+    const self = cloneRifleKit();
+    self.items[4].params.extends = "PackSpecial";
+    assertInvalid(self, "invalid_value", "items[4].params.extends");
+
+    const badType = cloneRifleKit();
+    badType.items[4].params.extends = 5;
+    assertInvalid(badType, "invalid_type", "items[4].params.extends");
+
+    const empty = cloneRifleKit();
+    empty.items[4].params.extends = "  ";
+    assertInvalid(empty, "invalid_type", "items[4].params.extends");
+
+    const cycle = cloneRifleKit();
+    const second = structuredClone(cycle.items[4]);
+    second.id = "PackOther";
+    second.name = { ru: "Другой", en: "Other" };
+    second.params.extends = "PackSpecial";
+    cycle.items[4].params.extends = "PackOther";
+    cycle.items.push(second);
+    const cycleIssues = assertInvalid(cycle, "extends_cycle");
+    assert.deepEqual(
+        cycleIssues.filter((entry) => entry.code === "extends_cycle").map((entry) => entry.path).sort(),
+        ["items[4].params.extends", "items[6].params.extends"],
+    );
+});
+
+test("ammo type effects reject unknown keys, wrong types, ranges and non-integers", () => {
+    const unknown = cloneRifleKit();
+    unknown.items[4].params.effects = { nope: 1 };
+    assertInvalid(unknown, "unknown_ammo_effect", "items[4].params.effects.nope");
+
+    const notObject = cloneRifleKit();
+    notObject.items[4].params.effects = [1, 2];
+    assertInvalid(notObject, "invalid_type", "items[4].params.effects");
+
+    const badBool = cloneRifleKit();
+    badBool.items[4].params.effects = { alwaysKnockdown: 1 };
+    assertInvalid(badBool, "invalid_type", "items[4].params.effects.alwaysKnockdown");
+
+    const badNumber = cloneRifleKit();
+    badNumber.items[4].params.effects = { damagePercent: "10" };
+    assertInvalid(badNumber, "invalid_type", "items[4].params.effects.damagePercent");
+
+    const badString = cloneRifleKit();
+    badString.items[4].params.effects = { explosionSound: true };
+    assertInvalid(badString, "invalid_type", "items[4].params.effects.explosionSound");
+
+    const high = cloneRifleKit();
+    high.items[4].params.effects = { armorIgnorePercent: 101 };
+    assertInvalid(high, "invalid_value", "items[4].params.effects.armorIgnorePercent");
+
+    const low = cloneRifleKit();
+    low.items[4].params.effects = { damagePercent: -91 };
+    assertInvalid(low, "invalid_value", "items[4].params.effects.damagePercent");
+
+    const integer = cloneRifleKit();
+    integer.items[4].params.effects = { pierceTargets: 1.5 };
+    assertInvalid(integer, "invalid_value", "items[4].params.effects.pierceTargets");
+
+    const radius = cloneRifleKit();
+    radius.items[4].params.effects = { explosionRadius: 2.5 };
+    assertInvalid(radius, "invalid_value", "items[4].params.effects.explosionRadius");
+
+    const zeroRadius = cloneRifleKit();
+    zeroRadius.items[4].params.effects = { explosionRadius: -1 };
+    assertInvalid(zeroRadius, "invalid_value", "items[4].params.effects.explosionRadius");
+});

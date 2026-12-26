@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { readBaseFacts } from "../src/cli/base.js";
+import { BASE_CONTRACT } from "../src/core/base-contract.js";
 import { validatePack } from "../src/core/schema.js";
 import {
     cloneExamplePack,
@@ -85,4 +87,90 @@ test("baseFacts can block a battery capacity that appeared in a newer base", () 
     assert.equal(hasIssue(issues, "battery_capacity_collision"), true);
     assert.equal(issues.find((entry) => entry.code === "battery_capacity_collision").path,
         "items[0].params.capacityUnits");
+});
+
+function luaTableBodyAt(source, marker) {
+    const start = source.indexOf(marker);
+    assert.notEqual(start, -1, `marker not found: ${marker}`);
+    const open = source.indexOf("{", start + marker.length);
+    let depth = 0;
+    for (let index = open; index < source.length; index += 1) {
+        if (source[index] === "{") {
+            depth += 1;
+        } else if (source[index] === "}") {
+            depth -= 1;
+            if (depth === 0) {
+                return source.slice(open + 1, index);
+            }
+        }
+    }
+    throw new Error(`unclosed Lua table: ${marker}`);
+}
+
+function luaScalar(raw) {
+    if (raw === "true") return true;
+    if (raw === "false") return false;
+    if (raw.startsWith("\"")) return raw.slice(1, -1);
+    return Number(raw);
+}
+
+test("base contract ammo effect snapshot matches IgstrelAmmo.lua", () => {
+    const ammoPath = path.join(ACTUAL_BASE, "42.23", "media", "lua", "shared", "Igstrel", "IgstrelAmmo.lua");
+    const lua = fs.readFileSync(ammoPath, "utf8").replace(/--[^\n]*/g, "");
+
+    const defaultsBody = luaTableBodyAt(lua, "IgstrelAmmo.EFFECT_DEFAULTS =");
+    const defaults = {};
+    for (const match of defaultsBody.matchAll(/([A-Za-z_][A-Za-z0-9_]*)\s*=\s*("[^"]*"|true|false|-?\d+(?:\.\d+)?)\s*,?/g)) {
+        defaults[match[1]] = luaScalar(match[2]);
+    }
+    assert.deepEqual(defaults, { ...BASE_CONTRACT.ammoEffectDefaults });
+
+    const rangesBody = luaTableBodyAt(lua, "IgstrelAmmo.EFFECT_RANGES =");
+    const ranges = {};
+    for (const match of rangesBody.matchAll(/([A-Za-z_][A-Za-z0-9_]*)\s*=\s*\{\s*min\s*=\s*(-?\d+(?:\.\d+)?)\s*,\s*max\s*=\s*(-?\d+(?:\.\d+)?)\s*(?:,\s*integer\s*=\s*(true|false))?\s*,?\s*\}/g)) {
+        ranges[match[1]] = { min: Number(match[2]), max: Number(match[3]) };
+        if (match[4] === "true") {
+            ranges[match[1]].integer = true;
+        }
+    }
+    assert.deepEqual(ranges, { ...BASE_CONTRACT.ammoEffectRanges });
+
+    const boolKeys = [...luaTableBodyAt(lua, "IgstrelAmmo.EFFECT_BOOL_KEYS =")
+        .matchAll(/([A-Za-z_][A-Za-z0-9_]*)\s*=\s*true/g)].map((match) => match[1]);
+    assert.deepEqual(boolKeys, [...BASE_CONTRACT.ammoEffectBoolKeys]);
+    const stringKeys = [...luaTableBodyAt(lua, "IgstrelAmmo.EFFECT_STRING_KEYS =")
+        .matchAll(/([A-Za-z_][A-Za-z0-9_]*)\s*=\s*true/g)].map((match) => match[1]);
+    assert.deepEqual(stringKeys, [...BASE_CONTRACT.ammoEffectStringKeys]);
+
+    const typesBody = luaTableBodyAt(lua, "IgstrelAmmo.TYPES =");
+    const baseEffects = {};
+    const nameRe = /([A-Za-z_][A-Za-z0-9_]*)\s*=\s*\{/g;
+    let match;
+    while ((match = nameRe.exec(typesBody)) !== null) {
+        let depth = 0;
+        let end = -1;
+        for (let index = match.index + match[0].length - 1; index < typesBody.length; index += 1) {
+            if (typesBody[index] === "{") {
+                depth += 1;
+            } else if (typesBody[index] === "}") {
+                depth -= 1;
+                if (depth === 0) {
+                    end = index;
+                    break;
+                }
+            }
+        }
+        if (end < 0) break;
+        const typeBody = typesBody.slice(match.index + match[0].length, end);
+        nameRe.lastIndex = end + 1;
+        const effectsMatch = /effects\s*=\s*\{([\s\S]*?)\}/.exec(typeBody);
+        if (!effectsMatch) continue;
+        const effects = {};
+        for (const entry of effectsMatch[1].matchAll(/([A-Za-z_][A-Za-z0-9_]*)\s*=\s*("[^"]*"|true|false|-?\d+(?:\.\d+)?)\s*,?/g)) {
+            effects[entry[1]] = luaScalar(entry[2]);
+        }
+        baseEffects[match[1]] = effects;
+    }
+    assert.deepEqual(baseEffects, { ...BASE_CONTRACT.ammoTypeEffects });
+    assert.deepEqual(Object.keys(BASE_CONTRACT.ammoTypeEffects), [...BASE_CONTRACT.ammoTypes]);
 });

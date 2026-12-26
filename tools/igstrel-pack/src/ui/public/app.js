@@ -8,6 +8,10 @@ import {
     addCaliber,
     addListItem,
     adjustSlot,
+    ammoEffectInputIssue,
+    ammoEffectPlaceholder,
+    ammoEffectsSummary,
+    ammoExtendsChoices,
     composeId,
     effectiveBranches,
     fireModeDisabledReason,
@@ -21,11 +25,14 @@ import {
     removeCaliber,
     removeListItem,
     renameItemId,
+    resolveAmmoInheritedEffects,
+    setAmmoEffect,
     setLootWeight,
     setModifierValue,
     slotRows,
     slotsSummary,
     splitId,
+    toggleAmmoBoolEffect,
     toggleBranch,
     toggleGrant,
     toggleModifier,
@@ -709,6 +716,245 @@ function renderLootField(container, { key, value, path, descriptor, onChange, fi
     group.append(wrap);
     container.append(group);
 }
+
+function renderAmmoEffectsField(container, {
+    path, descriptor, fieldKey, onEffectsChange, onExtendsChange,
+}) {
+    const groups = Array.isArray(descriptor?.groups) ? descriptor.groups : [];
+    const currentItem = () => state.pack?.items?.[state.selectedIndex] ?? {};
+    const currentEffects = () => {
+        const effects = currentItem().params?.effects;
+        return effects && typeof effects === "object" && !Array.isArray(effects) ? effects : {};
+    };
+    const inheritedNow = () => resolveAmmoInheritedEffects(state.describe, state.pack, currentItem());
+
+    const group = document.createElement("div");
+    group.className = "span2 localized-group";
+    const caption = document.createElement("span");
+    caption.className = "group-caption";
+    caption.textContent = descriptor?.label || "Эффекты патрона";
+    group.append(caption);
+
+    const wrap = document.createElement("div");
+    wrap.className = "ammo-effects-editor";
+    wrap.dataset.fieldKey = fieldKey ?? path;
+    group.append(wrap);
+
+    const hint = document.createElement("div");
+    hint.className = "field-hint";
+    hint.textContent = "Пустое поле — значение наследуется от extends или берётся по умолчанию "
+        + "(серый placeholder = унаследованное значение). Галочка = текущее булево значение: изменение создаёт "
+        + "своё значение, возврат к унаследованному убирает переопределение.";
+    wrap.append(hint);
+
+    const extendsRow = document.createElement("div");
+    extendsRow.className = "ammo-extends-row";
+    const extendsLabel = document.createElement("span");
+    extendsLabel.className = "ammo-effects-label";
+    extendsLabel.textContent = "Наследовать эффекты (extends)";
+    const extendsControl = document.createElement("div");
+    extendsControl.className = "field-control";
+    extendsControl.dataset.fieldKey = "params.extends";
+    const extendsSelect = document.createElement("select");
+    extendsSelect.dataset.ammoExtends = "true";
+    extendsSelect.title = "Необязательно: взять эффекты базового или другого типа патрона как основу; "
+        + "свои effects переопределяют унаследованные значения.";
+    extendsControl.append(extendsSelect);
+    extendsRow.append(extendsLabel, extendsControl);
+    wrap.append(extendsRow);
+
+    const refreshExtendsOptions = () => {
+        const item = currentItem();
+        const current = typeof item.params?.extends === "string" ? item.params.extends : "";
+        const choices = ammoExtendsChoices(state.describe, state.pack, item.id);
+        extendsSelect.innerHTML = "";
+        const empty = document.createElement("option");
+        empty.value = "";
+        empty.textContent = "— не наследовать (базовые значения) —";
+        extendsSelect.append(empty);
+        for (const choice of choices) {
+            const option = document.createElement("option");
+            option.value = choice.id;
+            option.textContent = choice.label;
+            extendsSelect.append(option);
+        }
+        if (current !== "" && !choices.some((choice) => choice.id === current)) {
+            const custom = document.createElement("option");
+            custom.value = current;
+            custom.textContent = `(нет в списке / цикл) ${current}`;
+            extendsSelect.append(custom);
+        }
+        extendsSelect.value = current;
+    };
+
+    const markInvalid = (input, message) => {
+        input.classList.toggle("invalid", Boolean(message));
+        input.title = message || "";
+    };
+
+    const boxes = document.createElement("div");
+    boxes.className = "ammo-effects-groups";
+    wrap.append(boxes);
+
+    const rows = [];
+    for (const groupMeta of groups) {
+        const groupBox = document.createElement("div");
+        groupBox.className = "ammo-effect-group";
+        const groupTitle = document.createElement("div");
+        groupTitle.className = "ammo-effect-group-title";
+        groupTitle.textContent = groupMeta.title;
+        groupBox.append(groupTitle);
+
+        for (const meta of groupMeta.items ?? []) {
+            const row = document.createElement("div");
+            row.className = "ammo-effect-row";
+            row.dataset.effectKey = meta.key;
+            const label = document.createElement("div");
+            label.className = "ammo-effect-label";
+            const labelText = document.createElement("span");
+            labelText.textContent = meta.label;
+            const keyName = document.createElement("code");
+            keyName.className = "ammo-effect-key muted";
+            keyName.textContent = meta.key;
+            label.append(labelText, keyName);
+            row.append(label);
+
+            const control = document.createElement("div");
+            control.className = "field-control ammo-effect-control";
+            control.dataset.fieldKey = `${path}.${meta.key}`;
+
+            if (meta.kind === "boolean") {
+                const checkbox = document.createElement("input");
+                checkbox.type = "checkbox";
+                checkbox.dataset.effectKey = meta.key;
+                const stateText = document.createElement("span");
+                stateText.className = "ammo-effect-state muted small";
+                control.append(checkbox, stateText);
+                const sync = (inherited) => {
+                    const own = currentEffects();
+                    const overridden = Object.hasOwn(own, meta.key);
+                    const inheritedValue = inherited[meta.key] === true;
+                    const effective = overridden && typeof own[meta.key] === "boolean"
+                        ? own[meta.key] === true : inheritedValue;
+                    checkbox.checked = effective;
+                    row.classList.toggle("overridden", overridden);
+                    stateText.textContent = overridden ? "своё значение" : "унаследовано";
+                    checkbox.title = `${meta.hint || meta.label}. По умолчанию: ${meta.default ? "вкл" : "выкл"}; `
+                        + `унаследовано: ${inheritedValue ? "вкл" : "выкл"}. Галочка = текущее значение.`;
+                };
+                checkbox.addEventListener("change", () => {
+                    const inherited = inheritedNow();
+                    const next = toggleAmmoBoolEffect(
+                        currentEffects(), meta.key, checkbox.checked, inherited[meta.key] === true,
+                    );
+                    onEffectsChange(next);
+                    sync(inherited);
+                });
+                rows.push({ sync });
+            } else if (meta.kind === "string") {
+                const input = document.createElement("input");
+                input.type = "text";
+                input.spellcheck = false;
+                input.dataset.effectKey = meta.key;
+                input.value = (() => {
+                    const own = currentEffects();
+                    return Object.hasOwn(own, meta.key) && typeof own[meta.key] === "string" ? own[meta.key] : "";
+                })();
+                control.append(input);
+                const sync = (inherited) => {
+                    const own = currentEffects();
+                    const overridden = Object.hasOwn(own, meta.key);
+                    const inheritedValue = typeof inherited[meta.key] === "string" ? inherited[meta.key] : "";
+                    input.placeholder = ammoEffectPlaceholder(meta, inheritedValue);
+                    row.classList.toggle("overridden", overridden);
+                    input.title = `${meta.hint || meta.label}. `
+                        + `Унаследовано: ${inheritedValue === "" ? "explode" : inheritedValue}.`;
+                };
+                input.addEventListener("input", () => {
+                    const text = input.value.trim();
+                    onEffectsChange(setAmmoEffect(currentEffects(), meta.key, text === "" ? undefined : text));
+                    markInvalid(input, "");
+                    sync(inheritedNow());
+                });
+                rows.push({ sync });
+            } else {
+                const input = document.createElement("input");
+                input.type = "number";
+                input.dataset.effectKey = meta.key;
+                input.step = meta.integer ? "1"
+                    : (meta.step === undefined || meta.step === "any" ? "any" : String(meta.step));
+                if (typeof meta.min === "number" && Number.isFinite(meta.min)) {
+                    input.min = String(meta.min);
+                }
+                if (typeof meta.max === "number" && Number.isFinite(meta.max)) {
+                    input.max = String(meta.max);
+                }
+                if (meta.placeholder) {
+                    input.placeholder = meta.placeholder;
+                }
+                {
+                    const own = currentEffects();
+                    input.value = Object.hasOwn(own, meta.key) && typeof own[meta.key] === "number"
+                        ? String(own[meta.key]) : "";
+                }
+                control.append(input);
+                const sync = (inherited) => {
+                    const own = currentEffects();
+                    const overridden = Object.hasOwn(own, meta.key);
+                    input.placeholder = ammoEffectPlaceholder(meta, inherited[meta.key]);
+                    row.classList.toggle("overridden", overridden);
+                    const rangeText = Number.isFinite(meta.min) && Number.isFinite(meta.max)
+                        ? ` Диапазон: ${meta.min}..${meta.max}${meta.integer ? " (целое)" : ""}.` : "";
+                    input.title = `${meta.hint || meta.label}.${rangeText} Унаследовано: ${inherited[meta.key]}.`;
+                };
+                input.addEventListener("input", () => {
+                    const text = input.value.trim();
+                    if (text === "") {
+                        onEffectsChange(setAmmoEffect(currentEffects(), meta.key, undefined));
+                        markInvalid(input, "");
+                        sync(inheritedNow());
+                        return;
+                    }
+                    const parsed = Number(text);
+                    if (!Number.isFinite(parsed)) {
+                        markInvalid(input, "Ожидается число.");
+                        return;
+                    }
+                    onEffectsChange(setAmmoEffect(currentEffects(), meta.key, parsed));
+                    const issue = ammoEffectInputIssue(meta, parsed);
+                    markInvalid(input, issue);
+                    sync(inheritedNow());
+                    if (issue) {
+                        input.title = issue;
+                    }
+                });
+                rows.push({ sync });
+            }
+            row.append(control);
+            groupBox.append(row);
+        }
+        boxes.append(groupBox);
+    }
+
+    extendsSelect.addEventListener("change", () => {
+        const next = extendsSelect.value === "" ? undefined : extendsSelect.value;
+        onExtendsChange(next);
+        refreshExtendsOptions();
+        const inherited = inheritedNow();
+        for (const row of rows) {
+            row.sync(inherited);
+        }
+    });
+
+    refreshExtendsOptions();
+    const initialInherited = inheritedNow();
+    for (const row of rows) {
+        row.sync(initialInherited);
+    }
+    group.append(wrap);
+    container.append(group);
+}
+
 function renderSelectField(container, { key, value, path, descriptor, onChange, fieldKey }) {
     const group = document.createElement("div");
     group.className = "span2 localized-group";
@@ -1800,6 +2046,7 @@ const SECTION_META = {
     branches: { title: "Ветки" },
     grants: { title: "Разрешения" },
     loot: { title: "Лут" },
+    ammoEffects: { title: "Эффекты патрона" },
     params: { title: "Параметры" },
 };
 
@@ -1813,6 +2060,8 @@ const SPECIAL_FIELD_TO_SECTION = {
     modifiers: "modifiers",
     branches: "branches",
     grants: "grants",
+    extends: "ammoEffects",
+    effects: "ammoEffects",
 };
 
 function sectionKeyForPath(fieldPath) {
@@ -1886,6 +2135,9 @@ function sectionSummaryText(sectionKey, item, info) {
     if (sectionKey === "loot") {
         return lootSummary(item.loot);
     }
+    if (sectionKey === "ammoEffects") {
+        return ammoEffectsSummary(params);
+    }
     return "";
 }
 
@@ -1902,6 +2154,12 @@ function sectionErrorCount(sectionKey, item, index) {
         if (parsed.scope !== "item" || parsed.index !== index) continue;
         if (sectionKey === "loot") {
             if (path === "loot" || path.startsWith("loot.") || path.startsWith("loot[")) {
+                count += 1;
+            }
+            continue;
+        }
+        if (sectionKey === "ammoEffects") {
+            if (path === "params.extends" || path === "params.effects" || path.startsWith("params.effects.")) {
                 count += 1;
             }
             continue;
@@ -2045,8 +2303,30 @@ function renderEditor() {
         branches: false,
         grants: false,
         loot: false,
+        ammoEffects: true,
         params: true,
     };
+
+    if (item.type === "ammoType") {
+        const effectsBody = getSection("ammoEffects", defaultOpenBySection.ammoEffects);
+        renderAmmoEffectsField(effectsBody, {
+            path: "params.effects",
+            fieldKey: "params.effects",
+            descriptor: info.fields?.["params.effects"],
+            onEffectsChange: (next) => {
+                if (next === undefined) delete item.params.effects;
+                else item.params.effects = next;
+                updateSummary("ammoEffects");
+                changed();
+            },
+            onExtendsChange: (next) => {
+                if (next === undefined) delete item.params.extends;
+                else item.params.extends = next;
+                updateSummary("ammoEffects");
+                changed();
+            },
+        });
+    }
 
     if (info.topFields.includes("loot")) {
         const lootBody = getSection("loot", defaultOpenBySection.loot);

@@ -156,10 +156,29 @@ export function buildPackData(model) {
     if (ammoTypes.length > 0) {
         const types = {};
         for (const part of ammoTypes) {
-            types[part.id] = {
+            const entry = {
                 id: part.id,
                 nameKey: ammoTypeNameKey(model.pack, part.id),
             };
+            if (part.params.extends !== undefined) {
+                entry.extends = part.params.extends;
+            }
+            if (part.params.effects !== undefined && Object.keys(part.params.effects).length > 0) {
+                // Deterministic key order: contract order first, then any extras sorted.
+                const effects = {};
+                for (const key of Object.keys(BASE_CONTRACT.ammoEffectDefaults)) {
+                    if (Object.hasOwn(part.params.effects, key)) {
+                        effects[key] = part.params.effects[key];
+                    }
+                }
+                for (const key of Object.keys(part.params.effects).sort()) {
+                    if (!Object.hasOwn(effects, key)) {
+                        effects[key] = part.params.effects[key];
+                    }
+                }
+                entry.effects = effects;
+            }
+            types[part.id] = entry;
         }
         data.ammo = {
             TYPES: types,

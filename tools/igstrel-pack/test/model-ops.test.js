@@ -4,6 +4,10 @@ import {
     addCaliber,
     addListItem,
     adjustSlot,
+    ammoEffectInputIssue,
+    ammoEffectPlaceholder,
+    ammoEffectsSummary,
+    ammoExtendsChoices,
     composeId,
     defaultPrefixForType,
     defaultSlotCounts,
@@ -17,14 +21,18 @@ import {
     prefixMapForPack,
     recommendedLootContainers,
     referenceChoices,
+    referencesTo,
     removeCaliber,
     removeListItem,
     renameItemId,
+    resolveAmmoInheritedEffects,
+    setAmmoEffect,
     setLootWeight,
     setModifierValue,
     slotRows,
     slotsSummary,
     splitId,
+    toggleAmmoBoolEffect,
     toggleBranch,
     toggleGrant,
     toggleModifier,
@@ -315,4 +323,182 @@ test("setLootWeight sets, updates and removes entries without mutating the input
     assert.equal(setLootWeight(undefined, "ArmyStorageGuns", 2).length, 1);
     assert.equal(lootSummary(added), "2");
     assert.equal(lootSummary(undefined), "");
+});
+
+/* ----------------------------- ammo type effects ----------------------------- */
+
+const AMMO_DESCRIBE = {
+    base: {
+        ammoTypes: ["Simple", "Explosive", "Incendiary", "ArmorPiercing"],
+        ammoTypeInfo: {
+            Simple: { label: { ru: "Простой", en: "Simple" } },
+            Explosive: { label: { ru: "Разрывной", en: "Explosive" } },
+            Incendiary: { label: { ru: "Зажигательный", en: "Incendiary" } },
+            ArmorPiercing: { label: { ru: "Бронебойный", en: "Armor-Piercing" } },
+        },
+        ammoTypeEffects: {
+            Simple: { stickChance: 60, stickSurviveChance: 35 },
+            Explosive: {
+                damagePercent: 10,
+                stickChance: 100,
+                stickSurviveChance: 50,
+                explosionRadius: 2,
+                explosionDamagePercent: 45,
+                explosionKnockdownPercent: 80,
+                explosionFireChance: 25,
+            },
+            Incendiary: { damagePercent: 10, igniteChance: 50 },
+            ArmorPiercing: { damagePercent: -20, armorIgnorePercent: 100, pierceFromCaliber: true },
+        },
+        ammoEffectDefaults: {
+            damagePercent: 0,
+            pierceTargets: 0,
+            pierceFromCaliber: false,
+            knockdownPercent: 0,
+            pushBackPercent: 0,
+            alwaysKnockdown: false,
+            armorIgnorePercent: 0,
+            armorDamageScale: 1,
+            stickChance: 0,
+            stickSurviveChance: 0,
+            igniteChance: 0,
+            ignitePartBurn: false,
+            groundFireChance: 0,
+            explosionRadius: 0,
+            explosionDamagePercent: 0,
+            explosionFalloff: true,
+            explosionKnockdownPercent: 0,
+            explosionFireChance: 0,
+            explosionSound: "",
+        },
+    },
+};
+
+function ammoPack() {
+    return {
+        pack: { id: "PACK" },
+        items: [
+            { type: "ammoType", id: "AmmoBase", name: { ru: "База", en: "Base" }, params: { effects: { damagePercent: 25, alwaysKnockdown: true } } },
+            { type: "ammoType", id: "AmmoChild", name: { ru: "Дитя", en: "Child" }, params: { extends: "AmmoBase", effects: { damagePercent: 30 } } },
+            { type: "ammoType", id: "AmmoGrand", name: { ru: "Внук", en: "Grand" }, params: { extends: "AmmoChild" } },
+            { type: "ammoType", id: "AmmoFree", name: { ru: "Свободный", en: "Free" }, params: {} },
+            { type: "body", id: "BodyX", name: { ru: "К", en: "B" }, params: {} },
+        ],
+    };
+}
+
+test("ammoExtendsChoices lists base and pack types, excluding self and descendants", () => {
+    const pack = ammoPack();
+    const choices = ammoExtendsChoices(AMMO_DESCRIBE, pack, "AmmoBase");
+    assert.deepEqual(choices.map((entry) => entry.id), ["Simple", "Explosive", "Incendiary", "ArmorPiercing", "AmmoFree"]);
+    assert.equal(choices[0].label, "Простой (Simple)");
+    assert.equal(choices[0].source, "base");
+    assert.equal(choices.find((entry) => entry.id === "AmmoFree").source, "pack");
+    assert.match(choices.find((entry) => entry.id === "AmmoFree").label, /AmmoFree .* Свободный/);
+
+    // For a child the parent stays available, but its own child (grandchild) is excluded.
+    const childChoices = ammoExtendsChoices(AMMO_DESCRIBE, pack, "AmmoChild");
+    const childIds = childChoices.map((entry) => entry.id);
+    assert.equal(childIds.includes("AmmoBase"), true);
+    assert.equal(childIds.includes("AmmoChild"), false);
+    assert.equal(childIds.includes("AmmoGrand"), false);
+    assert.equal(childIds.includes("AmmoFree"), true);
+});
+
+test("resolveAmmoInheritedEffects merges defaults, base effects and pack chains", () => {
+    const pack = ammoPack();
+    const free = resolveAmmoInheritedEffects(AMMO_DESCRIBE, pack, pack.items[3]);
+    assert.equal(free.damagePercent, 0);
+    assert.equal(free.armorDamageScale, 1);
+    assert.equal(free.explosionFalloff, true);
+    assert.equal(free.explosionSound, "");
+
+    // Base parent.
+    const onBase = resolveAmmoInheritedEffects(AMMO_DESCRIBE, pack, {
+        id: "AmmoBaseParent", params: { extends: "Explosive" },
+    });
+    assert.equal(onBase.damagePercent, 10);
+    assert.equal(onBase.explosionRadius, 2);
+    assert.equal(onBase.explosionFalloff, true);
+    assert.equal(onBase.armorIgnorePercent, 0);
+
+    // Pack chain: root effects first, nearest parent wins; own effects excluded.
+    const grand = resolveAmmoInheritedEffects(AMMO_DESCRIBE, pack, pack.items[2]);
+    assert.equal(grand.damagePercent, 30);
+    assert.equal(grand.alwaysKnockdown, true);
+    const child = resolveAmmoInheritedEffects(AMMO_DESCRIBE, pack, pack.items[1]);
+    assert.equal(child.damagePercent, 25);
+    assert.equal(child.alwaysKnockdown, true);
+
+    // Pack parent extending a base type also inherits base effects.
+    const chained = ammoPack();
+    chained.items[0].params.extends = "ArmorPiercing";
+    const inherited = resolveAmmoInheritedEffects(AMMO_DESCRIBE, chained, chained.items[1]);
+    assert.equal(inherited.armorIgnorePercent, 100);
+    assert.equal(inherited.pierceFromCaliber, true);
+    assert.equal(inherited.damagePercent, 25);
+
+    // Cycles stop safely instead of recursing forever (the other side of the
+    // cycle is still applied once, like IgstrelAmmo.getEffects' seen guard).
+    const cyclic = ammoPack();
+    cyclic.items[0].params.extends = "AmmoChild";
+    const cyclicInherited = resolveAmmoInheritedEffects(AMMO_DESCRIBE, cyclic, cyclic.items[0]);
+    assert.equal(cyclicInherited.damagePercent, 30);
+    assert.equal(cyclicInherited.alwaysKnockdown, false);
+    const unknown = resolveAmmoInheritedEffects(AMMO_DESCRIBE, pack, { id: "X", params: { extends: "Nope" } });
+    assert.equal(unknown.damagePercent, 0);
+});
+
+test("setAmmoEffect / toggleAmmoBoolEffect keep sparse overrides", () => {
+    assert.deepEqual(setAmmoEffect(undefined, "damagePercent", 15), { damagePercent: 15 });
+    assert.deepEqual(setAmmoEffect({ damagePercent: 15, stickChance: 5 }, "damagePercent", 20),
+        { damagePercent: 20, stickChance: 5 });
+    assert.deepEqual(setAmmoEffect({ damagePercent: 15 }, "damagePercent", undefined), undefined);
+    assert.deepEqual(setAmmoEffect({ damagePercent: 15 }, "stickChance", 0), { damagePercent: 15, stickChance: 0 });
+    const source = { damagePercent: 15 };
+    setAmmoEffect(source, "damagePercent", 30);
+    assert.equal(source.damagePercent, 15, "input must not be mutated");
+
+    // Inherited false -> checking stores true; unchecking drops the override.
+    assert.deepEqual(toggleAmmoBoolEffect({}, "alwaysKnockdown", true, false), { alwaysKnockdown: true });
+    assert.deepEqual(toggleAmmoBoolEffect({ alwaysKnockdown: true }, "alwaysKnockdown", false, false), undefined);
+    // Inherited true (explosionFalloff default) -> unchecking stores false; checking drops override.
+    assert.deepEqual(toggleAmmoBoolEffect({}, "explosionFalloff", false, true), { explosionFalloff: false });
+    assert.deepEqual(toggleAmmoBoolEffect({ explosionFalloff: false }, "explosionFalloff", true, true), undefined);
+    // Unrelated keys survive.
+    assert.deepEqual(toggleAmmoBoolEffect({ damagePercent: 5 }, "alwaysKnockdown", true, false),
+        { damagePercent: 5, alwaysKnockdown: true });
+});
+
+test("ammo effect input helpers report ranges/integers and inherited placeholders", () => {
+    const damage = { kind: "number", min: -90, max: 500, integer: false };
+    assert.equal(ammoEffectInputIssue(damage, 500), null);
+    assert.equal(ammoEffectInputIssue(damage, -91), "Минимум: -90.");
+    assert.equal(ammoEffectInputIssue(damage, 501), "Максимум: 500.");
+    const targets = { kind: "number", min: 0, max: 10, integer: true };
+    assert.equal(ammoEffectInputIssue(targets, 2.5), "Ожидается целое число.");
+    assert.equal(ammoEffectInputIssue(targets, 3), null);
+    assert.equal(ammoEffectInputIssue({ kind: "boolean" }, true), null);
+
+    assert.equal(ammoEffectPlaceholder({ kind: "number" }, 10), "10");
+    assert.equal(ammoEffectPlaceholder({ kind: "number", default: 1 }, undefined), "1");
+    assert.equal(ammoEffectPlaceholder({ kind: "string", placeholder: "explode" }, ""), "explode");
+    assert.equal(ammoEffectPlaceholder({ kind: "string" }, "custom"), "custom");
+
+    assert.equal(ammoEffectsSummary({}), "по умолчанию");
+    assert.equal(ammoEffectsSummary({ extends: "Explosive" }), "от Explosive");
+    assert.equal(ammoEffectsSummary({ extends: "Explosive", effects: { damagePercent: 1, stickChance: 2 } }),
+        "от Explosive · своих: 2");
+    assert.equal(ammoEffectsSummary({ effects: { damagePercent: 1 } }), "своих: 1");
+});
+
+test("renaming an ammo type updates extends references and referencesTo finds them", () => {
+    const pack = ammoPack();
+    assert.deepEqual(referencesTo(pack, "AmmoBase"), [
+        { index: 1, itemType: "ammoType", itemId: "AmmoChild", field: "extends" },
+    ]);
+    const renamed = renameItemId(pack, "AmmoBase", "AmmoRoot");
+    assert.equal(renamed.items[0].id, "AmmoRoot");
+    assert.equal(renamed.items[1].params.extends, "AmmoRoot");
+    assert.equal(pack.items[1].params.extends, "AmmoBase", "input must not be mutated");
 });

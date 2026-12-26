@@ -343,3 +343,31 @@
   10–20 часто, <1 редко, >20 очень часто (по ванильному
   `ProceduralDistributions.lua`: суммы весов контейнеров ~100–360, медиана
   ~2–10, максимум ~20–50; в базе мода веса 1–10).
+- **26.12.2026 — эффекты `ammoType` в компиляторе и GUI.** 1) Контракт
+  (`base-contract.js`): `AMMO_EFFECT_DEFAULTS`, `AMMO_EFFECT_RANGES`,
+  `AMMO_EFFECT_BOOL_KEYS`, `AMMO_EFFECT_STRING_KEYS`, `AMMO_TYPE_EFFECTS`
+  (синхронизированы с `IgstrelAmmo.lua`; тест в `base.test.js` парсит Lua
+  и сверяет). 2) Схема: `ammoType.params` = `nameTemplate`, `extends`,
+  `effects`; валидация ключей/типов/диапазонов/целых, ссылок `extends`
+  (`unknown_ammo_type_reference`), самоссылки (`invalid_value`) и циклов
+  (`extends_cycle`). 3) Эмиттер: `ammo.TYPES[id]` получает `extends?` и
+  `effects?` (ключи в порядке контракта, пустой объект опускается).
+  4) `/api/describe`: `base.ammoTypes/ammoTypeInfo/ammoTypeEffects/
+  ammoEffectDefaults/ammoEffectRanges/ammoEffectBoolKeys/ammoEffectStringKeys`.
+  5) GUI: секция «Эффекты патрона» для `ammoType` (открыта по умолчанию) —
+  `renderAmmoEffectsField`: `extends` списком (базовые + свои типы, без
+  себя и потомков), булевы — галочки с текущим (унаследованным/своим)
+  значением и sparse-переопределением (снятие = возврат к унаследованному),
+  числа/строка — поля ввода (пусто = наследовать, placeholder =
+  унаследованное значение), группы «Выстрел/Броня/Закрепление/Поджог/Взрыв»
+  из `AMMO_EFFECT_GROUPS`; своя подсветка строк, локальная проверка
+  диапазона/целого с передачей значения серверу, сводка секции, счётчик
+  ошибок и маппинг путей `params.extends` / `params.effects.*` в секцию;
+  `renameItemId`/`referencesTo` учитывают `extends`. 6) `model-ops.js`:
+  `ammoExtendsChoices`, `resolveAmmoInheritedEffects`, `ammoEffectsSummary`,
+  `setAmmoEffect`, `toggleAmmoBoolEffect`, `ammoEffectInputIssue`,
+  `ammoEffectPlaceholder`. 7) Тесты: Node 112+ (+9 `types.test.js` на
+  валидацию/эмиттер, +5 `model-ops.test.js`, снимок `base-contract` против
+  `IgstrelAmmo.lua`, проверки `describe` в `ui.test.js`); DOM-смоук
+  расширен сценариями `ammoType` (extends, галочки, числа, строка, ошибки
+  сервера) — OK.

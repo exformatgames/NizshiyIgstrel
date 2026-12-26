@@ -358,6 +358,10 @@ export function renameItemId(pack, oldId, newId) {
             if (params.ammo && typeof params.ammo === "object" && params.ammo.types) {
                 params.ammo.types = renameMapObject(params.ammo.types);
             }
+        } else if (item.type === "ammoType") {
+            if (params.extends === oldId) {
+                params.extends = newId;
+            }
         }
     }
     return result;
@@ -433,6 +437,9 @@ export function referencesTo(pack, targetId) {
         if (item.type === "caliber" && params.ammo && typeof params.ammo === "object"
             && params.ammo.types && Object.hasOwn(params.ammo.types, targetId)) {
             found.push({ index, itemType: item.type, itemId: item.id, field: "ammo.types" });
+        }
+        if (item.type === "ammoType" && params.extends === targetId) {
+            found.push({ index, itemType: item.type, itemId: item.id, field: "extends" });
         }
     });
     return found;
@@ -560,4 +567,179 @@ export function setLootWeight(loot, container, weight) {
 export function lootSummary(loot) {
     const count = Array.isArray(loot) ? loot.length : 0;
     return count > 0 ? String(count) : "";
+}
+
+/* ----------------------------- ammo type effects ----------------------------- */
+
+function plainEffects(effects) {
+    return effects && typeof effects === "object" && !Array.isArray(effects) ? effects : {};
+}
+
+/**
+ * Choices for ammoType.params.extends: base ammo types (in contract order) plus
+ * other ammo types of the pack. Excludes the item itself and any item that
+ * already inherits from it (directly or transitively), so the picker cannot
+ * create an extends cycle.
+ */
+export function ammoExtendsChoices(describe, pack, selfId) {
+    const base = describe?.base ?? {};
+    const info = base.ammoTypeInfo ?? {};
+    const result = [];
+    for (const id of base.ammoTypes ?? []) {
+        const label = info[id]?.label?.ru || info[id]?.label?.en || id;
+        result.push({ id, label: `${label} (${id})`, source: "base" });
+    }
+    const items = (pack?.items ?? []).filter((item) => item?.type === "ammoType"
+        && typeof item.id === "string" && item.id !== "" && item.id !== selfId);
+    const byId = new Map(items.map((item) => [item.id, item]));
+    const inheritsFromSelf = (item) => {
+        const seen = new Set();
+        let current = item;
+        while (current && !seen.has(current.id)) {
+            seen.add(current.id);
+            const parent = current.params?.extends;
+            if (parent === selfId) {
+                return true;
+            }
+            current = typeof parent === "string" ? byId.get(parent) : undefined;
+        }
+        return false;
+    };
+    for (const item of items) {
+        if (inheritsFromSelf(item)) {
+            continue;
+        }
+        const name = item.name?.ru || item.name?.en || item.id;
+        result.push({ id: item.id, label: `${item.id} — ${name}`, source: "pack" });
+    }
+    return result;
+}
+
+/**
+ * Effective effect values inherited by an ammo type from its `extends` chain
+ * (defaults -> root parent -> ... -> immediate parent), excluding its own
+ * `effects`. Used for placeholders, checkbox state and sparse override logic.
+ */
+export function resolveAmmoInheritedEffects(describe, pack, item) {
+    const base = describe?.base ?? {};
+    const defaults = plainEffects(base.ammoEffectDefaults);
+    const baseEffects = plainEffects(base.ammoTypeEffects);
+    const baseIds = new Set(Array.isArray(base.ammoTypes) && base.ammoTypes.length > 0
+        ? base.ammoTypes : Object.keys(baseEffects));
+    const packTypes = new Map();
+    for (const entry of pack?.items ?? []) {
+        if (entry?.type === "ammoType" && typeof entry.id === "string") {
+            packTypes.set(entry.id, entry);
+        }
+    }
+    const chain = [];
+    const seen = new Set();
+    if (typeof item?.id === "string") {
+        seen.add(item.id);
+    }
+    let currentId = typeof item?.params?.extends === "string" && item.params.extends !== ""
+        ? item.params.extends : undefined;
+    while (currentId !== undefined && !seen.has(currentId)) {
+        seen.add(currentId);
+        if (baseIds.has(currentId)) {
+            chain.push(baseEffects[currentId]);
+            break;
+        }
+        const parent = packTypes.get(currentId);
+        if (!parent) {
+            break;
+        }
+        chain.push(parent.params?.effects);
+        const next = parent.params?.extends;
+        currentId = typeof next === "string" && next !== "" ? next : undefined;
+    }
+    const result = { ...defaults };
+    const apply = (effects) => {
+        for (const [key, value] of Object.entries(plainEffects(effects))) {
+            if (!Object.hasOwn(defaults, key)) {
+                continue;
+            }
+            if (typeof value !== typeof defaults[key]) {
+                continue;
+            }
+            if (typeof value === "number" && !Number.isFinite(value)) {
+                continue;
+            }
+            result[key] = value;
+        }
+    };
+    // chain is nearest-parent-first; apply root -> immediate parent so the
+    // nearest parent wins.
+    for (let index = chain.length - 1; index >= 0; index -= 1) {
+        apply(chain[index]);
+    }
+    return result;
+}
+
+/** Summary text for the "Эффекты патрона" section header. */
+export function ammoEffectsSummary(params) {
+    const effects = plainEffects(params?.effects);
+    const count = Object.keys(effects).length;
+    const parent = typeof params?.extends === "string" && params.extends !== "" ? params.extends : null;
+    const parts = [];
+    if (parent) {
+        parts.push(`от ${parent}`);
+    }
+    if (count > 0) {
+        parts.push(`своих: ${count}`);
+    }
+    return parts.length > 0 ? parts.join(" · ") : "по умолчанию";
+}
+
+/** Sets or removes (value === undefined) one effect key. Returns new effects or undefined when empty. */
+export function setAmmoEffect(effects, key, value) {
+    const result = { ...plainEffects(effects) };
+    if (value === undefined || value === null) {
+        delete result[key];
+    } else {
+        result[key] = value;
+    }
+    return Object.keys(result).length > 0 ? result : undefined;
+}
+
+/**
+ * Toggle a boolean effect (checkbox = effective value). When the new value
+ * equals the inherited value the explicit override is removed; otherwise it is
+ * stored. This lets a child disable an inherited true (e.g. explosionFalloff).
+ */
+export function toggleAmmoBoolEffect(effects, key, nextValue, inheritedValue) {
+    const value = nextValue === true;
+    if (value === (inheritedValue === true)) {
+        return setAmmoEffect(effects, key, undefined);
+    }
+    return setAmmoEffect(effects, key, value);
+}
+
+/** Immediate client-side diagnostic for a numeric effect value (server re-validates). */
+export function ammoEffectInputIssue(meta, value) {
+    if (meta?.kind !== "number" || typeof value !== "number" || !Number.isFinite(value)) {
+        return null;
+    }
+    if (meta.integer && !Number.isInteger(value)) {
+        return "Ожидается целое число.";
+    }
+    if (typeof meta.min === "number" && Number.isFinite(meta.min) && value < meta.min) {
+        return `Минимум: ${meta.min}.`;
+    }
+    if (typeof meta.max === "number" && Number.isFinite(meta.max) && value > meta.max) {
+        return `Максимум: ${meta.max}.`;
+    }
+    return null;
+}
+
+/** Placeholder for an empty effect input: inherited value (or default/explode). */
+export function ammoEffectPlaceholder(meta, inheritedValue) {
+    if (meta?.kind === "string") {
+        const text = typeof inheritedValue === "string" ? inheritedValue : "";
+        return text === "" ? (meta.placeholder || "explode") : text;
+    }
+    if (inheritedValue === undefined) {
+        return meta?.default === undefined ? "" : String(meta.default);
+    }
+    return String(inheritedValue);
 }

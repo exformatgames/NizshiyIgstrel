@@ -244,9 +244,20 @@ ID — `A-Za-z0-9` и одиночные разделители `. _ -`, без 
 ### `ammoType` — новый тип патрона
 
 - `params.nameTemplate` — необязательный шаблон имени (объект `{ru,en}` с `{caliber}` и `{ammo}`);
+- `params.extends` — необязательный ID типа патрона (базового из `IgstrelAmmo.TYPES` или другого `ammoType` этого пака),
+  чьи эффекты наследуются; цепочка наследования проверяется на неизвестные ссылки, самоссылку и циклы;
+- `params.effects` — необязательные **свои** переопределения эффектов (разреженный объект: только изменённые ключи).
+  Базовые значения и диапазоны — `IgstrelAmmo.EFFECT_DEFAULTS` / `EFFECT_RANGES` в базе (в GUI — секция
+  «Эффекты патрона»: `extends` выбирается списком, булевы параметры — галочками, числа/строка — полями ввода;
+  пустое поле = наследуется, серый placeholder показывает унаследованное значение). Подробности семантики —
+  в `docs/CONTENT_GUIDE.md` §2.2 и `docs/AMMO_EFFECTS_PLAN.md`;
 - собственные `icon`, `price`, `loot`;
-- генерирует предметы патронов для **всех** калибров (база + пак). Новой боевой механики тип патрона не добавляет
-  (эффекты типов пока не подключены в базе) — это только данные и предметы.
+- генерирует предметы патронов для **всех** калибров (база + пак); эффекты пишутся в `IgstrelPack*.lua` в
+  `ammo.TYPES[id] = { id, nameKey, extends?, effects? }` и применяются базой при выстреле.
+
+Ошибки валидации эффектов: `unknown_ammo_effect` (неизвестный ключ `effects`), `unknown_ammo_type_reference`
+(`extends` не найден), `extends_cycle` (цикл наследования), `invalid_type`/`invalid_value` (тип, диапазон,
+целое — см. `IgstrelAmmo.EFFECT_RANGES`).
 
 ## 4. Что генерируется в паке
 
@@ -299,6 +310,10 @@ common/media/textures/Item_<id>.png                       (для не-reuse и�
 | `unknown_caliber_reference` на `magazine.params.caliberId` | калибр магазина не найден среди калибров базы и пака |
 | `icon_size` | иконка не 32×32 — рекомендуется 32×32 (предупреждение, не ошибка) |
 | `unknown_loot_container` | контейнер не из списка базы (см. `--base`/`base-contract.js`) |
+| `unknown_ammo_effect` | опечатка в ключе `ammoType.params.effects`; допустимые ключи — `IgstrelAmmo.EFFECT_DEFAULTS` (см. `base-contract.js`) |
+| `unknown_ammo_type_reference` | `ammoType.params.extends` ссылается на несуществующий тип патрона |
+| `extends_cycle` | цепочка `ammoType.params.extends` зациклена (включая самоссылку) |
+| `invalid_value` / `invalid_type` на `params.effects.*` | значение эффекта вне диапазона/не целое/неверный тип — см. `IgstrelAmmo.EFFECT_RANGES` |
 | пак не виден в игре | включи в меню модов и базу `NizshiyIgstrel`, и пак; пак зависит от базы |
 
 Полная проверка после сборки: запусти игру, включи базу и пак, открой `%UserProfile%\Zomboid\console.txt` —

@@ -186,6 +186,82 @@ const AMMO_TYPE_INFO = {
     ArmorPiercing: { label: { ru: "Бронебойный", en: "Armor-Piercing" }, icon: "IgstrelAmmoArmorPiercing" },
 };
 
+// Snapshot of IgstrelAmmo.EFFECT_DEFAULTS / EFFECT_RANGES / EFFECT_BOOL_KEYS /
+// EFFECT_STRING_KEYS and the base ammo types' own effects. Keep in sync with
+// Contents/mods/NizshiyIgstrel/42.23/media/lua/shared/Igstrel/IgstrelAmmo.lua.
+const AMMO_EFFECT_DEFAULTS = {
+    damagePercent: 0,
+    pierceTargets: 0,
+    pierceFromCaliber: false,
+    knockdownPercent: 0,
+    pushBackPercent: 0,
+    alwaysKnockdown: false,
+    armorIgnorePercent: 0,
+    armorDamageScale: 1,
+    stickChance: 0,
+    stickSurviveChance: 0,
+    igniteChance: 0,
+    ignitePartBurn: false,
+    groundFireChance: 0,
+    explosionRadius: 0,
+    explosionDamagePercent: 0,
+    explosionFalloff: true,
+    explosionKnockdownPercent: 0,
+    explosionFireChance: 0,
+    explosionSound: "",
+};
+
+const AMMO_EFFECT_RANGES = {
+    damagePercent: { min: -90, max: 500 },
+    pierceTargets: { min: 0, max: 10, integer: true },
+    knockdownPercent: { min: -90, max: 500 },
+    pushBackPercent: { min: -90, max: 500 },
+    armorIgnorePercent: { min: 0, max: 100 },
+    armorDamageScale: { min: 0, max: 5 },
+    stickChance: { min: 0, max: 100 },
+    stickSurviveChance: { min: 0, max: 100 },
+    igniteChance: { min: 0, max: 100 },
+    groundFireChance: { min: 0, max: 100 },
+    explosionRadius: { min: 0, max: 15, integer: true },
+    explosionDamagePercent: { min: 0, max: 500 },
+    explosionKnockdownPercent: { min: 0, max: 100 },
+    explosionFireChance: { min: 0, max: 100 },
+};
+
+const AMMO_EFFECT_BOOL_KEYS = [
+    "pierceFromCaliber",
+    "alwaysKnockdown",
+    "ignitePartBurn",
+    "explosionFalloff",
+];
+
+const AMMO_EFFECT_STRING_KEYS = ["explosionSound"];
+
+const AMMO_TYPE_EFFECTS = {
+    Simple: {
+        stickChance: 60,
+        stickSurviveChance: 35,
+    },
+    Explosive: {
+        damagePercent: 10,
+        stickChance: 100,
+        stickSurviveChance: 50,
+        explosionRadius: 2,
+        explosionDamagePercent: 45,
+        explosionKnockdownPercent: 80,
+        explosionFireChance: 25,
+    },
+    Incendiary: {
+        damagePercent: 10,
+        igniteChance: 50,
+    },
+    ArmorPiercing: {
+        damagePercent: -20,
+        armorIgnorePercent: 100,
+        pierceFromCaliber: true,
+    },
+};
+
 const PLATFORM_WEAPONS = {
     pistol: "NizshiyIgstrel.Igstrel",
     rifle: "NizshiyIgstrel.IgstrelMk2",
@@ -261,6 +337,11 @@ export const BASE_CONTRACT = Object.freeze({
     magazineInfo: Object.freeze(MAGAZINE_INFO),
     ammoTypes: Object.freeze(AMMO_TYPE_IDS),
     ammoTypeInfo: Object.freeze(AMMO_TYPE_INFO),
+    ammoTypeEffects: Object.freeze(AMMO_TYPE_EFFECTS),
+    ammoEffectDefaults: Object.freeze(AMMO_EFFECT_DEFAULTS),
+    ammoEffectRanges: Object.freeze(AMMO_EFFECT_RANGES),
+    ammoEffectBoolKeys: Object.freeze(AMMO_EFFECT_BOOL_KEYS),
+    ammoEffectStringKeys: Object.freeze(AMMO_EFFECT_STRING_KEYS),
     platforms: Object.freeze(PLATFORM_IDS),
     platformWeapons: Object.freeze(PLATFORM_WEAPONS),
     branches: Object.freeze(BRANCH_KEYS),

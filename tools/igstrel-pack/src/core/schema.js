@@ -145,7 +145,7 @@ const MAGAZINE_KEYS = new Set(["id", "name", "capacity", "weight", "icon", "pric
 const MAGAZINE_PARAM_KEYS = new Set(["caliberId", "capacity", "weight", "mountOn"]);
 const AMMO_OPTION_KEYS = new Set(["name", "icon", "price", "loot", "types"]);
 const AMMO_OVERRIDE_KEYS = new Set(["name", "icon", "price", "loot"]);
-const AMMO_TYPE_PARAM_KEYS = new Set(["nameTemplate"]);
+const AMMO_TYPE_PARAM_KEYS = new Set(["nameTemplate", "extends", "effects"]);
 /** Human labels and units for modifier keys (UI + docs). */
 export const MODIFIER_INFO = Object.freeze({
     damagePercent: { label: "Урон", unit: "%" },
@@ -166,6 +166,111 @@ export const MODIFIER_INFO = Object.freeze({
     critDamagePercent: { label: "Урон крита", unit: "%" },
     knockdownPercent: { label: "Нокдаун / отбрасывание", unit: "%" },
 });
+
+// Ammo type effects (IgstrelAmmo.EFFECT_DEFAULTS / EFFECT_RANGES): grouping,
+// labels and hints for the GUI. Range/types come from the base contract snapshot.
+const AMMO_EFFECT_LAYOUT = [
+    {
+        key: "shot",
+        title: "Выстрел",
+        items: [
+            { key: "damagePercent", label: "Урон, %", step: 1, hint: "% к урону оружия на этот выстрел (минус — снижает)" },
+            { key: "pierceTargets", label: "Пробитие целей (N)", hint: "0 — обычное (1 цель); больше 0 — пробивает до N целей за выстрел" },
+            { key: "pierceFromCaliber", label: "Пробитие по калибру (pierceFromCaliber)", hint: "Если включено и N = 0 — пробитие равно piercingN калибра" },
+            { key: "knockdownPercent", label: "Сбивание (Knockdown), %", step: 1, hint: "% к KnockdownMod оружия на этот выстрел" },
+            { key: "pushBackPercent", label: "Отталкивание (PushBack), %", step: 1, hint: "% к PushBackMod оружия на этот выстрел" },
+            { key: "alwaysKnockdown", label: "Всегда сбивать (alwaysKnockdown)", hint: "Гарантированное сбивание цели при попадании" },
+        ],
+    },
+    {
+        key: "armor",
+        title: "Броня",
+        items: [
+            { key: "armorIgnorePercent", label: "Игнор брони, %", step: 1, hint: "0–100: игнорирует эту долю брони цели" },
+            { key: "armorDamageScale", label: "Множитель урона по слабой броне", hint: "1 = выкл; 2 = ×2 при 0 брони, линейно к ×1 при 100% брони (экспансивные)" },
+        ],
+    },
+    {
+        key: "stick",
+        title: "Застревание в цели",
+        items: [
+            { key: "stickChance", label: "Шанс застревания, %", step: 1, hint: "Шанс, что патрон застрянет в поражённой цели" },
+            { key: "stickSurviveChance", label: "Выживание застрявшего патрона, %", step: 1, hint: "Шанс, что застрявший патрон останется в трупе для лута" },
+        ],
+    },
+    {
+        key: "ignite",
+        title: "Поджог",
+        items: [
+            { key: "igniteChance", label: "Поджог цели, %", step: 1, hint: "Шанс поджечь поражённую цель" },
+            { key: "ignitePartBurn", label: "Поджигать часть тела (ignitePartBurn)", hint: "Также выжигать поражённую часть тела (setBurned)" },
+            { key: "groundFireChance", label: "Огонь на клетке, %", step: 1, hint: "Шанс зажечь огонь на клетке цели" },
+        ],
+    },
+    {
+        key: "explosion",
+        title: "Взрыв",
+        items: [
+            { key: "explosionRadius", label: "Радиус взрыва, клетки", hint: "0 — взрыва нет; больше 0 — урон по целям в радиусе" },
+            { key: "explosionDamagePercent", label: "Урон взрыва, %", step: 1, hint: "% урона оружия каждой цели в радиусе (с затуханием к краю)" },
+            { key: "explosionFalloff", label: "Затухание взрыва (explosionFalloff)", hint: "Урон падает от центра к краю радиуса" },
+            { key: "explosionKnockdownPercent", label: "Сбивание взрывом, %", step: 1, hint: "Шанс сбить каждую цель в радиусе" },
+            { key: "explosionFireChance", label: "Поджог взрывом, %", step: 1, hint: "Шанс поджечь каждую цель в радиусе" },
+            { key: "explosionSound", label: "Звук взрыва", placeholder: "explode", hint: "Имя звука PZ; пусто = стандартный explode" },
+        ],
+    },
+];
+
+function buildAmmoEffectMeta() {
+    const defaults = BASE_CONTRACT.ammoEffectDefaults;
+    const ranges = BASE_CONTRACT.ammoEffectRanges;
+    const meta = {};
+    for (const group of AMMO_EFFECT_LAYOUT) {
+        for (const item of group.items) {
+            if (meta[item.key] !== undefined) {
+                throw new Error(`Duplicate ammo effect descriptor: ${item.key}`);
+            }
+            const defaultValue = defaults[item.key];
+            if (defaultValue === undefined) {
+                throw new Error(`Unknown ammo effect in layout: ${item.key}`);
+            }
+            const kind = typeof defaultValue === "number"
+                ? "number"
+                : typeof defaultValue === "boolean" ? "boolean" : "string";
+            const range = ranges[item.key];
+            meta[item.key] = Object.freeze({
+                key: item.key,
+                label: item.label,
+                kind,
+                default: defaultValue,
+                ...(kind === "number" ? {
+                    min: range?.min ?? -Infinity,
+                    max: range?.max ?? Infinity,
+                    integer: range?.integer === true,
+                    step: range?.integer ? 1 : (item.step ?? "any"),
+                } : {}),
+                ...(item.placeholder ? { placeholder: item.placeholder } : {}),
+                hint: item.hint ?? "",
+            });
+        }
+    }
+    for (const key of Object.keys(defaults)) {
+        if (meta[key] === undefined) {
+            throw new Error(`Ammo effect is missing from layout: ${key}`);
+        }
+    }
+    return Object.freeze(meta);
+}
+
+/** Per-key ammo effect descriptors (kind, default, min/max, label, hint). */
+export const AMMO_EFFECT_META = buildAmmoEffectMeta();
+
+/** Grouped ammo effect descriptors for the GUI section. */
+export const AMMO_EFFECT_GROUPS = Object.freeze(AMMO_EFFECT_LAYOUT.map((group) => Object.freeze({
+    key: group.key,
+    title: group.title,
+    items: Object.freeze(group.items.map((item) => AMMO_EFFECT_META[item.key])),
+})));
 
 export const FIELD_DESCRIPTORS = Object.freeze({
     schemaVersion: { label: "Версия схемы", kind: "hidden", default: 2 },
@@ -233,6 +338,8 @@ export const TYPE_FIELD_DESCRIPTORS = Object.freeze({
         "params.ammo": { label: "Настройки патронов (объект)", kind: "json", hidden: true, hint: '{"name":{"ru":"... {ammo}","en":"... {ammo}"},"price":4}' },
     }),
     ammoType: Object.freeze({
+        "params.extends": { label: "Наследовать эффекты (extends)", kind: "select", dynamicOptions: "ammoTypes", clearable: true, hidden: true, hint: "Необязательно: взять эффекты базового или другого типа патрона как основу (свой effects переопределяет)." },
+        "params.effects": { label: "Эффекты", kind: "ammoEffects", hidden: true, groups: AMMO_EFFECT_GROUPS },
         "params.nameTemplate": { label: "Шаблон имени (объект ru/en)", kind: "json", hint: '{"ru":"Иглы игстрела ({caliber}, {ammo})","en":"Igstrel Needles ({caliber}, {ammo})"}' },
     }),
 });
@@ -983,6 +1090,55 @@ function readCaliberParams(rawParams, paramsPath, itemId, contract, readAsset, i
     return result;
 }
 
+function readAmmoTypeEffects(rawEffects, effectsPath, issues) {
+    if (rawEffects === undefined) {
+        return undefined;
+    }
+    if (!isPlainObject(rawEffects)) {
+        issues.push(error("invalid_type", effectsPath, "effects должен быть объектом { параметр: значение }."));
+        return undefined;
+    }
+    const result = {};
+    for (const [key, value] of Object.entries(rawEffects)) {
+        const meta = AMMO_EFFECT_META[key];
+        if (meta === undefined) {
+            issues.push(error("unknown_ammo_effect", `${effectsPath}.${key}`,
+                `Неизвестный параметр эффекта патрона "${key}".`));
+            continue;
+        }
+        const valuePath = `${effectsPath}.${key}`;
+        if (meta.kind === "boolean") {
+            if (typeof value !== "boolean") {
+                issues.push(error("invalid_type", valuePath, `Эффект "${key}" должен быть true или false.`));
+                continue;
+            }
+            result[key] = value;
+        } else if (meta.kind === "number") {
+            if (!isFiniteNumber(value)) {
+                issues.push(error("invalid_type", valuePath, `Эффект "${key}" должен быть числом.`));
+                continue;
+            }
+            if (value < meta.min || value > meta.max) {
+                issues.push(error("invalid_value", valuePath,
+                    `Эффект "${key}" должен быть в диапазоне ${meta.min}..${meta.max}.`));
+                continue;
+            }
+            if (meta.integer && !Number.isInteger(value)) {
+                issues.push(error("invalid_value", valuePath, `Эффект "${key}" должен быть целым числом.`));
+                continue;
+            }
+            result[key] = value;
+        } else {
+            if (typeof value !== "string") {
+                issues.push(error("invalid_type", valuePath, `Эффект "${key}" должен быть строкой.`));
+                continue;
+            }
+            result[key] = value;
+        }
+    }
+    return Object.keys(result).length > 0 ? result : undefined;
+}
+
 function readAmmoTypeParams(rawParams, paramsPath, issues) {
     if (rawParams === undefined) {
         rawParams = {};
@@ -998,6 +1154,18 @@ function readAmmoTypeParams(rawParams, paramsPath, issues) {
     } else {
         const template = readTemplate(rawParams.nameTemplate, `${paramsPath}.nameTemplate`, issues, ["caliber"]);
         result.nameTemplate = template ?? { ...DEFAULT_AMMO_NAME_TEMPLATE };
+    }
+    if (rawParams.extends !== undefined) {
+        if (typeof rawParams.extends !== "string" || rawParams.extends.trim() === "") {
+            issues.push(error("invalid_type", `${paramsPath}.extends`,
+                "extends должен быть непустой строкой (ID типа патрона)."));
+        } else {
+            result.extends = rawParams.extends;
+        }
+    }
+    const effects = readAmmoTypeEffects(rawParams.effects, `${paramsPath}.effects`, issues);
+    if (effects !== undefined) {
+        result.effects = effects;
     }
     return result;
 }
@@ -1336,6 +1504,41 @@ function preparePackInternal(input, options) {
         bodies: finalBodies,
         slotTypes: new Set(contract.slotTypes),
     };
+
+    // Ammo type inheritance: extends must reference a base or pack ammo type,
+    // must not point to itself and must not form a cycle inside the pack.
+    const packAmmoTypeById = new Map(ammoTypeParts.map((part) => [part.id, part]));
+    for (const part of ammoTypeParts) {
+        const parent = part.params.extends;
+        if (parent === undefined) {
+            continue;
+        }
+        const extendsPath = `${part.itemPath}.params.extends`;
+        if (parent === part.id) {
+            issues.push(error("invalid_value", extendsPath, "Тип патрона не может наследовать сам себя."));
+            continue;
+        }
+        if (!sets.ammoTypeIds.has(parent)) {
+            issues.push(error("unknown_ammo_type_reference", extendsPath,
+                `Тип патрона "${parent}" не найден ни в базе, ни в этом паке.`));
+            continue;
+        }
+        const seen = new Set([part.id]);
+        let current = parent;
+        let cycle = false;
+        while (current !== undefined) {
+            if (seen.has(current)) {
+                cycle = true;
+                break;
+            }
+            seen.add(current);
+            current = packAmmoTypeById.get(current)?.params.extends;
+        }
+        if (cycle) {
+            issues.push(error("extends_cycle", extendsPath,
+                "Наследование эффектов патрона образует цикл."));
+        }
+    }
 
     // Magazines are separate entities: every magazine references an existing
     // caliber, and every caliber needs at least one magazine (base or pack).
