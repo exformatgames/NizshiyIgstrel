@@ -1,0 +1,128 @@
+{
+  "manifestVersion": 1,
+  "generator": "igstrel-pack",
+  "generatorVersion": "0.1.0",
+  "packId": "IgstrlBase10mm",
+  "files": [
+    {
+      "path": "42.23/media/lua/server/Items/IgstrlBase10mm_Distributions.lua",
+      "sha256": "e9eba76541b200f6a7067cfc3ee55c8f5c080cdf124d23c484fe1826d3fa06b8",
+      "size": 3150
+    },
+    {
+      "path": "42.23/media/lua/shared/IgstrelPacks/IgstrlBase10mm.lua",
+      "sha256": "b4f046344cc05c470062b4bad469f9a66ee90cf4b1e95b3a0f35c241dc3cc828",
+      "size": 12396
+    },
+    {
+      "path": "42.23/media/lua/shared/Translate/EN/IG_UI.json",
+      "sha256": "a686e3f3652768df0c8ea9b6f3005b7f4a21c925ef4cb502b194dc6352abb8b6",
+      "size": 585
+    },
+    {
+      "path": "42.23/media/lua/shared/Translate/EN/ItemName.json",
+      "sha256": "94666297fb8b0b92a7eacd184026b1e18c291ada1222f62ef27d99bd5555615c",
+      "size": 1282
+    },
+    {
+      "path": "42.23/media/lua/shared/Translate/RU/IG_UI.json",
+      "sha256": "fd32d47b7a20edc6f552998fc4ef1e8c778d60b65958b718332375c43eaa0e6e",
+      "size": 708
+    },
+    {
+      "path": "42.23/media/lua/shared/Translate/RU/ItemName.json",
+      "sha256": "f46b6b2c783ce3f30fc99acbe9fbe9edbf46dcafd1abfd23192e7876ffd1ee15",
+      "size": 1708
+    },
+    {
+      "path": "42.23/media/scripts/IgstrlBase10mm_items.txt",
+      "sha256": "80ce2e7067d0ab5dc4026092912161b592201017ae29377ae7b5675f3ade8185",
+      "size": 5579
+    },
+    {
+      "path": "42.23/mod.info",
+      "sha256": "44da50fb6946940edd66e8c22fd8f22440432c312c9e48678d7ebf46d93daab6",
+      "size": 291
+    },
+    {
+      "path": "42.23/poster.png",
+      "sha256": "12fcd349ef7d26dd5eef25e523cf648e3a6f6a1181ffd71d4bc669ae9879aea5",
+      "size": 10128
+    },
+    {
+      "path": "common/media/textures/Item_IgstrelAmmoIgstrlBaseRifle10mmArmorPiercing.png",
+      "sha256": "80d91fbc3e80664d932c96a1df0434a115249bae77eaacaec7b808b1e7feabf4",
+      "size": 355
+    },
+    {
+      "path": "common/media/textures/Item_IgstrelAmmoIgstrlBaseRifle10mmExplosive.png",
+      "sha256": "26e863f7747a4b7e683ec9c42c7eecca7b71acc3b6bb0481370d19552af21277",
+      "size": 352
+    },
+    {
+      "path": "common/media/textures/Item_IgstrelAmmoIgstrlBaseRifle10mmIncendiary.png",
+      "sha256": "d24d8c958436b3e3c2c3cbd8f990cd30477ad83361f931637216f019695100fc",
+      "size": 357
+    },
+    {
+      "path": "common/media/textures/Item_IgstrelAmmoIgstrlBaseRifle10mmSimple.png",
+      "sha256": "200eeea114a144b7e95039a5061e2d01167b3141f9ccbba24df67b1f90317c02",
+      "size": 348
+    },
+    {
+      "path": "common/media/textures/Item_IgstrlBase10mmBodyMG.png",
+      "sha256": "8ca7f9ac874924af36a542ac93ad1bc11a0bfb1a8bd3a7b42dc06d37675319b2",
+      "size": 336
+    },
+    {
+      "path": "common/media/textures/Item_IgstrlBase10mmBodyStandart.png",
+      "sha256": "6e537af49ea6b0ef9b315ac67e0e52ceed6e4e67ddf93a546601b46401bffb49",
+      "size": 348
+    },
+    {
+      "path": "common/media/textures/Item_IgstrlBase10mmBodyStandartHeavy.png",
+      "sha256": "8ca7f9ac874924af36a542ac93ad1bc11a0bfb1a8bd3a7b42dc06d37675319b2",
+      "size": 336
+    },
+    {
+      "path": "common/media/textures/Item_IgstrlBase10mmBodyStandartLight.png",
+      "sha256": "9cc42cb5f807eb308b83f03be2d709aacce58d21c76890c4be4c4381daedac5f",
+      "size": 350
+    },
+    {
+      "path": "common/media/textures/Item_IgstrlBase10mmBodyStandartLightAuto.png",
+      "sha256": "3290d9893dc4c29f366526382f83d941da954d3bb9e38ea5fe239c4d411554bd",
+      "size": 347
+    },
+    {
+      "path": "common/media/textures/Item_IgstrlBase10mmMagRifle.png",
+      "sha256": "782c1ff5370992e5290da282c7f9d576e8d15b14030c03e1687c8e6f2a938330",
+      "size": 340
+    },
+    {
+      "path": "common/media/textures/Item_IgstrlBase10mmMagRifleC10.png",
+      "sha256": "12e7409861b021e00a05ad134585ce07e56b9f91e3989ee0941e24cc3c5f67bc",
+      "size": 353
+    },
+    {
+      "path": "common/media/textures/Item_IgstrlBase10mmMagRifleC100.png",
+      "sha256": "fb1b96f05e08836412f0b14f25e2332a64607d2cf59d0ea7b77353f8f2cc65f4",
+      "size": 346
+    },
+    {
+      "path": "common/media/textures/Item_IgstrlBase10mmMagRifleC20.png",
+      "sha256": "311aa0dc80b8d1c2495a319f93e9c640dae6200bdc19961f2287223bd05b3927",
+      "size": 351
+    },
+    {
+      "path": "common/media/textures/Item_IgstrlBase10mmMagRifleC30.png",
+      "sha256": "c96f3835be83c41b3a4632435a648ad1fc9aa11d44980504cc70940c193198b8",
+      "size": 348
+    },
+    {
+      "path": "common/media/textures/Item_IgstrlBase10mmMagRifleC50.png",
+      "sha256": "311aa0dc80b8d1c2495a319f93e9c640dae6200bdc19961f2287223bd05b3927",
+      "size": 351
+    }
+  ]
+}

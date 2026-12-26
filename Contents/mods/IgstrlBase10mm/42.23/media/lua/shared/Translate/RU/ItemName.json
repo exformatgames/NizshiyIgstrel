@@ -1,0 +1,17 @@
+{
+    "NizshiyIgstrel.IgstrlBase10mmBodyStandart": "Стандартный корпус 10мм.",
+    "NizshiyIgstrel.IgstrlBase10mmBodyStandartHeavy": "Прочный корпус 10мм.",
+    "NizshiyIgstrel.IgstrlBase10mmBodyMG": "Пулемётный корпус 10мм.",
+    "NizshiyIgstrel.IgstrlBase10mmBodyStandartLight": "Облегченный корпус 10мм.",
+    "NizshiyIgstrel.IgstrlBase10mmBodyStandartLightAuto": "Облегченный корпус 10мм.",
+    "NizshiyIgstrel.IgstrlBase10mmMagRifle": "Винтовочный магазин 10мм.",
+    "NizshiyIgstrel.IgstrlBase10mmMagRifleC10": "Винтовочный магазин 10мм.",
+    "NizshiyIgstrel.IgstrlBase10mmMagRifleC20": "Винтовочный магазин 10мм.",
+    "NizshiyIgstrel.IgstrlBase10mmMagRifleC30": "Винтовочный магазин 10мм.",
+    "NizshiyIgstrel.IgstrlBase10mmMagRifleC50": "Винтовочный магазин 10мм.",
+    "NizshiyIgstrel.IgstrlBase10mmMagRifleC100": "Винтовочный магазин 10мм.",
+    "NizshiyIgstrel.IgstrelAmmoIgstrlBaseRifle10mmSimple": "Иглы игстрела (Винтовочный калибр 10мм. , Простой)",
+    "NizshiyIgstrel.IgstrelAmmoIgstrlBaseRifle10mmExplosive": "Иглы игстрела (Винтовочный калибр 10мм. , Разрывной)",
+    "NizshiyIgstrel.IgstrelAmmoIgstrlBaseRifle10mmIncendiary": "Иглы игстрела (Винтовочный калибр 10мм. , Зажигательный)",
+    "NizshiyIgstrel.IgstrelAmmoIgstrlBaseRifle10mmArmorPiercing": "Иглы игстрела (Винтовочный калибр 10мм. , Бронебойный)"
+}
