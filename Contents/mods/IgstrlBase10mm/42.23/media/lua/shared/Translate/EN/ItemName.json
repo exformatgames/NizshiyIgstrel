@@ -1,10 +1,15 @@
 {
     "NizshiyIgstrel.IgstrlBase10mmBodyStandart": "Standard housing, 10 mm.",
+    "NizshiyIgstrel.IgstrlBase10mmBodyStandartPistol": "Standard housing, 10 mm.",
     "NizshiyIgstrel.IgstrlBase10mmBodyStandartHeavy": "Heavy housing, 10 mm.",
-    "NizshiyIgstrel.IgstrlBase10mmBodyMG": "SMG housing, 10 mm.",
+    "NizshiyIgstrel.IgstrlBase10mmBodySMG": "SMG housing, 10 mm.",
     "NizshiyIgstrel.IgstrlBase10mmBodyStandartLight": "Light housing, 10 mm.",
     "NizshiyIgstrel.IgstrlBase10mmBodyStandartLightAuto": "Light housing, 10 mm.",
+    "NizshiyIgstrel.IgstrlBase10mmBodyStandartLightPistol": "Light housing, 10 mm.",
     "NizshiyIgstrel.IgstrlBase10mmMagRifle": "10mm rifle magazine.",
+    "NizshiyIgstrel.IgstrlBase10mmMagPistolC7": "Pistol magazine 10mm.",
+    "NizshiyIgstrel.IgstrlBase10mmMagPistolC14": "Pistol magazine 10mm.",
+    "NizshiyIgstrel.IgstrlBase10mmMagPistolC28": "Pistol magazine 10mm.",
     "NizshiyIgstrel.IgstrlBase10mmMagRifleC10": "10mm rifle magazine.",
     "NizshiyIgstrel.IgstrlBase10mmMagRifleC20": "10mm rifle magazine.",
     "NizshiyIgstrel.IgstrlBase10mmMagRifleC30": "10mm rifle magazine.",
@@ -13,5 +18,9 @@
     "NizshiyIgstrel.IgstrelAmmoIgstrlBaseRifle10mmSimple": "Igstrel Needles (Rifle caliber 10 mm., Simple)",
     "NizshiyIgstrel.IgstrelAmmoIgstrlBaseRifle10mmExplosive": "Igstrel Needles (Rifle caliber 10 mm., Explosive)",
     "NizshiyIgstrel.IgstrelAmmoIgstrlBaseRifle10mmIncendiary": "Igstrel Needles (Rifle caliber 10 mm., Incendiary)",
-    "NizshiyIgstrel.IgstrelAmmoIgstrlBaseRifle10mmArmorPiercing": "Igstrel Needles (Rifle caliber 10 mm., Armor-Piercing)"
+    "NizshiyIgstrel.IgstrelAmmoIgstrlBaseRifle10mmArmorPiercing": "Igstrel Needles (Rifle caliber 10 mm., Armor-Piercing)",
+    "NizshiyIgstrel.IgstrelAmmoIgstrlBase10mmPistol10mmSimple": "Igstrel Needles (Pistol caliber 10mm., Simple)",
+    "NizshiyIgstrel.IgstrelAmmoIgstrlBase10mmPistol10mmExplosive": "Igstrel Needles (Pistol caliber 10mm., Explosive)",
+    "NizshiyIgstrel.IgstrelAmmoIgstrlBase10mmPistol10mmIncendiary": "Igstrel Needles (Pistol caliber 10mm., Incendiary)",
+    "NizshiyIgstrel.IgstrelAmmoIgstrlBase10mmPistol10mmArmorPiercing": "Igstrel Needles (Pistol caliber 10mm., Armor-Piercing)"
 }
