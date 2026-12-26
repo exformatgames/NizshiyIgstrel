@@ -1,0 +1,7 @@
+{
+    "IGUI_IgstrelPack_IgstrelPackRifleD_IgstrelBodyRifleD_Name": "Igstrel Body (Rifle D)",
+    "IGUI_IgstrelPack_IgstrelPackRifleD_Caliber_RifleD": "Rifle D",
+    "IGUI_IgstrelPack_IgstrelPackRifleD_Ammo_PackSpecial": "Special",
+    "IGUI_IgstrelPack_IgstrelPackRifleD_IgstrelModCaliberRifleD_Name": "Igstrel Mod: Caliber Rifle D",
+    "IGUI_IgstrelPack_IgstrelPackRifleD_IgstrelModCaliberRifleD_Desc": "Switches the rifle to caliber D. Requires the Rifle D body."
+}

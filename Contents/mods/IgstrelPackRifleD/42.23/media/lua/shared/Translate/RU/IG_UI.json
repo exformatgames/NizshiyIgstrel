@@ -1,0 +1,7 @@
+{
+    "IGUI_IgstrelPack_IgstrelPackRifleD_IgstrelBodyRifleD_Name": "Корпус игстрела (винтовка D)",
+    "IGUI_IgstrelPack_IgstrelPackRifleD_Caliber_RifleD": "Винтовочный D",
+    "IGUI_IgstrelPack_IgstrelPackRifleD_Ammo_PackSpecial": "Особый",
+    "IGUI_IgstrelPack_IgstrelPackRifleD_IgstrelModCaliberRifleD_Name": "Мод игстрела: калибр винтовки D",
+    "IGUI_IgstrelPack_IgstrelPackRifleD_IgstrelModCaliberRifleD_Desc": "Переводит винтовку на калибр D. Нужен корпус «винтовка D»."
+}

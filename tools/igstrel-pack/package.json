@@ -1,0 +1,20 @@
+{
+  "name": "igstrel-pack",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Compiler for Nizshiy: Igstrel content packs (Build 42.23+)",
+  "type": "module",
+  "bin": {
+    "igstrel-pack": "./src/cli/index.js"
+  },
+  "scripts": {
+    "test": "node --test",
+    "validate": "node src/cli/index.js validate",
+    "compile": "node src/cli/index.js compile",
+    "types": "node src/cli/index.js list-types",
+    "ui": "node src/cli/index.js ui"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

@@ -11,3 +11,4 @@ Desktop.ini
 *.zip
 *.tmp
 *.log
+.tmp-lua-test/
