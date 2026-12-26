@@ -641,6 +641,204 @@ function IgstrelImpact.applyStick(context, target, player)
         .. " loot=" .. tostring(looted))
 end
 
+-- ============================ Explosion ============================
+
+local function isLivingTarget(obj)
+    if not obj then
+        return false
+    end
+    if type(obj.getBodyDamage) ~= "function" then
+        return false
+    end
+    if type(obj.isDead) == "function" then
+        local ok, dead = pcall(function()
+            return obj:isDead()
+        end)
+        if ok and dead then
+            return false
+        end
+    end
+    return true
+end
+
+local function weaponBaseDamage(weapon)
+    local minDamage = 0
+    local maxDamage = 0
+    if weapon and type(weapon.getMinDamage) == "function" then
+        local ok, value = pcall(function()
+            return weapon:getMinDamage()
+        end)
+        if ok then
+            minDamage = tonumber(value) or 0
+        end
+    end
+    if weapon and type(weapon.getMaxDamage) == "function" then
+        local ok, value = pcall(function()
+            return weapon:getMaxDamage()
+        end)
+        if ok then
+            maxDamage = tonumber(value) or 0
+        end
+    end
+    if minDamage <= 0 and maxDamage <= 0 then
+        return 1.0
+    end
+    return (math.max(0, minDamage) + math.max(0, maxDamage)) * 0.5
+end
+
+local function igniteTargetSilently(target)
+    if not target then
+        return
+    end
+    if type(target.isOnFire) == "function" then
+        local ok, already = pcall(function()
+            return target:isOnFire()
+        end)
+        if ok and already then
+            return
+        end
+    end
+    if type(target.SetOnFire) == "function" then
+        pcall(function()
+            target:SetOnFire()
+        end)
+    elseif type(target.setOnFire) == "function" then
+        pcall(function()
+            target:setOnFire(true)
+        end)
+    end
+end
+
+local function knockDownTarget(target)
+    if not target then
+        return
+    end
+    if type(target.knockDown) == "function" then
+        pcall(function()
+            target:knockDown(false)
+        end)
+    elseif type(target.setKnockedDown) == "function" then
+        pcall(function()
+            target:setKnockedDown(true)
+        end)
+    end
+end
+
+-- AoE explosion around the hit target (server/SP only).
+-- Uses target:Hit(weapon, attacker, dmg, false, 1.0) inside phase = "blast" so
+-- our own hit hooks ignore the secondary impacts.
+function IgstrelImpact.explode(context, attacker, weapon, target)
+    if isClient() or not context or not target or context.exploded then
+        return
+    end
+    local effects = context.effects or {}
+    local radius = clamp(effects.explosionRadius, 0, 15)
+    if radius <= 0 then
+        return
+    end
+    context.exploded = true
+    local center = targetSquare(target)
+    if not center then
+        log("impact explosion skipped: no square ammo=" .. tostring(context.ammoType))
+        return
+    end
+    local cell = nil
+    if type(center.getCell) == "function" then
+        local ok, value = pcall(function()
+            return center:getCell()
+        end)
+        if ok then
+            cell = value
+        end
+    end
+    if not cell and type(getCell) == "function" then
+        local ok, value = pcall(getCell)
+        if ok then
+            cell = value
+        end
+    end
+    if not cell then
+        log("impact explosion skipped: no cell ammo=" .. tostring(context.ammoType))
+        return
+    end
+    local cx = center:getX()
+    local cy = center:getY()
+    local cz = center:getZ()
+    local baseDamage = weaponBaseDamage(weapon)
+    local damagePercent = tonumber(effects.explosionDamagePercent) or 0
+    local baseExplosionDamage = baseDamage * damagePercent / 100
+    local knockChance = tonumber(effects.explosionKnockdownPercent) or 0
+    local fireChance = tonumber(effects.explosionFireChance) or 0
+    local falloff = effects.explosionFalloff ~= false
+    local player = context.player or attacker
+    local hitTargets = 0
+    local previousPhase = context.phase
+    context.phase = "blast"
+    for dx = -radius, radius do
+        for dy = -radius, radius do
+            local distance = math.sqrt(dx * dx + dy * dy)
+            if distance <= radius then
+                local square = cell:getGridSquare(cx + dx, cy + dy, cz)
+                if square ~= nil then
+                    local objects = nil
+                    local okObjects, value = pcall(function()
+                        return square:getMovingObjects()
+                    end)
+                    if okObjects then
+                        objects = value
+                    end
+                    if objects ~= nil then
+                        local count = objects:size()
+                        for i = 0, count - 1 do
+                            local obj = objects:get(i)
+                            if obj ~= nil and obj ~= player and obj ~= attacker
+                                and isLivingTarget(obj) then
+                                local mult = 1
+                                if falloff then
+                                    mult = math.max(0.25, 1 - distance / radius)
+                                end
+                                local dmg = baseExplosionDamage * mult
+                                if dmg > 0 and weapon ~= nil then
+                                    pcall(function()
+                                        obj:Hit(weapon, attacker, dmg, false, 1.0)
+                                    end)
+                                end
+                                if knockChance > 0 and IgstrelImpact.rollChance(knockChance) then
+                                    knockDownTarget(obj)
+                                end
+                                if fireChance > 0 and IgstrelImpact.rollChance(fireChance) then
+                                    igniteTargetSilently(obj)
+                                end
+                                hitTargets = hitTargets + 1
+                                log("impact explosion target=" .. tostring(obj)
+                                    .. " ammo=" .. tostring(context.ammoType)
+                                    .. " dist=" .. string.format("%.2f", distance)
+                                    .. " damage=" .. string.format("%.2f", dmg)
+                                    .. " knockChance=" .. tostring(knockChance)
+                                    .. " fireChance=" .. tostring(fireChance))
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+    context.phase = previousPhase or "attack"
+    local sound = effects.explosionSound
+    if type(sound) ~= "string" or sound == "" then
+        sound = "explode"
+    end
+    if attacker ~= nil and type(attacker.playSound) == "function" then
+        pcall(function()
+            attacker:playSound(sound)
+        end)
+    end
+    log("impact explosion done ammo=" .. tostring(context.ammoType)
+        .. " radius=" .. tostring(radius)
+        .. " targets=" .. tostring(hitTargets)
+        .. " sound=" .. tostring(sound))
+end
+
 -- OnWeaponHitCharacter handler (server/SP).
 function IgstrelImpact.onHit(attacker, target, weapon, damage)
     if isClient() then
@@ -666,6 +864,9 @@ function IgstrelImpact.onHit(attacker, target, weapon, damage)
     IgstrelImpact.applyArmorEffects(context, target, damage)
     IgstrelImpact.applyIgnition(context, target)
     IgstrelImpact.applyStick(context, target, attacker or context.player)
+    if (tonumber(context.effects.explosionRadius) or 0) > 0 and not context.exploded then
+        IgstrelImpact.explode(context, attacker, weapon, target)
+    end
 end
 
 -- OnPlayerAttackFinished handler.
