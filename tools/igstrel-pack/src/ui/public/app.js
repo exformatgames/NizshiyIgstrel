@@ -2038,10 +2038,36 @@ function issueCountForItem(index) {
     }).length;
 }
 
+const PACK_PANEL_STORAGE_KEY = "igstrel-pack.packPanelOpen";
+
+function storedPackPanelOpen() {
+    try {
+        return window.localStorage?.getItem(PACK_PANEL_STORAGE_KEY) === "1";
+    } catch {
+        return false;
+    }
+}
+
+function applyPackPanelOpen(open, { remember = false } = {}) {
+    $("packFields").classList.toggle("hidden", !open);
+    const button = $("btnPackPanel");
+    button.setAttribute("aria-expanded", open ? "true" : "false");
+    button.title = open ? "Свернуть блок «Пак»" : "Развернуть блок «Пак»";
+    $("packCaret").textContent = open ? "▾" : "▸";
+    if (remember) {
+        try {
+            window.localStorage?.setItem(PACK_PANEL_STORAGE_KEY, open ? "1" : "0");
+        } catch {
+            // localStorage может быть недоступен — сворачивание всё равно работает
+        }
+    }
+}
+
 function renderPackPanel() {
     const pack = state.pack?.pack ?? {};
     $("packFile").textContent = state.packFile ?? "";
     $("packId").value = pack.id ?? "";
+    $("packSummary").textContent = pack.id ?? "";
     // ID of an existing project is fixed: changing it would orphan the folder,
     // prefix IDs and the generated module.
     $("packId").readOnly = true;
@@ -2190,6 +2216,11 @@ function bindPackPanel() {
         if (value === "") delete state.pack.pack.version;
         else state.pack.pack.version = value;
     });
+    $("btnPackPanel").addEventListener("click", () => {
+        const collapsed = $("packFields").classList.contains("hidden");
+        applyPackPanelOpen(collapsed, { remember: true });
+    });
+    applyPackPanelOpen(storedPackPanelOpen());
     $("btnPrefixes").addEventListener("click", () => {
         $("prefixesBox").classList.toggle("hidden");
     });

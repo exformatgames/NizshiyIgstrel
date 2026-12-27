@@ -133,6 +133,35 @@ code, pre { font-family: var(--mono); }
 .panel.grow { flex: 1; min-height: 0; overflow: hidden; }
 .panel h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); margin: 0; }
 .panel h3 { font-size: 12px; margin: 8px 0 4px; color: var(--muted); }
+.panel-toggle-head { margin: 0; }
+.panel-toggle {
+    width: calc(100% + 8px);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: -2px -4px;
+    padding: 2px 4px;
+    border: 0;
+    border-radius: 4px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    letter-spacing: inherit;
+    text-transform: inherit;
+    text-align: left;
+}
+.panel-toggle:hover { background: #f3f4f6; }
+.panel-caret { width: 10px; display: inline-block; font-size: 12px; color: var(--muted); }
+.panel-toggle .section-summary {
+    margin-left: auto;
+    max-width: 60%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    text-transform: none;
+    letter-spacing: 0;
+}
+.panel-fields { display: flex; flex-direction: column; gap: 6px; }
 .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .panel label, .form label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: #374151; }
 .row { display: flex; gap: 8px; }
