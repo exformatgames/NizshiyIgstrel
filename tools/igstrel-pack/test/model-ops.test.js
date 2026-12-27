@@ -4,6 +4,7 @@ import {
     addCaliber,
     addListItem,
     adjustSlot,
+    availableReferenceChoices,
     ammoEffectInputIssue,
     ammoEffectPlaceholder,
     ammoEffectsSummary,
@@ -253,6 +254,22 @@ test("referenceChoices merges base and pack choices with labels", () => {
     assert.deepEqual(calChoices.map((entry) => entry.id), ["CaliberRifleH", "Pistol", "RifleA"]);
     const bodyChoices = referenceChoices(describe, pack, "body");
     assert.deepEqual(bodyChoices.map((entry) => entry.id).sort(), ["IgstrelBodyRifleDual", "IgstrelPackHOMBodyRifleH"]);
+});
+
+test("availableReferenceChoices includes a newly added pack caliber and hides selected ones", () => {
+    const describe = { calibers: ["Pistol", "RifleA"], base: {} };
+    const pack = {
+        items: [
+            { type: "caliber", id: "CaliberRifleZ", name: { ru: "Новый", en: "New" } },
+            { type: "body", id: "IgstrelBodyRifleDual", params: { calibers: ["RifleA"] } },
+        ],
+    };
+    const all = availableReferenceChoices(describe, pack, "caliber", []);
+    assert.deepEqual(all.map((entry) => entry.id), ["CaliberRifleZ", "Pistol", "RifleA"]);
+    const afterAdd = availableReferenceChoices(describe, pack, "caliber", ["RifleA", "CaliberRifleZ"]);
+    assert.deepEqual(afterAdd.map((entry) => entry.id), ["Pistol"]);
+    const afterRemove = availableReferenceChoices(describe, pack, "caliber", ["Pistol"]);
+    assert.deepEqual(afterRemove.map((entry) => entry.id), ["CaliberRifleZ", "RifleA"]);
 });
 
 test("addListItem / removeListItem manage unique reference lists", () => {

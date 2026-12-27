@@ -401,6 +401,15 @@ export function referenceChoices(describe, pack, refType) {
     return [...result.values()].sort((a, b) => a.id.localeCompare(b.id));
 }
 
+/**
+ * Reference picker options that are not selected yet. `selected` is the
+ * current list value; newly added pack items are included immediately.
+ */
+export function availableReferenceChoices(describe, pack, refType, selected) {
+    const picked = new Set(Array.isArray(selected) ? selected : []);
+    return referenceChoices(describe, pack, refType).filter((entry) => !picked.has(entry.id));
+}
+
 /** Test helper: whether an ID begins with the pack prefix for its type. */
 export function idHasPackPrefix(pack, type, id) {
     const prefix = prefixForType(pack, type);

@@ -8,6 +8,7 @@ import {
     addCaliber,
     addListItem,
     adjustSlot,
+    availableReferenceChoices,
     ammoEffectInputIssue,
     ammoEffectPlaceholder,
     ammoEffectsSummary,
@@ -500,11 +501,8 @@ function renderRefListField(container, { key, value, path, descriptor, onChange,
     container.append(group);
 
     const refreshOptions = () => {
-        const current = Array.isArray(state.pack?.items?.[state.selectedIndex]?.params?.[key])
-            ? state.pack.items[state.selectedIndex].params[key] : list;
-        const choices = referenceChoices(state.describe, state.pack, refType);
+        const available = availableReferenceChoices(state.describe, state.pack, refType, list);
         select.innerHTML = "";
-        const available = choices.filter((entry) => !current.includes(entry.id));
         if (available.length === 0) {
             const empty = document.createElement("option");
             empty.value = "";
@@ -547,8 +545,9 @@ function renderRefListField(container, { key, value, path, descriptor, onChange,
             remove.textContent = "Удалить";
             remove.title = "Удалить";
             remove.addEventListener("click", () => {
+                const next = removeListItem(list, index);
                 list.length = 0;
-                list.push(...removeListItem(list, index));
+                list.push(...next);
                 renderList();
                 refreshOptions();
                 onChange(list.slice());
