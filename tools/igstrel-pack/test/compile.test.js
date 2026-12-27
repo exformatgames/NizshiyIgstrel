@@ -226,3 +226,15 @@ test("compilation with validation errors produces no files or manifest", () => {
     assert.equal(result.manifest, null);
     assert.equal(result.issues.some((entry) => entry.severity === "error"), true);
 });
+
+test("virtual folders are metadata only and do not change compiled files", () => {
+    const base = readExamplePack();
+    const withFolders = structuredClone(base);
+    withFolders.folders = ["mods", "mods/bodies"];
+    withFolders.items[0].folder = "mods/bodies";
+    const without = compilePack(base);
+    const grouped = compilePack(withFolders);
+    assert.deepEqual(grouped.issues, []);
+    assert.deepEqual(grouped.files.map((file) => file.path), without.files.map((file) => file.path));
+    assert.deepEqual(grouped.files.map((file) => file.content), without.files.map((file) => file.content));
+});

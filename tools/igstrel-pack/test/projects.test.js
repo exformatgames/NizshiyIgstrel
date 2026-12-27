@@ -85,6 +85,7 @@ test("POST /api/projects/create creates a clean pack with prefix map and icons f
     assert.equal(raw.pack.author, "exformat");
     assert.equal(raw.pack.version, "0.2.0");
     assert.deepEqual(raw.items, []);
+    assert.deepEqual(raw.folders, []);
     assert.deepEqual(raw.pack.prefixes, {
         mod: "IgstrelPackHOMMod",
         body: "IgstrelPackHOMBody",

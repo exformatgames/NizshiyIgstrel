@@ -57,6 +57,7 @@ export const TYPE_TOP_FIELDS = Object.freeze(Object.fromEntries(
     Object.entries(TYPE_FLAGS).map(([type, flags]) => [type, Object.freeze([
         "type",
         "id",
+        "folder",
         "name",
         ...(flags.desc ? ["desc"] : []),
         "params",
@@ -105,9 +106,9 @@ export function splitIdWithPrefix(packId, type, id) {
     return { prefix, suffix: typeof id === "string" ? id : "", matches: false };
 }
 
-const ROOT_KEYS = new Set(["$schema", "schemaVersion", "pack", "items"]);
+const ROOT_KEYS = new Set(["$schema", "schemaVersion", "pack", "folders", "items"]);
 const PACK_KEYS = new Set(["id", "name", "description", "author", "version", "prefixes"]);
-const BASIC_ITEM_KEYS = new Set(["type", "id", "name", "params"]);
+const BASIC_ITEM_KEYS = new Set(["type", "id", "name", "params", "folder"]);
 const OPTIONAL_ITEM_KEYS = new Set(["desc", "icon", "price", "loot"]);
 const ICON_KEYS = new Set(["file", "reuse"]);
 const LOOT_KEYS = new Set(["container", "weight"]);
@@ -275,6 +276,7 @@ export const AMMO_EFFECT_GROUPS = Object.freeze(AMMO_EFFECT_LAYOUT.map((group) =
 export const FIELD_DESCRIPTORS = Object.freeze({
     schemaVersion: { label: "Версия схемы", kind: "hidden", default: 2 },
     pack: { label: "Пак", kind: "object" },
+    folders: { label: "Виртуальные папки", kind: "folders" },
     items: { label: "Детали", kind: "items" },
     "pack.id": { label: "ID пака", kind: "string", required: true, placeholder: "IgstrelPackCoils" },
     "pack.name": { label: "Название пака", kind: "localized", required: true },
@@ -283,6 +285,7 @@ export const FIELD_DESCRIPTORS = Object.freeze({
     "pack.version": { label: "Версия", kind: "string", placeholder: "0.1.0", default: "0.1.0" },
     type: { label: "Тип детали", kind: "select", required: true, options: SUPPORTED_TYPES },
     id: { label: "ID детали", kind: "string", required: true },
+    folder: { label: "Папка", kind: "folder" },
     name: { label: "Название", kind: "localized", required: true },
     desc: { label: "Описание", kind: "localized" },
     icon: { label: "Иконка", kind: "icon" },
@@ -440,6 +443,67 @@ function readStringList(raw, path, issues) {
         result.push(value);
     }
     return result;
+}
+
+function readFolderPath(raw) {
+    if (typeof raw !== "string" || raw === "" || raw !== raw.trim() || raw.length > 240) {
+        return null;
+    }
+    if (raw.includes("\\") || /[\u0000-\u001f\u007f]/.test(raw)) {
+        return null;
+    }
+    const segments = raw.split("/");
+    for (const segment of segments) {
+        if (segment === "" || segment === "." || segment === ".." || segment.length > 80
+            || segment !== segment.trim()) {
+            return null;
+        }
+    }
+    return raw;
+}
+
+function readFolders(raw, path, issues) {
+    if (raw === undefined) {
+        return [];
+    }
+    if (!Array.isArray(raw)) {
+        issues.push(error("invalid_type", path, "folders должен быть массивом путей виртуальных каталогов."));
+        return [];
+    }
+    const entries = [];
+    const seen = new Set();
+    for (let index = 0; index < raw.length; index += 1) {
+        const valuePath = `${path}[${index}]`;
+        const value = raw[index];
+        if (typeof value !== "string") {
+            issues.push(error("invalid_type", valuePath, "Путь каталога должен быть строкой."));
+            continue;
+        }
+        const folder = readFolderPath(value);
+        if (folder === null) {
+            issues.push(error("invalid_folder_path", valuePath,
+                "Некорректный путь каталога: сегменты через «/», без пустых сегментов, «.», «..», «\\» и пробелов по краям."));
+            continue;
+        }
+        if (seen.has(folder)) {
+            issues.push(error("duplicate_folder", valuePath, `Каталог "${folder}" уже указан в folders.`));
+            continue;
+        }
+        seen.add(folder);
+        entries.push({ folder, index });
+    }
+    for (const { folder, index } of entries) {
+        const slash = folder.lastIndexOf("/");
+        if (slash <= 0) {
+            continue;
+        }
+        const parent = folder.slice(0, slash);
+        if (!seen.has(parent)) {
+            issues.push(error("missing_parent_folder", `${path}[${index}]`,
+                `Для каталога "${folder}" не указан родительский каталог "${parent}" в folders.`));
+        }
+    }
+    return entries.map((entry) => entry.folder);
 }
 
 function normalizeAssetPath(raw) {
@@ -1289,6 +1353,8 @@ function preparePackInternal(input, options) {
     const packName = readLocalized(rawPack.name, "pack.name", issues, { required: true });
     const packDescription = readLocalized(rawPack.description, "pack.description", issues, { required: false });
     const packPrefixes = readPackPrefixes(rawPack.prefixes, "pack.prefixes", issues);
+    const folderList = readFolders(input.folders, "folders", issues);
+    const folderSet = new Set(folderList);
 
     let author = "";
     if (rawPack.author !== undefined) {
@@ -1368,6 +1434,26 @@ function preparePackInternal(input, options) {
             id = rawItem.id;
         }
 
+        let folder;
+        if (rawItem.folder !== undefined) {
+            const folderPath = `${itemPath}.folder`;
+            if (typeof rawItem.folder !== "string") {
+                issues.push(error("invalid_type", folderPath,
+                    "folder должен быть строкой — путём виртуального каталога из folders."));
+            } else {
+                const normalizedFolder = readFolderPath(rawItem.folder);
+                if (normalizedFolder === null) {
+                    issues.push(error("invalid_folder_path", folderPath,
+                        "Некорректный путь каталога: сегменты через «/», без пустых сегментов, «.», «..», «\\» и пробелов по краям."));
+                } else if (!folderSet.has(normalizedFolder)) {
+                    issues.push(error("unknown_folder", folderPath,
+                        `Виртуальный каталог "${normalizedFolder}" не указан в folders.`));
+                } else {
+                    folder = normalizedFolder;
+                }
+            }
+        }
+
         const name = readLocalized(rawItem.name, `${itemPath}.name`, issues, { required: true });
         let desc;
         if (flags.desc) {
@@ -1406,6 +1492,7 @@ function preparePackInternal(input, options) {
         parts.push({
             type,
             id,
+            folder: folder ?? null,
             name: name ?? { ru: "", en: "" },
             desc,
             params,
@@ -1866,6 +1953,7 @@ function preparePackInternal(input, options) {
                 version,
                 prefixes: packPrefixes,
             },
+            folders: folderList,
             parts,
             physicalItems,
         },

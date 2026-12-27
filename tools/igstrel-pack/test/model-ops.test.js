@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
     addCaliber,
+    addFolder,
+    addFolderPath,
     addListItem,
     adjustSlot,
     availableReferenceChoices,
@@ -9,12 +11,22 @@ import {
     ammoEffectPlaceholder,
     ammoEffectsSummary,
     ammoExtendsChoices,
+    buildProjectTree,
     composeId,
     defaultPrefixForType,
     defaultSlotCounts,
+    deleteFolder,
     effectiveBranches,
     fireModeDisabledReason,
+    folderAfterDelete,
+    folderBaseName,
+    folderDepth,
+    folderNameError,
+    folderOptions,
+    folderParent,
+    folderPathError,
     hasPrefixes,
+    isFolderInside,
     lootEditorRows,
     lootSummary,
     normalizeRules,
@@ -23,8 +35,10 @@ import {
     recommendedLootContainers,
     referenceChoices,
     referencesTo,
+    remapFolderPath,
     removeCaliber,
     removeListItem,
+    renameFolder,
     renameItemId,
     resolveAmmoInheritedEffects,
     setAmmoEffect,
@@ -518,4 +532,121 @@ test("renaming an ammo type updates extends references and referencesTo finds th
     assert.equal(renamed.items[0].id, "AmmoRoot");
     assert.equal(renamed.items[1].params.extends, "AmmoRoot");
     assert.equal(pack.items[1].params.extends, "AmmoBase", "input must not be mutated");
+});
+
+test("virtual folder path helpers compute parents, names, depth and nesting", () => {
+    assert.equal(folderParent("mods/bodies/rifles"), "mods/bodies");
+    assert.equal(folderParent("mods"), "");
+    assert.equal(folderParent(""), "");
+    assert.equal(folderBaseName("mods/bodies"), "bodies");
+    assert.equal(folderBaseName("mods"), "mods");
+    assert.equal(folderDepth("mods/bodies"), 2);
+    assert.equal(folderDepth(""), 0);
+    assert.equal(isFolderInside("mods/bodies", "mods"), true);
+    assert.equal(isFolderInside("mods", "mods"), true);
+    assert.equal(isFolderInside("mods2", "mods"), false);
+    assert.equal(isFolderInside("mods", ""), false);
+    assert.equal(folderNameError("  bodies  ", ["mods"], "mods"), null);
+    assert.match(folderNameError("bodies/rifles", ["mods"], "mods"), /не должно содержать/);
+    assert.match(folderNameError("bodies", ["mods", "mods/bodies"], "mods"), /уже существует/);
+});
+
+test("addFolder creates child folders and rejects bad names or missing parents", () => {
+    const base = ["mods"];
+    const result = addFolder(base, "mods", "  bodies ");
+    assert.deepEqual(result, { folders: ["mods", "mods/bodies"], path: "mods/bodies", error: null });
+    assert.deepEqual(base, ["mods"], "input must not be mutated");
+    assert.match(addFolder(base, "missing", "bodies").error, /не найдена/);
+    assert.match(addFolder(base, "", "..").error, /не должно содержать/);
+    assert.match(addFolder(base, "", "").error, /Введите/);
+    assert.equal(folderPathError("mods/bodies", []), null);
+});
+
+test("addFolderPath auto-creates missing ancestors and rejects duplicates or bad paths", () => {
+    const result = addFolderPath([], " mods / bodies / rifles ");
+    assert.equal(result.error, null);
+    assert.equal(result.path, "mods/bodies/rifles");
+    assert.deepEqual(result.folders, ["mods", "mods/bodies", "mods/bodies/rifles"]);
+    assert.deepEqual(result.added, ["mods", "mods/bodies", "mods/bodies/rifles"]);
+
+    const partial = addFolderPath(["mods"], "mods/bodies");
+    assert.equal(partial.error, null);
+    assert.deepEqual(partial.folders, ["mods", "mods/bodies"]);
+    assert.deepEqual(partial.added, ["mods/bodies"]);
+
+    const duplicate = addFolderPath(["mods", "mods/bodies"], "mods/bodies");
+    assert.match(duplicate.error, /уже существует/);
+    assert.deepEqual(duplicate.folders, ["mods", "mods/bodies"]);
+
+    for (const bad of ["", "   ", "mods//bodies", "mods\\bodies", "../x", "mods/./x",
+        "/mods", "mods/", "a".repeat(81), `mods/${"b".repeat(81)}`]) {
+        assert.ok(addFolderPath([], bad).error, `bad path must be rejected: ${JSON.stringify(bad)}`);
+    }
+});
+
+test("renameFolder renames descendants and rejects collisions", () => {
+    const original = ["mods", "mods/bodies", "mods/bodies/rifles", "other"];
+    const renamed = renameFolder(original, "mods", "  parts ");
+    assert.equal(renamed.error, null);
+    assert.equal(renamed.path, "parts");
+    assert.deepEqual(renamed.folders, ["parts", "parts/bodies", "parts/bodies/rifles", "other"]);
+    assert.deepEqual(original, ["mods", "mods/bodies", "mods/bodies/rifles", "other"], "input must not be mutated");
+
+    assert.equal(renameFolder(original, "mods", "mods").path, "mods");
+    assert.deepEqual(renameFolder(original, "mods", "mods").folders, original);
+    assert.match(renameFolder(original, "other", "mods").error, /уже существует/);
+    assert.match(renameFolder(original, "missing", "x").error, /не найдена/);
+    assert.equal(remapFolderPath("mods/bodies/rifles", "mods", "x"), "x/bodies/rifles");
+    assert.equal(remapFolderPath("mods2", "mods", "x"), "mods2");
+});
+
+test("deleteFolder drops nested folders and folderAfterDelete moves items to the parent", () => {
+    const folders = ["mods", "mods/bodies", "mods/bodies/rifles", "other"];
+    assert.deepEqual(deleteFolder(folders, "mods/bodies"), ["mods", "other"]);
+    assert.deepEqual(deleteFolder(folders, "mods"), ["other"]);
+    assert.deepEqual(deleteFolder(folders, "missing"), folders);
+    assert.equal(folderAfterDelete("mods/bodies", "mods/bodies"), "mods");
+    assert.equal(folderAfterDelete("mods/bodies/rifles", "mods/bodies"), "mods");
+    assert.equal(folderAfterDelete("other", "mods/bodies"), "other");
+    assert.equal(folderAfterDelete("mods/bodies", "mods"), "");
+});
+
+test("buildProjectTree places items into declared folders, keeps roots and synthesizes invalid paths", () => {
+    const pack = {
+        folders: ["mods", "mods/bodies", "empty"],
+        items: [
+            { id: "rootA", type: "mod" },
+            { id: "bodyB", type: "body", folder: "mods" },
+            { id: "child", type: "mod", folder: "mods/bodies" },
+            { id: "root2", type: "mod" },
+            { id: "ghost", type: "mod", folder: "ghost/sub" },
+        ],
+    };
+    const tree = buildProjectTree(pack);
+    assert.deepEqual(tree.roots.map((node) => node.path), ["mods", "empty", "ghost"]);
+    assert.equal(tree.roots[0].declared, true);
+    assert.deepEqual(tree.roots[0].folders.map((node) => node.path), ["mods/bodies"]);
+    assert.deepEqual(tree.roots[0].items.map((entry) => entry.item.id), ["bodyB"]);
+    assert.deepEqual(tree.roots[0].folders[0].items.map((entry) => entry.item.id), ["child"]);
+    assert.deepEqual(tree.rootItems.map((entry) => [entry.index, entry.item.id]), [[0, "rootA"], [3, "root2"]]);
+
+    const ghost = tree.roots[2];
+    assert.equal(ghost.declared, false);
+    assert.equal(ghost.path, "ghost");
+    assert.equal(ghost.folders[0].path, "ghost/sub");
+    assert.equal(ghost.folders[0].declared, false);
+    assert.deepEqual(ghost.folders[0].items.map((entry) => entry.item.id), ["ghost"]);
+
+    assert.deepEqual(folderOptions(pack), [
+        { path: "mods", name: "mods", depth: 1 },
+        { path: "mods/bodies", name: "bodies", depth: 2 },
+        { path: "empty", name: "empty", depth: 1 },
+    ]);
+});
+
+test("buildProjectTree keeps legacy packs without folders flat at the root", () => {
+    const tree = buildProjectTree({ items: [{ id: "a" }, { id: "b" }] });
+    assert.equal(tree.roots.length, 0);
+    assert.deepEqual(tree.rootItems.map((entry) => entry.item.id), ["a", "b"]);
+    assert.deepEqual(folderOptions({ items: [] }), []);
 });

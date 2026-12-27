@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { encodePng } from "../src/icons/png.js";
-import { validatePack } from "../src/core/schema.js";
+import { preparePack, validatePack } from "../src/core/schema.js";
 import { cloneExamplePack, findIssue, hasIssue, memoryAssets, readExamplePack } from "./helpers.js";
 
 function solidPng(width, height) {
@@ -32,6 +32,72 @@ test("unknown top-level field is reported", () => {
     pack.extra = true;
     const issue = findIssue(validatePack(pack), "unknown_field");
     assert.equal(issue.path, "$.extra");
+});
+
+test("virtual folders and item.folder validate and are kept as model metadata", () => {
+    const legacy = cloneExamplePack();
+    assert.deepEqual(validatePack(legacy), []);
+
+    const pack = cloneExamplePack();
+    pack.folders = ["mods", "mods/bodies"];
+    pack.items[0].folder = "mods/bodies";
+    assert.deepEqual(validatePack(pack), []);
+    const { model, issues } = preparePack(pack);
+    assert.deepEqual(issues, []);
+    assert.deepEqual(model.folders, ["mods", "mods/bodies"]);
+    assert.equal(model.parts.find((part) => part.itemPath === "items[0]").folder, "mods/bodies");
+});
+
+test("folders list rejects non-arrays, bad paths, duplicates and missing parents", () => {
+    const notArray = cloneExamplePack();
+    notArray.folders = "mods";
+    assert.equal(findIssue(validatePack(notArray), "invalid_type").path, "folders");
+
+    const notString = cloneExamplePack();
+    notString.folders = [42];
+    assert.equal(findIssue(validatePack(notString), "invalid_type").path, "folders[0]");
+
+    for (const bad of ["", " mods", "mods ", "mods//bodies", "mods/ bodies", "mods\\bodies",
+        "mods/./x", "mods/../x", "/mods", "mods/", "a".repeat(81), `mods/${"b".repeat(81)}`]) {
+        const pack = cloneExamplePack();
+        pack.folders = [bad];
+        assert.equal(hasIssue(validatePack(pack), "invalid_folder_path"), true,
+            `path must be rejected: ${JSON.stringify(bad)}`);
+        assert.equal(findIssue(validatePack(pack), "invalid_folder_path").path, "folders[0]");
+    }
+
+    const duplicate = cloneExamplePack();
+    duplicate.folders = ["mods", "mods"];
+    assert.equal(findIssue(validatePack(duplicate), "duplicate_folder").path, "folders[1]");
+
+    const missingParent = cloneExamplePack();
+    missingParent.folders = ["mods/bodies"];
+    assert.equal(findIssue(validatePack(missingParent), "missing_parent_folder").path, "folders[0]");
+});
+
+test("item.folder must reference a declared virtual folder", () => {
+    const valid = cloneExamplePack();
+    valid.folders = ["mods"];
+    valid.items[0].folder = "mods";
+    assert.deepEqual(validatePack(valid), []);
+
+    const unknown = cloneExamplePack();
+    unknown.folders = ["mods"];
+    unknown.items[0].folder = "mods/bodies";
+    assert.equal(findIssue(validatePack(unknown), "unknown_folder").path, "items[0].folder");
+
+    const undeclared = cloneExamplePack();
+    undeclared.items[0].folder = "mods";
+    assert.equal(findIssue(validatePack(undeclared), "unknown_folder").path, "items[0].folder");
+
+    const notString = cloneExamplePack();
+    notString.folders = ["mods"];
+    notString.items[0].folder = 42;
+    assert.equal(findIssue(validatePack(notString), "invalid_type").path, "items[0].folder");
+
+    const badPath = cloneExamplePack();
+    badPath.items[0].folder = "mods//bodies";
+    assert.equal(findIssue(validatePack(badPath), "invalid_folder_path").path, "items[0].folder");
 });
 
 test("invalid pack id and reserved pack id are rejected", () => {

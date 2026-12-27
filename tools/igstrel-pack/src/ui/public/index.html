@@ -71,9 +71,14 @@
             </div>
             <div class="filters">
                 <select id="newItemType" title="Тип новой детали"></select>
-                <button id="btnAdd" type="button" class="primary" title="Добавить деталь">+ Добавить</button>
+                <button id="btnAdd" type="button" class="primary" title="Добавить деталь (в папку выбранной детали)">+ Добавить</button>
             </div>
-            <ul id="itemList" class="item-list"></ul>
+            <div class="filters folder-add">
+                <input id="newFolderPath" type="text" autocomplete="off" spellcheck="false" placeholder="Папка: mods/bodies" title="Путь виртуальной папки; вложенность через «/». Физические папки не создаются.">
+                <button id="btnAddFolder" type="button" title="Создать виртуальную папку в дереве проекта">+ Папка</button>
+            </div>
+            <div id="folderError" class="field-error hidden"></div>
+            <ul id="itemList" class="item-list item-tree"></ul>
         </section>
     </aside>
 
@@ -161,6 +166,21 @@
         <div class="modal-actions">
             <button id="npCancel" type="button">Отмена</button>
             <button id="npCreate" type="button" class="primary">Создать</button>
+        </div>
+    </form>
+</dialog>
+
+<dialog id="folderDialog" class="modal folder-dialog">
+    <form method="dialog" id="folderForm">
+        <h2 id="folderDialogTitle">Папка</h2>
+        <p id="folderDialogHint" class="muted small"></p>
+        <label>Название папки
+            <input id="folderDialogName" type="text" autocomplete="off" maxlength="80">
+        </label>
+        <div id="folderDialogError" class="field-error hidden"></div>
+        <div class="modal-actions">
+            <button id="folderDialogCancel" type="button">Отмена</button>
+            <button id="folderDialogSave" type="button" class="primary">Сохранить</button>
         </div>
     </form>
 </dialog>

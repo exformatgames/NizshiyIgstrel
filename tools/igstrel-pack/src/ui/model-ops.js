@@ -488,6 +488,277 @@ export function uniqueName(base, existing) {
     return `${base}${counter}`;
 }
 
+/* ------------------------- virtual project folders ------------------------- */
+
+/** Parent folder path of a virtual folder; "" means the project root. */
+export function folderParent(folderPath) {
+    if (typeof folderPath !== "string" || folderPath === "") {
+        return "";
+    }
+    const slash = folderPath.lastIndexOf("/");
+    return slash >= 0 ? folderPath.slice(0, slash) : "";
+}
+
+/** Last segment of a virtual folder path. */
+export function folderBaseName(folderPath) {
+    if (typeof folderPath !== "string" || folderPath === "") {
+        return "";
+    }
+    const parent = folderParent(folderPath);
+    return parent === "" ? folderPath : folderPath.slice(parent.length + 1);
+}
+
+export function folderDepth(folderPath) {
+    if (typeof folderPath !== "string" || folderPath === "") {
+        return 0;
+    }
+    return folderPath.split("/").length;
+}
+
+/** True when folderPath is ancestorPath itself or is inside it. */
+export function isFolderInside(folderPath, ancestorPath) {
+    if (typeof folderPath !== "string" || typeof ancestorPath !== "string" || ancestorPath === "") {
+        return false;
+    }
+    return folderPath === ancestorPath || folderPath.startsWith(`${ancestorPath}/`);
+}
+
+export function normalizeFolderName(rawName) {
+    return typeof rawName === "string" ? rawName.trim() : "";
+}
+
+/** Returns an error message for a new/renamed virtual folder name, or null. */
+export function folderNameError(rawName, folders, parent = "", { ignorePath = null } = {}) {
+    const name = normalizeFolderName(rawName);
+    if (name === "") {
+        return "Введите название папки.";
+    }
+    if (name === "." || name === ".." || name.includes("/") || name.includes("\\")
+        || /[\u0000-\u001f\u007f]/.test(name)) {
+        return "Название папки не должно содержать «/», «\\» или управляющие символы.";
+    }
+    if (name.length > 80) {
+        return "Название папки слишком длинное (максимум 80 символов).";
+    }
+    const current = Array.isArray(folders) ? folders : [];
+    const parentPath = typeof parent === "string" ? parent : "";
+    if (parentPath !== "" && !current.includes(parentPath)) {
+        return `Родительская папка "${parentPath}" не найдена.`;
+    }
+    const path = parentPath === "" ? name : `${parentPath}/${name}`;
+    if (path !== ignorePath && current.includes(path)) {
+        return `Папка "${path}" уже существует.`;
+    }
+    return null;
+}
+
+/** Adds a folder under parent ("" = root). Mutates nothing. */
+export function addFolder(folders, parent, rawName) {
+    const current = Array.isArray(folders) ? folders.slice() : [];
+    const error = folderNameError(rawName, current, parent);
+    if (error) {
+        return { folders: current, path: null, error };
+    }
+    const name = normalizeFolderName(rawName);
+    const parentPath = typeof parent === "string" ? parent : "";
+    const path = parentPath === "" ? name : `${parentPath}/${name}`;
+    current.push(path);
+    return { folders: current, path, error: null };
+}
+
+/** Validates a slash-separated folder path (not existence). Returns null or an error. */
+export function folderPathError(rawPath, folders = []) {
+    if (typeof rawPath !== "string") {
+        return "Введите путь папки.";
+    }
+    const trimmed = rawPath.trim();
+    if (trimmed === "") {
+        return "Введите путь папки.";
+    }
+    if (trimmed.includes("\\") || /[\u0000-\u001f\u007f]/.test(trimmed)) {
+        return "Путь папки не должен содержать «\\» или управляющие символы.";
+    }
+    const segments = trimmed.split("/").map((segment) => segment.trim());
+    if (trimmed.length > 240 || segments.some((segment) => segment === "")) {
+        return "Путь папки должен состоять из непустых сегментов через «/».";
+    }
+    for (const segment of segments) {
+        if (segment === "." || segment === "..") {
+            return "Сегменты «.» и «..» недопустимы в пути папки.";
+        }
+        if (segment.length > 80) {
+            return "Название папки слишком длинное (максимум 80 символов).";
+        }
+    }
+    return null;
+}
+
+/**
+ * Adds a path like "mods/bodies": missing parent folders are created too.
+ * Returns { folders, path, added, error } without mutating the input.
+ */
+export function addFolderPath(folders, rawPath) {
+    const current = Array.isArray(folders) ? folders.slice() : [];
+    const error = folderPathError(rawPath, current);
+    if (error) {
+        return { folders: current, path: null, added: [], error };
+    }
+    const segments = rawPath.trim().split("/").map((segment) => segment.trim());
+    const added = [];
+    let path = "";
+    for (const segment of segments) {
+        path = path === "" ? segment : `${path}/${segment}`;
+        if (!current.includes(path)) {
+            current.push(path);
+            added.push(path);
+        }
+    }
+    if (added.length === 0) {
+        return { folders: current, path, added, error: `Папка "${path}" уже существует.` };
+    }
+    return { folders: current, path, added, error: null };
+}
+
+/** Maps a folder path and all its descendants through an oldPath -> newPath rename. */
+export function remapFolderPath(folderPath, oldPath, newPath) {
+    if (typeof folderPath !== "string" || folderPath === "" || typeof oldPath !== "string" || oldPath === "") {
+        return folderPath;
+    }
+    if (folderPath === oldPath) {
+        return newPath;
+    }
+    if (folderPath.startsWith(`${oldPath}/`)) {
+        return `${newPath}${folderPath.slice(oldPath.length)}`;
+    }
+    return folderPath;
+}
+
+/** Renames a folder (same parent) and its descendant folder paths. Mutates nothing. */
+export function renameFolder(folders, oldPath, rawName) {
+    const current = Array.isArray(folders) ? folders.slice() : [];
+    if (typeof oldPath !== "string" || oldPath === "" || !current.includes(oldPath)) {
+        return { folders: current, path: oldPath ?? null, error: `Папка "${oldPath ?? ""}" не найдена.` };
+    }
+    const parent = folderParent(oldPath);
+    const error = folderNameError(rawName, current, parent, { ignorePath: oldPath });
+    if (error) {
+        return { folders: current, path: oldPath, error };
+    }
+    const name = normalizeFolderName(rawName);
+    const newPath = parent === "" ? name : `${parent}/${name}`;
+    if (newPath === oldPath) {
+        return { folders: current, path: oldPath, error: null };
+    }
+    return {
+        folders: current.map((path) => remapFolderPath(path, oldPath, newPath)),
+        path: newPath,
+        error: null,
+    };
+}
+
+/** Removes a folder and all nested folders from the list (items are handled separately). */
+export function deleteFolder(folders, targetPath) {
+    const current = Array.isArray(folders) ? folders.slice() : [];
+    if (typeof targetPath !== "string" || targetPath === "") {
+        return current;
+    }
+    return current.filter((path) => path !== targetPath && !path.startsWith(`${targetPath}/`));
+}
+
+/** Folder path for an item after targetPath (and nested folders) is deleted: move to its parent. */
+export function folderAfterDelete(folderPath, targetPath) {
+    if (typeof folderPath !== "string" || folderPath === "") {
+        return folderPath;
+    }
+    if (typeof targetPath !== "string" || targetPath === "") {
+        return folderPath;
+    }
+    if (folderPath === targetPath || folderPath.startsWith(`${targetPath}/`)) {
+        return folderParent(targetPath);
+    }
+    return folderPath;
+}
+
+/**
+ * Builds the virtual project tree from pack.folders and pack.items.
+ * Each folder node: { path, name, parent, depth, declared, folders: [], items: [{index,item}] }.
+ * Missing parents/paths referenced by items become synthetic nodes (declared=false)
+ * so an invalid hand-edited pack does not hide items from the tree.
+ */
+export function buildProjectTree(pack) {
+    const roots = [];
+    const rootItems = [];
+    const byPath = new Map();
+    const nodes = [];
+
+    function ensureNode(path, declared) {
+        const existing = byPath.get(path);
+        if (existing) {
+            if (declared) existing.declared = true;
+            return existing;
+        }
+        const parentPath = folderParent(path);
+        const parentNode = parentPath === "" ? null : ensureNode(parentPath, false);
+        const node = {
+            path,
+            name: folderBaseName(path),
+            parent: parentPath,
+            depth: folderDepth(path),
+            declared: Boolean(declared),
+            folders: [],
+            items: [],
+        };
+        byPath.set(path, node);
+        nodes.push(node);
+        if (parentNode) {
+            parentNode.folders.push(node);
+        } else {
+            roots.push(node);
+        }
+        return node;
+    }
+
+    const declared = [];
+    for (const rawPath of Array.isArray(pack?.folders) ? pack.folders : []) {
+        if (typeof rawPath === "string" && rawPath !== "" && !declared.includes(rawPath)) {
+            declared.push(rawPath);
+        }
+    }
+    for (const path of declared) {
+        ensureNode(path, true);
+    }
+
+    const items = Array.isArray(pack?.items) ? pack.items : [];
+    items.forEach((item, index) => {
+        const folder = typeof item?.folder === "string" && item.folder !== "" ? item.folder : "";
+        if (folder === "") {
+            rootItems.push({ index, item });
+            return;
+        }
+        ensureNode(folder, false).items.push({ index, item });
+    });
+
+    return { roots, rootItems, byPath, nodes };
+}
+
+/** Declared virtual folders in tree (pre-order), for selects and dialogs. */
+export function folderOptions(pack) {
+    const tree = buildProjectTree(pack);
+    const options = [];
+    const walk = (node) => {
+        if (node.declared) {
+            options.push({ path: node.path, name: node.name, depth: node.depth });
+        }
+        for (const child of node.folders) {
+            walk(child);
+        }
+    };
+    for (const root of tree.roots) {
+        walk(root);
+    }
+    return options;
+}
+
 /* ------------------------------- loot editor ------------------------------- */
 
 /** Containers recommended first for an item, by type/platform. Unknown names are appended by the caller. */

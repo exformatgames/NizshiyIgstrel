@@ -630,6 +630,7 @@ export function createUiServer(options = {}) {
                         version,
                         prefixes,
                     },
+                    folders: [],
                     items: [],
                 };
                 try {

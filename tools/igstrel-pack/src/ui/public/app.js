@@ -6,6 +6,8 @@
 
 import {
     addCaliber,
+    addFolder,
+    addFolderPath,
     addListItem,
     adjustSlot,
     availableReferenceChoices,
@@ -13,18 +15,27 @@ import {
     ammoEffectPlaceholder,
     ammoEffectsSummary,
     ammoExtendsChoices,
+    buildProjectTree,
     composeId,
+    deleteFolder,
     effectiveBranches,
     fireModeDisabledReason,
+    folderAfterDelete,
+    folderBaseName,
+    folderOptions,
+    folderParent,
     hasPrefixes,
+    isFolderInside,
     lootEditorRows,
     lootSummary,
     normalizeRules,
     prefixForType,
     prefixMapForPack,
     referenceChoices,
+    remapFolderPath,
     removeCaliber,
     removeListItem,
+    renameFolder,
     renameItemId,
     resolveAmmoInheritedEffects,
     setAmmoEffect,
@@ -45,6 +56,7 @@ const $ = (id) => document.getElementById(id);
 const state = {
     openSections: {},
     typeStash: new WeakMap(),
+    collapsedFolders: new Set(),
     pack: null,
     packFile: "",
     describe: null,
@@ -61,6 +73,7 @@ const state = {
 
 let packTranslation = null;
 let localizedTranslationPairs = [];
+let folderDialogState = null;
 
 const LOCALE_PARENTS = new Set(["name", "desc", "description", "nameTemplate"]);
 const LABELS = {
@@ -1727,6 +1740,56 @@ function renderIdField(container, item) {
     container.append(group);
 }
 
+function renderItemFolderField(container, item) {
+    const group = document.createElement("label");
+    group.className = "span2 folder-field";
+    const caption = document.createElement("span");
+    caption.textContent = "Папка (виртуальный каталог)";
+    group.append(caption);
+    const control = document.createElement("div");
+    control.className = "field-control";
+    control.dataset.fieldKey = "folder";
+    const select = document.createElement("select");
+    const rootOption = document.createElement("option");
+    rootOption.value = "";
+    rootOption.textContent = "— корень проекта —";
+    select.append(rootOption);
+    const options = folderOptions(state.pack);
+    for (const option of options) {
+        const node = document.createElement("option");
+        node.value = option.path;
+        node.textContent = `${"\u00A0\u00A0".repeat(Math.max(0, option.depth - 1))}${option.path}`;
+        select.append(node);
+    }
+    const current = typeof item.folder === "string" ? item.folder : "";
+    if (current !== "" && !options.some((option) => option.path === current)) {
+        const missing = document.createElement("option");
+        missing.value = current;
+        missing.textContent = `${current} (нет в folders)`;
+        select.append(missing);
+    }
+    select.value = current;
+    select.addEventListener("change", () => {
+        const next = select.value;
+        if (next === "") {
+            delete item.folder;
+        } else {
+            item.folder = next;
+            expandFolderPath(next);
+        }
+        changed();
+        renderItemList();
+        renderEditor();
+    });
+    control.append(select);
+    group.append(control);
+    const hint = document.createElement("span");
+    hint.className = "field-hint";
+    hint.textContent = "Только структура проекта в pack.json: физические папки не создаются, на сборку не влияет.";
+    group.append(hint);
+    container.append(group);
+}
+
 function updateEditorTitle(item) {
     const currentInfo = typeInfo(item.type);
     $("editorTitle").textContent = `${currentInfo?.title ?? item.type} · ${item.id || "(без id)"}`;
@@ -1738,6 +1801,7 @@ function renderBasicSection(container, item, info, index) {
             ? { ...state.describe.rootFields.type, options: state.describe.types.map((entry) => entry.id), label: "Тип детали" }
             : { kind: "select", label: "Тип детали", options: state.describe.types.map((entry) => entry.id), required: true },
         id: state.describe.rootFields.id ?? { kind: "string", label: "ID детали", required: true },
+        folder: state.describe.rootFields.folder ?? { kind: "folder", label: "Папка" },
         name: state.describe.rootFields.name ?? { kind: "localized", label: "Название", required: true },
         desc: state.describe.rootFields.desc ?? { kind: "localized", label: "Описание" },
         price: state.describe.rootFields.price ?? { kind: "number", label: "Цена на станции, кр." },
@@ -1748,6 +1812,10 @@ function renderBasicSection(container, item, info, index) {
         const descriptor = topDescriptors[key];
         if (key === "id") {
             renderIdField(container, item);
+            continue;
+        }
+        if (key === "folder") {
+            renderItemFolderField(container, item);
             continue;
         }
         if (descriptor.kind === "localized") {
@@ -2256,6 +2324,153 @@ function renderTypeFilter() {
     }
 }
 
+function expandFolderPath(folderPath) {
+    let current = typeof folderPath === "string" ? folderPath : "";
+    while (current !== "") {
+        state.collapsedFolders.delete(current);
+        current = folderParent(current);
+    }
+}
+
+function toggleFolderTree(folderPath) {
+    if (state.collapsedFolders.has(folderPath)) {
+        state.collapsedFolders.delete(folderPath);
+    } else {
+        state.collapsedFolders.add(folderPath);
+    }
+    renderItemList();
+}
+
+function treeActionButton(text, title, action, handler) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "tree-action";
+    button.textContent = text;
+    button.title = title;
+    button.dataset.folderAction = action;
+    button.addEventListener("click", handler);
+    return button;
+}
+
+function createTreeItemLi(index, item) {
+    const li = document.createElement("li");
+    li.className = "tree-item";
+    li.dataset.itemIndex = String(index);
+    if (index === state.selectedIndex) li.classList.add("selected");
+    const top = document.createElement("div");
+    const tag = document.createElement("span");
+    tag.className = "tag";
+    tag.textContent = item.type ?? "?";
+    top.append(tag);
+    const idSpan = document.createElement("span");
+    idSpan.className = "item-id";
+    idSpan.textContent = item.id || "(без id)";
+    top.append(idSpan);
+    const errors = issueCountForItem(index);
+    if (errors > 0) {
+        const badge = document.createElement("span");
+        badge.className = "tag";
+        badge.style.background = "#fee2e2";
+        badge.style.color = "#b91c1c";
+        badge.textContent = `! ${errors}`;
+        top.append(badge);
+    }
+    const name = document.createElement("div");
+    name.className = "item-sub";
+    name.textContent = item.name?.ru || item.name?.en || "—";
+    li.append(top, name);
+    li.addEventListener("click", () => selectItem(index));
+    return li;
+}
+
+function buildFolderView(node, filter) {
+    const items = filter.filtering
+        ? node.items.filter((entry) => filter.matchesItem(entry.item))
+        : node.items.slice();
+    const children = [];
+    for (const child of node.folders) {
+        const view = buildFolderView(child, filter);
+        if (view) children.push(view);
+    }
+    const folderNameMatches = filter.filtering && filter.query !== "" && !filter.typeFilter
+        && node.path.toLowerCase().includes(filter.query);
+    if (filter.filtering && items.length === 0 && children.length === 0 && !folderNameMatches) {
+        return null;
+    }
+    return {
+        node,
+        items,
+        children,
+        open: filter.filtering ? true : !state.collapsedFolders.has(node.path),
+        count: items.length + children.reduce((sum, child) => sum + child.count, 0),
+    };
+}
+
+function renderFolderLi(view) {
+    const node = view.node;
+    const li = document.createElement("li");
+    li.className = node.declared ? "tree-folder" : "tree-folder undeclared";
+    li.dataset.folderPath = node.path;
+    const row = document.createElement("div");
+    row.className = "tree-folder-row";
+
+    const toggle = document.createElement("button");
+    toggle.type = "button";
+    toggle.className = "tree-toggle";
+    toggle.dataset.folderToggle = node.path;
+    toggle.textContent = view.open ? "▾" : "▸";
+    toggle.title = view.open ? "Свернуть папку" : "Развернуть папку";
+    toggle.setAttribute("aria-expanded", view.open ? "true" : "false");
+    toggle.addEventListener("click", () => toggleFolderTree(node.path));
+    row.append(toggle);
+
+    const label = document.createElement("span");
+    label.className = "tree-folder-name";
+    label.textContent = node.name;
+    label.title = node.path;
+    label.addEventListener("click", () => toggleFolderTree(node.path));
+    row.append(label);
+
+    const count = document.createElement("span");
+    count.className = "tree-folder-count muted";
+    count.textContent = String(view.count);
+    count.title = "Деталей в папке с вложенными";
+    row.append(count);
+
+    if (node.declared) {
+        const actions = document.createElement("span");
+        actions.className = "tree-folder-actions";
+        actions.append(
+            treeActionButton("＋", "Добавить подпапку", "add",
+                () => openFolderDialog({ mode: "add", parent: node.path })),
+            treeActionButton("✎", "Переименовать папку", "rename",
+                () => openFolderDialog({ mode: "rename", folder: node.path })),
+            treeActionButton("×", "Удалить папку", "delete", () => deleteFolderByPath(node.path)),
+        );
+        row.append(actions);
+    } else {
+        const warn = document.createElement("span");
+        warn.className = "tree-folder-warn";
+        warn.textContent = "нет в folders";
+        warn.title = "Папка указана у детали, но отсутствует в списке folders";
+        row.append(warn);
+    }
+    li.append(row);
+
+    if (view.open) {
+        const children = document.createElement("ul");
+        children.className = "tree-children";
+        for (const child of view.children) {
+            children.append(renderFolderLi(child));
+        }
+        for (const entry of view.items) {
+            children.append(createTreeItemLi(entry.index, entry.item));
+        }
+        li.append(children);
+    }
+    return li;
+}
+
 function renderItemList() {
     const list = $("itemList");
     const query = $("itemSearch").value.trim().toLowerCase();
@@ -2263,37 +2478,30 @@ function renderItemList() {
     list.innerHTML = "";
     const items = state.pack?.items ?? [];
     $("itemsCount").textContent = `(${items.length})`;
-    items.forEach((item, index) => {
-        if (typeFilter && item.type !== typeFilter) return;
-        const haystack = `${item.id ?? ""} ${item.name?.ru ?? ""} ${item.name?.en ?? ""} ${item.type ?? ""}`.toLowerCase();
-        if (query && !haystack.includes(query)) return;
-        const li = document.createElement("li");
-        li.classList.toggle("selected", index === state.selectedIndex);
-        const top = document.createElement("div");
-        const tag = document.createElement("span");
-        tag.className = "tag";
-        tag.textContent = item.type ?? "?";
-        top.append(tag);
-        const idSpan = document.createElement("span");
-        idSpan.className = "item-id";
-        idSpan.textContent = item.id || "(без id)";
-        top.append(idSpan);
-        const errors = issueCountForItem(index);
-        if (errors > 0) {
-            const badge = document.createElement("span");
-            badge.className = "tag";
-            badge.style.background = "#fee2e2";
-            badge.style.color = "#b91c1c";
-            badge.textContent = `! ${errors}`;
-            top.append(badge);
-        }
-        const name = document.createElement("div");
-        name.className = "item-sub";
-        name.textContent = item.name?.ru || item.name?.en || "—";
-        li.append(top, name);
-        li.addEventListener("click", () => selectItem(index));
-        list.append(li);
-    });
+    const filter = {
+        query,
+        typeFilter,
+        filtering: query !== "" || typeFilter !== "",
+        matchesItem(item) {
+            if (!item) return false;
+            if (typeFilter && item.type !== typeFilter) return false;
+            if (query === "") return true;
+            const haystack = `${item.id ?? ""} ${item.name?.ru ?? ""} ${item.name?.en ?? ""} ${item.type ?? ""}`.toLowerCase();
+            return haystack.includes(query);
+        },
+    };
+    if (!state.pack) {
+        return;
+    }
+    const tree = buildProjectTree(state.pack);
+    for (const root of tree.roots) {
+        const view = buildFolderView(root, filter);
+        if (view) list.append(renderFolderLi(view));
+    }
+    for (const entry of tree.rootItems) {
+        if (filter.filtering && !filter.matchesItem(entry.item)) continue;
+        list.append(createTreeItemLi(entry.index, entry.item));
+    }
 }
 
 const SECTION_META = {
@@ -2819,6 +3027,13 @@ function renderValidation() {
 function focusIssue(issue) {
     const parsed = parseIssuePath(issue.path);
     if (!parsed) return;
+    if (parsed.scope === "root") {
+        if (typeof parsed.raw === "string" && parsed.raw.startsWith("folders")) {
+            $("newFolderPath").scrollIntoView?.({ block: "center", behavior: "smooth" });
+            $("newFolderPath").focus?.();
+        }
+        return;
+    }
     if (parsed.scope === "pack") {
         const map = { id: "packId", "name.ru": "packNameRu", "name.en": "packNameEn" };
         const id = map[parsed.rest];
@@ -2829,8 +3044,13 @@ function focusIssue(issue) {
         return;
     }
     if (parsed.scope !== "item") return;
+    if (!state.pack) return;
     if (parsed.index !== state.selectedIndex && state.pack.items[parsed.index]) {
         state.selectedIndex = parsed.index;
+        const target = state.pack.items[parsed.index];
+        if (typeof target?.folder === "string" && target.folder !== "") {
+            expandFolderPath(target.folder);
+        }
         renderItemList();
         renderEditor();
     }
@@ -3069,10 +3289,189 @@ function newItemForType(type) {
     return { type, id, name, params: {} };
 }
 
+function resetFolderAddFeedback() {
+    const input = $("newFolderPath");
+    const errorNode = $("folderError");
+    input.classList.remove("invalid");
+    errorNode.textContent = "";
+    errorNode.classList.add("hidden");
+}
+
+function addFolderFromInput() {
+    if (!state.pack) return;
+    const input = $("newFolderPath");
+    const errorNode = $("folderError");
+    const result = addFolderPath(state.pack.folders ?? [], input.value);
+    if (result.error) {
+        errorNode.textContent = result.error;
+        errorNode.classList.remove("hidden");
+        input.classList.add("invalid");
+        return;
+    }
+    resetFolderAddFeedback();
+    state.pack.folders = result.folders;
+    input.value = "";
+    expandFolderPath(result.path);
+    changed();
+    renderItemList();
+    renderEditor();
+}
+
+function deleteFolderByPath(targetPath) {
+    const pack = state.pack;
+    if (!pack) return;
+    const folders = Array.isArray(pack.folders) ? pack.folders : [];
+    if (!folders.includes(targetPath)) return;
+    const nested = folders.filter((path) => path !== targetPath && isFolderInside(path, targetPath)).length;
+    const items = (pack.items ?? []).filter((item) => isFolderInside(item?.folder, targetPath)).length;
+    const parent = folderParent(targetPath);
+    const destination = parent === "" ? "корень проекта" : `папку «${parent}»`;
+    let message = `Удалить виртуальную папку «${targetPath}»?`;
+    if (nested > 0) message += ` Вложенных папок: ${nested} — они тоже будут удалены.`;
+    if (items > 0) message += ` Детали (${items}) перейдут в ${destination}.`;
+    message += " Физические папки на диске не затрагиваются.";
+    if (!window.confirm(message)) return;
+    pack.folders = deleteFolder(folders, targetPath);
+    for (const item of pack.items ?? []) {
+        if (typeof item?.folder !== "string" || item.folder === "") continue;
+        if (!isFolderInside(item.folder, targetPath)) continue;
+        const next = folderAfterDelete(item.folder, targetPath);
+        if (next === "") delete item.folder;
+        else item.folder = next;
+    }
+    state.collapsedFolders = new Set(
+        [...state.collapsedFolders].filter((path) => !isFolderInside(path, targetPath)),
+    );
+    resetFolderAddFeedback();
+    changed();
+    renderItemList();
+    renderEditor();
+}
+
+function closeFolderDialog() {
+    folderDialogState = null;
+    $("folderDialog").close();
+}
+
+function openFolderDialog(options) {
+    folderDialogState = options;
+    const input = $("folderDialogName");
+    const errorNode = $("folderDialogError");
+    errorNode.textContent = "";
+    errorNode.classList.add("hidden");
+    input.classList.remove("invalid");
+    if (options.mode === "rename") {
+        $("folderDialogTitle").textContent = "Переименовать папку";
+        $("folderDialogHint").textContent = `Текущий путь: ${options.folder}. Вложенные папки и привязка деталей обновятся автоматически.`;
+        input.value = folderBaseName(options.folder);
+    } else {
+        $("folderDialogTitle").textContent = "Новая подпапка";
+        $("folderDialogHint").textContent = !options.parent
+            ? "Папка в корне проекта."
+            : `Внутри папки: ${options.parent}`;
+        input.value = "";
+    }
+    const dialog = $("folderDialog");
+    if (dialog.open) dialog.close();
+    dialog.showModal();
+    input.focus?.();
+    input.select?.();
+}
+
+function submitFolderDialog() {
+    if (!folderDialogState || !state.pack) return;
+    const pack = state.pack;
+    const input = $("folderDialogName");
+    const errorNode = $("folderDialogError");
+    const showError = (message) => {
+        errorNode.textContent = message;
+        errorNode.classList.remove("hidden");
+        input.classList.add("invalid");
+    };
+    if (folderDialogState.mode === "rename") {
+        const oldPath = folderDialogState.folder;
+        const result = renameFolder(pack.folders ?? [], oldPath, input.value);
+        if (result.error) {
+            showError(result.error);
+            return;
+        }
+        const renamed = result.path !== oldPath;
+        if (renamed) {
+            pack.folders = result.folders;
+            for (const item of pack.items ?? []) {
+                if (typeof item?.folder === "string" && item.folder !== "") {
+                    item.folder = remapFolderPath(item.folder, oldPath, result.path);
+                }
+            }
+            state.collapsedFolders = new Set(
+                [...state.collapsedFolders].map((path) => remapFolderPath(path, oldPath, result.path)),
+            );
+        }
+        closeFolderDialog();
+        resetFolderAddFeedback();
+        if (renamed) {
+            changed();
+            renderItemList();
+            renderEditor();
+        }
+        return;
+    }
+    const result = addFolder(pack.folders ?? [], folderDialogState.parent ?? "", input.value);
+    if (result.error) {
+        showError(result.error);
+        return;
+    }
+    pack.folders = result.folders;
+    expandFolderPath(result.path);
+    closeFolderDialog();
+    resetFolderAddFeedback();
+    changed();
+    renderItemList();
+    renderEditor();
+}
+
+function bindFolderControls() {
+    $("btnAddFolder").addEventListener("click", addFolderFromInput);
+    $("newFolderPath").addEventListener("input", () => {
+        $("newFolderPath").classList.remove("invalid");
+        $("folderError").textContent = "";
+        $("folderError").classList.add("hidden");
+    });
+    $("newFolderPath").addEventListener("keydown", (event) => {
+        if (event.key === "Enter") {
+            event.preventDefault?.();
+            addFolderFromInput();
+        }
+    });
+    $("folderDialogCancel").addEventListener("click", closeFolderDialog);
+    $("folderDialogSave").addEventListener("click", submitFolderDialog);
+    $("folderDialogName").addEventListener("input", () => {
+        $("folderDialogName").classList.remove("invalid");
+        $("folderDialogError").textContent = "";
+        $("folderDialogError").classList.add("hidden");
+    });
+    $("folderDialogName").addEventListener("keydown", (event) => {
+        if (event.key === "Enter") {
+            event.preventDefault?.();
+            submitFolderDialog();
+        }
+    });
+    $("folderDialog").addEventListener("close", () => {
+        folderDialogState = null;
+    });
+}
+
 function addItem() {
     const type = $("newItemType").value;
     if (!type || !state.pack) return;
-    state.pack.items.push(newItemForType(type));
+    const item = newItemForType(type);
+    const selected = state.pack.items[state.selectedIndex];
+    if (selected && typeof selected.folder === "string" && selected.folder !== ""
+        && (state.pack.folders ?? []).includes(selected.folder)) {
+        item.folder = selected.folder;
+        expandFolderPath(selected.folder);
+    }
+    state.pack.items.push(item);
     state.selectedIndex = state.pack.items.length - 1;
     changed();
     renderItemList();
@@ -3100,6 +3499,9 @@ function duplicateItem() {
         newId = uniqueId(`${copy.id}Copy`);
     }
     copy.id = newId;
+    if (typeof copy.folder === "string" && copy.folder !== "") {
+        expandFolderPath(copy.folder);
+    }
     if (copy.type === "caliber") {
         if (copy.params.ammoPrefix === undefined || copy.params.ammoPrefix === oldPrefix) {
             const packId = state.pack?.pack?.id ?? "";
@@ -3154,6 +3556,11 @@ function applyLoadedProject(payload, { resetOutDir = true } = {}) {
     state.dirty = false;
     state.openSections = {};
     state.typeStash = new WeakMap();
+    state.collapsedFolders = new Set();
+    $("newFolderPath").value = "";
+    $("newFolderPath").classList.remove("invalid");
+    $("folderError").textContent = "";
+    $("folderError").classList.add("hidden");
     if (resetOutDir) {
         state.outDir = payload.describe?.defaultOutDir ?? "";
         state.outDirTouched = false;
@@ -3330,7 +3737,7 @@ function bindProjectHeader() {
     });
     window.addEventListener("keydown", (event) => {
         if (event.key === "Escape") {
-            for (const id of ["newProjectDialog", "unsavedDialog"]) {
+            for (const id of ["newProjectDialog", "unsavedDialog", "folderDialog"]) {
                 const dialog = $(id);
                 if (dialog?.open) {
                     dialog.close();
@@ -3437,6 +3844,7 @@ async function start() {
         bindProjectHeader();
         renderProjectSelect();
         bindPackPanel();
+        bindFolderControls();
         renderPackPanel();
         renderTypeFilter();
         renderItemList();

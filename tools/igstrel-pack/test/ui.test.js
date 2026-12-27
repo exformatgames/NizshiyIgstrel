@@ -76,6 +76,8 @@ test("GET /api/pack reads the file and GET /api/describe exposes schema descript
     assert.deepEqual(described.payload.types.map((entry) => entry.id),
         ["mod", "body", "battery", "magazine", "caliber", "ammoType"]);
     const mod = described.payload.types.find((entry) => entry.id === "mod");
+    assert.equal(described.payload.rootFields.folder.kind, "folder");
+    assert.equal(mod.topFields.includes("folder"), true);
     assert.equal(mod.fields["params.modifiers"].kind, "modifiers");
     assert.equal(mod.fields["params.grants"].kind, "grants");
     assert.equal(mod.fields["params.branch"].kind, "select");
