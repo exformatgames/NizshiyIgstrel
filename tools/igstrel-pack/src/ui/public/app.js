@@ -17,6 +17,7 @@ import {
     ammoExtendsChoices,
     buildProjectTree,
     composeId,
+    declaredItemFolder,
     deleteFolder,
     effectiveBranches,
     fireModeDisabledReason,
@@ -28,6 +29,7 @@ import {
     isFolderInside,
     lootEditorRows,
     lootSummary,
+    moveItemToFolder,
     normalizeRules,
     prefixForType,
     prefixMapForPack,
@@ -57,6 +59,8 @@ const state = {
     openSections: {},
     typeStash: new WeakMap(),
     collapsedFolders: new Set(),
+    filterCollapsedFolders: new Set(),
+    filterWasActive: false,
     pack: null,
     packFile: "",
     describe: null,
@@ -74,6 +78,8 @@ const state = {
 let packTranslation = null;
 let localizedTranslationPairs = [];
 let folderDialogState = null;
+let draggedItemIndex = -1;
+let dropHighlightEl = null;
 
 const LOCALE_PARENTS = new Set(["name", "desc", "description", "nameTemplate"]);
 const LABELS = {
@@ -2328,15 +2334,21 @@ function expandFolderPath(folderPath) {
     let current = typeof folderPath === "string" ? folderPath : "";
     while (current !== "") {
         state.collapsedFolders.delete(current);
+        state.filterCollapsedFolders.delete(current);
         current = folderParent(current);
     }
 }
 
+function filterActiveNow() {
+    return $("itemSearch").value.trim() !== "" || $("itemTypeFilter").value !== "";
+}
+
 function toggleFolderTree(folderPath) {
-    if (state.collapsedFolders.has(folderPath)) {
-        state.collapsedFolders.delete(folderPath);
+    const store = filterActiveNow() ? state.filterCollapsedFolders : state.collapsedFolders;
+    if (store.has(folderPath)) {
+        store.delete(folderPath);
     } else {
-        state.collapsedFolders.add(folderPath);
+        store.add(folderPath);
     }
     renderItemList();
 }
@@ -2348,8 +2360,132 @@ function treeActionButton(text, title, action, handler) {
     button.textContent = text;
     button.title = title;
     button.dataset.folderAction = action;
-    button.addEventListener("click", handler);
+    button.addEventListener("click", (event) => {
+        event?.stopPropagation?.();
+        handler(event);
+    });
     return button;
+}
+
+function declaredFoldersNow() {
+    return Array.isArray(state.pack?.folders) ? state.pack.folders : [];
+}
+
+function setDraggingUi(active) {
+    $("itemList").classList.toggle("dragging-item", active);
+    $("rootDropHint").classList.toggle("hidden", !active);
+}
+
+function clearDropHighlight() {
+    if (dropHighlightEl) {
+        dropHighlightEl.classList.remove("drag-over");
+    }
+    dropHighlightEl = null;
+}
+
+function setDropHighlight(element) {
+    if (dropHighlightEl === element) return;
+    clearDropHighlight();
+    dropHighlightEl = element;
+    dropHighlightEl?.classList.add("drag-over");
+}
+
+function clearDragState() {
+    draggedItemIndex = -1;
+    clearDropHighlight();
+    setDraggingUi(false);
+}
+
+function canDropDraggedItem(targetFolder) {
+    if (draggedItemIndex < 0) return false;
+    const item = state.pack?.items?.[draggedItemIndex];
+    if (!item) return false;
+    if (targetFolder !== "" && !declaredFoldersNow().includes(targetFolder)) return false;
+    const current = typeof item.folder === "string" ? item.folder : "";
+    return current !== targetFolder;
+}
+
+function moveItemByDrop(index, targetFolder) {
+    const item = state.pack?.items?.[index];
+    if (!item) return false;
+    const result = moveItemToFolder(item, targetFolder, declaredFoldersNow());
+    if (result.error || !result.moved) return false;
+    if (targetFolder !== "") {
+        expandFolderPath(targetFolder);
+    }
+    changed();
+    renderItemList();
+    if (state.selectedIndex === index) {
+        renderEditor();
+    }
+    return true;
+}
+
+/**
+ * Makes an element a drop target for the dragged item. resolveFolder returns the target
+ * folder path, "" for the project root, or null when the element cannot accept the drop.
+ */
+function bindDropTarget(element, resolveFolder) {
+    const targetFolder = () => (typeof resolveFolder === "function" ? resolveFolder() : resolveFolder);
+    element.addEventListener("dragover", (event) => {
+        event.stopPropagation?.();
+        const target = targetFolder();
+        if (target === null || !canDropDraggedItem(target)) {
+            if (dropHighlightEl === element) {
+                clearDropHighlight();
+            }
+            return;
+        }
+        event.preventDefault?.();
+        if (event.dataTransfer) {
+            event.dataTransfer.dropEffect = "move";
+        }
+        setDropHighlight(element);
+    });
+    element.addEventListener("dragleave", (event) => {
+        event.stopPropagation?.();
+        const related = event.relatedTarget;
+        if (related && typeof element.contains === "function" && element.contains(related)) {
+            return;
+        }
+        if (dropHighlightEl === element) {
+            clearDropHighlight();
+        }
+    });
+    element.addEventListener("drop", (event) => {
+        event.stopPropagation?.();
+        event.preventDefault?.();
+        const target = targetFolder();
+        const index = draggedItemIndex;
+        clearDropHighlight();
+        if (target === null || index < 0 || !canDropDraggedItem(target)) {
+            return;
+        }
+        draggedItemIndex = -1;
+        setDraggingUi(false);
+        moveItemByDrop(index, target);
+    });
+}
+
+/** Makes an item row draggable and a drop target for the folder the item currently lives in. */
+function bindItemDrag(li, index) {
+    if (declaredFoldersNow().length === 0) return;
+    li.setAttribute("draggable", "true");
+    li.title = "Перетащите деталь в папку, на другую деталь или вниз списка, чтобы переместить";
+    li.addEventListener("dragstart", (event) => {
+        draggedItemIndex = index;
+        if (event.dataTransfer) {
+            event.dataTransfer.effectAllowed = "move";
+            event.dataTransfer.setData?.("text/plain", String(index));
+        }
+        li.classList.add("dragging");
+        setDraggingUi(true);
+    });
+    li.addEventListener("dragend", () => {
+        li.classList.remove("dragging");
+        clearDragState();
+    });
+    bindDropTarget(li, () => declaredItemFolder(state.pack?.items?.[index], declaredFoldersNow()));
 }
 
 function createTreeItemLi(index, item) {
@@ -2380,6 +2516,7 @@ function createTreeItemLi(index, item) {
     name.textContent = item.name?.ru || item.name?.en || "—";
     li.append(top, name);
     li.addEventListener("click", () => selectItem(index));
+    bindItemDrag(li, index);
     return li;
 }
 
@@ -2401,7 +2538,9 @@ function buildFolderView(node, filter) {
         node,
         items,
         children,
-        open: filter.filtering ? true : !state.collapsedFolders.has(node.path),
+        open: filter.filtering
+            ? !state.filterCollapsedFolders.has(node.path)
+            : !state.collapsedFolders.has(node.path),
         count: items.length + children.reduce((sum, child) => sum + child.count, 0),
     };
 }
@@ -2413,6 +2552,10 @@ function renderFolderLi(view) {
     li.dataset.folderPath = node.path;
     const row = document.createElement("div");
     row.className = "tree-folder-row";
+    row.addEventListener("click", (event) => {
+        if (event?.target?.closest?.(".tree-folder-actions")) return;
+        toggleFolderTree(node.path);
+    });
 
     const toggle = document.createElement("button");
     toggle.type = "button";
@@ -2421,14 +2564,20 @@ function renderFolderLi(view) {
     toggle.textContent = view.open ? "▾" : "▸";
     toggle.title = view.open ? "Свернуть папку" : "Развернуть папку";
     toggle.setAttribute("aria-expanded", view.open ? "true" : "false");
-    toggle.addEventListener("click", () => toggleFolderTree(node.path));
+    toggle.addEventListener("click", (event) => {
+        event?.stopPropagation?.();
+        toggleFolderTree(node.path);
+    });
     row.append(toggle);
 
     const label = document.createElement("span");
     label.className = "tree-folder-name";
     label.textContent = node.name;
     label.title = node.path;
-    label.addEventListener("click", () => toggleFolderTree(node.path));
+    label.addEventListener("click", (event) => {
+        event?.stopPropagation?.();
+        toggleFolderTree(node.path);
+    });
     row.append(label);
 
     const count = document.createElement("span");
@@ -2456,6 +2605,9 @@ function renderFolderLi(view) {
         row.append(warn);
     }
     li.append(row);
+    if (node.declared) {
+        bindDropTarget(li, node.path);
+    }
 
     if (view.open) {
         const children = document.createElement("ul");
@@ -2472,6 +2624,7 @@ function renderFolderLi(view) {
 }
 
 function renderItemList() {
+    clearDragState();
     const list = $("itemList");
     const query = $("itemSearch").value.trim().toLowerCase();
     const typeFilter = $("itemTypeFilter").value;
@@ -2493,6 +2646,10 @@ function renderItemList() {
     if (!state.pack) {
         return;
     }
+    if (!filter.filtering || !state.filterWasActive) {
+        state.filterCollapsedFolders.clear();
+    }
+    state.filterWasActive = filter.filtering;
     const tree = buildProjectTree(state.pack);
     for (const root of tree.roots) {
         const view = buildFolderView(root, filter);
@@ -3342,6 +3499,9 @@ function deleteFolderByPath(targetPath) {
     state.collapsedFolders = new Set(
         [...state.collapsedFolders].filter((path) => !isFolderInside(path, targetPath)),
     );
+    state.filterCollapsedFolders = new Set(
+        [...state.filterCollapsedFolders].filter((path) => !isFolderInside(path, targetPath)),
+    );
     resetFolderAddFeedback();
     changed();
     renderItemList();
@@ -3406,6 +3566,9 @@ function submitFolderDialog() {
             state.collapsedFolders = new Set(
                 [...state.collapsedFolders].map((path) => remapFolderPath(path, oldPath, result.path)),
             );
+            state.filterCollapsedFolders = new Set(
+                [...state.filterCollapsedFolders].map((path) => remapFolderPath(path, oldPath, result.path)),
+            );
         }
         closeFolderDialog();
         resetFolderAddFeedback();
@@ -3459,6 +3622,8 @@ function bindFolderControls() {
     $("folderDialog").addEventListener("close", () => {
         folderDialogState = null;
     });
+    bindDropTarget($("itemList"), "");
+    bindDropTarget($("rootDropHint"), "");
 }
 
 function addItem() {
@@ -3557,6 +3722,9 @@ function applyLoadedProject(payload, { resetOutDir = true } = {}) {
     state.openSections = {};
     state.typeStash = new WeakMap();
     state.collapsedFolders = new Set();
+    state.filterCollapsedFolders = new Set();
+    state.filterWasActive = false;
+    clearDragState();
     $("newFolderPath").value = "";
     $("newFolderPath").classList.remove("invalid");
     $("folderError").textContent = "";

@@ -759,6 +759,40 @@ export function folderOptions(pack) {
     return options;
 }
 
+/** Folder of an item as shown in the tree: "" = root, path, or null when item.folder is not a declared folder. */
+export function declaredItemFolder(item, folders) {
+    const folder = typeof item?.folder === "string" ? item.folder : "";
+    if (folder === "") {
+        return "";
+    }
+    return Array.isArray(folders) && folders.includes(folder) ? folder : null;
+}
+
+/**
+ * Moves an item to a declared virtual folder ("" = project root) by editing item.folder.
+ * Mutates item only on success. Returns { moved, from, to, error }.
+ */
+export function moveItemToFolder(item, targetFolder, folders) {
+    if (!item || typeof item !== "object") {
+        return { moved: false, from: "", to: "", error: "Деталь не найдена." };
+    }
+    const from = typeof item.folder === "string" ? item.folder : "";
+    const to = typeof targetFolder === "string" ? targetFolder : "";
+    const available = Array.isArray(folders) ? folders : [];
+    if (to !== "" && !available.includes(to)) {
+        return { moved: false, from, to, error: `Папка "${to}" не найдена в folders.` };
+    }
+    if (from === to) {
+        return { moved: false, from, to, error: null };
+    }
+    if (to === "") {
+        delete item.folder;
+    } else {
+        item.folder = to;
+    }
+    return { moved: true, from, to, error: null };
+}
+
 /* ------------------------------- loot editor ------------------------------- */
 
 /** Containers recommended first for an item, by type/platform. Unknown names are appended by the caller. */

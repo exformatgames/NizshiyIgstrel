@@ -13,6 +13,7 @@ import {
     ammoExtendsChoices,
     buildProjectTree,
     composeId,
+    declaredItemFolder,
     defaultPrefixForType,
     defaultSlotCounts,
     deleteFolder,
@@ -29,6 +30,7 @@ import {
     isFolderInside,
     lootEditorRows,
     lootSummary,
+    moveItemToFolder,
     normalizeRules,
     prefixForType,
     prefixMapForPack,
@@ -649,4 +651,56 @@ test("buildProjectTree keeps legacy packs without folders flat at the root", () 
     assert.equal(tree.roots.length, 0);
     assert.deepEqual(tree.rootItems.map((entry) => entry.item.id), ["a", "b"]);
     assert.deepEqual(folderOptions({ items: [] }), []);
+});
+
+test("declaredItemFolder resolves root, declared and undeclared item folders", () => {
+    const folders = ["mods", "mods/bodies"];
+    assert.equal(declaredItemFolder({ id: "a" }, folders), "");
+    assert.equal(declaredItemFolder({ id: "a", folder: "" }, folders), "");
+    assert.equal(declaredItemFolder({ id: "a", folder: "mods/bodies" }, folders), "mods/bodies");
+    assert.equal(declaredItemFolder({ id: "a", folder: "ghost" }, folders), null);
+    assert.equal(declaredItemFolder({ id: "a", folder: "mods" }, undefined), null);
+    assert.equal(declaredItemFolder(null, folders), "");
+});
+
+test("moveItemToFolder moves items between folders and back to the project root", () => {
+    const folders = ["mods", "mods/bodies"];
+    const item = { id: "bodyA", type: "body" };
+    const toFolder = moveItemToFolder(item, "mods/bodies", folders);
+    assert.deepEqual(toFolder, { moved: true, from: "", to: "mods/bodies", error: null });
+    assert.equal(item.folder, "mods/bodies");
+
+    const same = moveItemToFolder(item, "mods/bodies", folders);
+    assert.deepEqual(same, { moved: false, from: "mods/bodies", to: "mods/bodies", error: null });
+    assert.equal(item.folder, "mods/bodies");
+
+    const toParent = moveItemToFolder(item, "mods", folders);
+    assert.equal(toParent.moved, true);
+    assert.equal(item.folder, "mods");
+
+    const toRoot = moveItemToFolder(item, "", folders);
+    assert.deepEqual(toRoot, { moved: true, from: "mods", to: "", error: null });
+    assert.equal(Object.hasOwn(item, "folder"), false, "root items carry no folder field");
+
+    const undeclared = { id: "ghost", folder: "ghost" };
+    const rescued = moveItemToFolder(undeclared, "", folders);
+    assert.equal(rescued.moved, true);
+    assert.equal(Object.hasOwn(undeclared, "folder"), false);
+});
+
+test("moveItemToFolder rejects unknown target folders and missing items without mutation", () => {
+    const folders = ["mods"];
+    const item = { id: "a", folder: "mods" };
+    const result = moveItemToFolder(item, "mods/unknown", folders);
+    assert.equal(result.moved, false);
+    assert.match(result.error, /не найдена/);
+    assert.equal(item.folder, "mods");
+
+    const noFolders = { id: "b" };
+    assert.match(moveItemToFolder(noFolders, "mods", undefined).error, /не найдена/);
+    assert.equal(Object.hasOwn(noFolders, "folder"), false);
+
+    const missing = moveItemToFolder(null, "mods", folders);
+    assert.equal(missing.moved, false);
+    assert.match(missing.error, /не найдена/);
 });
