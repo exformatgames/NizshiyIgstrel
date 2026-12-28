@@ -31,6 +31,11 @@ import {
     lootSummary,
     moveItemToFolder,
     normalizeRules,
+    formatAttachmentJson,
+    modelModeForUi,
+    modelSummary,
+    modelTargetForUi,
+    parseAttachmentJson,
     prefixForType,
     prefixMapForPack,
     referenceChoices,
@@ -72,6 +77,8 @@ const state = {
     validationSeq: 0,
     validateTimer: null,
     iconLists: { pack: [], library: [], base: [] },
+    modelLists: { pack: [], reuse: [], modelTextures: {} },
+    textureLists: { pack: [] },
     previewPath: null,
 };
 
@@ -87,6 +94,7 @@ const LABELS = {
     desc: "Описание",
     description: "Описание",
     icon: "Иконка",
+    model: "3D-модель",
     price: "Цена на станции, кр.",
     loot: "Лут (JSON)",
     type: "Тип детали",
@@ -1813,7 +1821,7 @@ function renderBasicSection(container, item, info, index) {
         price: state.describe.rootFields.price ?? { kind: "number", label: "Цена на станции, кр." },
         loot: state.describe.rootFields.loot ?? { kind: "json", label: "Лут (JSON)" },
     };
-    const topKeys = info.topFields.filter((key) => key !== "icon" && key !== "params" && key !== "loot" && topDescriptors[key]);
+    const topKeys = info.topFields.filter((key) => key !== "icon" && key !== "model" && key !== "params" && key !== "loot" && topDescriptors[key]);
     for (const key of topKeys) {
         const descriptor = topDescriptors[key];
         if (key === "id") {
@@ -2096,6 +2104,545 @@ function renderIconEditor(container, item, info) {
 
     refreshControls();
     group.append(row);
+    container.append(group);
+}
+
+/* ------------------------------ model editor ------------------------------ */
+
+async function importAssetFile(kind, file) {
+    const endpoint = kind === "model" ? "/api/model-import" : "/api/texture-import";
+    const response = await fetch(`${endpoint}?name=${encodeURIComponent(file.name)}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/octet-stream" },
+        body: await file.arrayBuffer(),
+    });
+    let payload;
+    try {
+        payload = await response.json();
+    } catch {
+        throw new Error(`Сервер вернул не JSON (${response.status}).`);
+    }
+    if (!response.ok) {
+        throw new Error(payload.error || `HTTP ${response.status}`);
+    }
+    return payload;
+}
+
+function renderModelEditor(container, item, { onChanged } = {}) {
+    const group = document.createElement("div");
+    group.className = "span2 localized-group model-editor";
+    group.dataset.fieldKey = "model";
+
+    const caption = document.createElement("span");
+    caption.className = "group-caption";
+    caption.textContent = item.type === "ammoType" ? "3D-модель патронов" : "3D-модель";
+    const captionHint = document.createElement("span");
+    captionHint.className = "field-hint";
+    captionHint.textContent = item.type === "ammoType"
+        ? "Необязательно; применится ко всем предметам патронов этого типа. FBX — в models/, PNG — в textures/."
+        : "Необязательно. FBX хранится в models/, PNG-текстура — в textures/ папки проекта.";
+    caption.append(" ", captionHint);
+    group.append(caption);
+
+    const enableLabel = document.createElement("label");
+    enableLabel.className = "checkbox model-enable";
+    const enableInput = document.createElement("input");
+    enableInput.type = "checkbox";
+    enableLabel.append(enableInput, document.createTextNode(" Добавить 3D-модель"));
+    group.append(enableLabel);
+
+    const body = document.createElement("div");
+    body.className = "model-body";
+    group.append(body);
+
+    const uploadError = document.createElement("div");
+    uploadError.className = "model-error hidden";
+    group.append(uploadError);
+
+    const currentModel = () => {
+        const value = item.model;
+        return value !== null && typeof value === "object" && !Array.isArray(value) ? value : null;
+    };
+    const showUploadError = (message) => {
+        uploadError.textContent = message ?? "";
+        uploadError.classList.toggle("hidden", !message);
+    };
+    // Если в модели указан файл, которого нет в models/ (например, проект
+    // импортировали вручную), выбираем первый доступный FBX, чтобы не тащить
+    // заведомо невалидный путь в pack.json.
+    const syncMissingFile = () => {
+        const model = currentModel();
+        if (model === null || modelModeForUi(model) !== "file") return false;
+        if (state.modelLists.pack.length === 0) return false;
+        if (typeof model.file === "string" && state.modelLists.pack.includes(model.file)) return false;
+        model.file = state.modelLists.pack[0];
+        if (typeof model.texture === "string" && !state.textureLists.pack.includes(model.texture)) {
+            delete model.texture;
+        }
+        return true;
+    };
+    const touch = () => {
+        if (syncMissingFile()) {
+            refreshControls();
+        }
+        if (typeof onChanged === "function") {
+            onChanged();
+        }
+        changed();
+    };
+
+    // --- source mode + file/reuse rows ---
+    const sourceRow = document.createElement("div");
+    sourceRow.className = "model-row";
+    sourceRow.dataset.fieldKey = "model";
+    const sourceCaption = document.createElement("span");
+    sourceCaption.className = "model-label";
+    sourceCaption.textContent = "Источник";
+    const modeSelect = document.createElement("select");
+    for (const [value, text] of [
+        ["file", "FBX-файл из папки models/ (новая модель)"],
+        ["reuse", "Reuse: существующая модель игры или базы"],
+    ]) {
+        const option = document.createElement("option");
+        option.value = value;
+        option.textContent = text;
+        modeSelect.append(option);
+    }
+    sourceRow.append(sourceCaption, modeSelect);
+    body.append(sourceRow);
+
+    const fileControls = document.createElement("div");
+    fileControls.className = "model-row";
+    fileControls.dataset.fieldKey = "model.file";
+    const fileCaption = document.createElement("span");
+    fileCaption.className = "model-label";
+    fileCaption.textContent = "FBX-модель";
+    const fileRow = document.createElement("div");
+    fileRow.className = "row model-file-row";
+    const fileSelect = document.createElement("select");
+    const uploadModelButton = document.createElement("button");
+    uploadModelButton.type = "button";
+    uploadModelButton.textContent = "Загрузить FBX…";
+    const uploadModelInput = document.createElement("input");
+    uploadModelInput.type = "file";
+    uploadModelInput.accept = ".fbx";
+    uploadModelInput.className = "hidden";
+    fileRow.append(fileSelect, uploadModelButton, uploadModelInput);
+    const fileHint = document.createElement("span");
+    fileHint.className = "field-hint model-file-hint";
+    fileControls.append(fileCaption, fileRow, fileHint);
+    body.append(fileControls);
+
+    const reuseControls = document.createElement("div");
+    reuseControls.className = "model-row";
+    reuseControls.dataset.fieldKey = "model.reuse";
+    const reuseCaption = document.createElement("span");
+    reuseCaption.className = "model-label";
+    reuseCaption.textContent = "Имя модели (reuse)";
+    const reuseInput = document.createElement("input");
+    reuseInput.type = "text";
+    reuseInput.spellcheck = false;
+    reuseInput.placeholder = "Например, Shotgun или IgstrelPack_Item";
+    reuseInput.setAttribute("list", "modelReuseDatalist");
+    const reuseDatalist = document.createElement("datalist");
+    reuseDatalist.id = "modelReuseDatalist";
+    let reuseDatalistFilled = false;
+    const ensureReuseDatalist = () => {
+        if (reuseDatalistFilled) return;
+        reuseDatalistFilled = true;
+        const fragment = document.createDocumentFragment();
+        for (const name of state.modelLists.reuse) {
+            const option = document.createElement("option");
+            option.value = name;
+            fragment.append(option);
+        }
+        reuseDatalist.append(fragment);
+    };
+    const reuseHint = document.createElement("span");
+    reuseHint.className = "field-hint";
+    reuseHint.textContent = "Модель из base game или базы (A-Za-z0-9_). Для reuse нельзя задать текстуру, scale и attachment.";
+    reuseControls.append(reuseCaption, reuseInput, reuseDatalist, reuseHint);
+    body.append(reuseControls);
+
+    // --- target: StaticModel / WorldStaticModel ---
+    const targetControls = document.createElement("div");
+    targetControls.className = "model-row";
+    targetControls.dataset.fieldKey = "model.target";
+    const targetCaption = document.createElement("span");
+    targetCaption.className = "model-label";
+    targetCaption.textContent = "Привязка модели";
+    const bothLabel = document.createElement("label");
+    bothLabel.className = "checkbox";
+    const bothInput = document.createElement("input");
+    bothInput.type = "checkbox";
+    bothLabel.append(bothInput, document.createTextNode(" использовать для обоих (StaticModel + WorldStaticModel)"));
+    const targetRow = document.createElement("div");
+    targetRow.className = "row";
+    const targetSelectLabel = document.createElement("span");
+    targetSelectLabel.className = "field-hint";
+    targetSelectLabel.textContent = "Модель для:";
+    const targetSelect = document.createElement("select");
+    for (const [value, text] of [
+        ["static", "StaticModel"],
+        ["world", "WorldStaticModel"],
+    ]) {
+        const option = document.createElement("option");
+        option.value = value;
+        option.textContent = text;
+        targetSelect.append(option);
+    }
+    targetRow.append(targetSelectLabel, targetSelect);
+    const targetHint = document.createElement("span");
+    targetHint.className = "field-hint";
+    targetHint.textContent = "StaticModel — статическая модель предмета, WorldStaticModel — модель предмета на земле/в мире.";
+    targetControls.append(targetCaption, bothLabel, targetRow, targetHint);
+    body.append(targetControls);
+
+    // --- texture ---
+    const textureControls = document.createElement("div");
+    textureControls.className = "model-row";
+    textureControls.dataset.fieldKey = "model.texture";
+    const textureCaption = document.createElement("span");
+    textureCaption.className = "model-label";
+    textureCaption.textContent = "Текстура (PNG, необязательно)";
+    const textureRow = document.createElement("div");
+    textureRow.className = "row model-texture-row";
+    const textureSelect = document.createElement("select");
+    const uploadTextureButton = document.createElement("button");
+    uploadTextureButton.type = "button";
+    uploadTextureButton.textContent = "Загрузить PNG…";
+    const uploadTextureInput = document.createElement("input");
+    uploadTextureInput.type = "file";
+    uploadTextureInput.accept = ".png,image/png";
+    uploadTextureInput.className = "hidden";
+    const clearTextureButton = document.createElement("button");
+    clearTextureButton.type = "button";
+    clearTextureButton.textContent = "Убрать";
+    textureRow.append(textureSelect, uploadTextureButton, clearTextureButton, uploadTextureInput);
+    const texturePreview = document.createElement("img");
+    texturePreview.className = "texture-preview hidden";
+    texturePreview.alt = "";
+    const textureHint = document.createElement("span");
+    textureHint.className = "field-hint";
+    textureHint.textContent = "Если не выбрана, берётся PNG, на который ссылается FBX (при наличии в textures/), иначе — материал самой модели.";
+    textureControls.append(textureCaption, textureRow, texturePreview, textureHint);
+    body.append(textureControls);
+
+    // --- scale ---
+    const scaleControls = document.createElement("div");
+    scaleControls.className = "model-row";
+    scaleControls.dataset.fieldKey = "model.scale";
+    const scaleCaption = document.createElement("span");
+    scaleCaption.className = "model-label";
+    scaleCaption.textContent = "Масштаб (scale)";
+    const scaleInput = document.createElement("input");
+    scaleInput.type = "number";
+    scaleInput.step = "any";
+    scaleInput.min = "0";
+    scaleInput.placeholder = "например, 0.4";
+    const scaleHint = document.createElement("span");
+    scaleHint.className = "field-hint";
+    scaleHint.textContent = "Пусто — масштаб самой модели/по умолчанию.";
+    scaleControls.append(scaleCaption, scaleInput, scaleHint);
+    body.append(scaleControls);
+
+    // --- attachment raw JSON ---
+    const attachmentControls = document.createElement("div");
+    attachmentControls.className = "model-row";
+    attachmentControls.dataset.fieldKey = "model.attachment";
+    const attachmentCaption = document.createElement("span");
+    attachmentCaption.className = "model-label";
+    attachmentCaption.textContent = "Крепления (attachment, JSON)";
+    const attachmentInput = document.createElement("textarea");
+    attachmentInput.rows = 6;
+    attachmentInput.spellcheck = false;
+    attachmentInput.placeholder = "{\n  \"world\": { \"offset\": [0, 0.25, 0], \"rotate\": [-180, 0, -180] }\n}";
+    const attachmentError = document.createElement("span");
+    attachmentError.className = "model-error hidden";
+    const attachmentHint = document.createElement("span");
+    attachmentHint.className = "field-hint";
+    attachmentHint.textContent = "Объект { \"имя\": { offset: [x,y,z], rotate: [x,y,z], scale: число, bone: \"кость\" } }; поля внутри необязательны.";
+    attachmentControls.append(attachmentCaption, attachmentInput, attachmentError, attachmentHint);
+    body.append(attachmentControls);
+
+    function fillFileOptions(selected) {
+        const files = state.modelLists.pack;
+        fileSelect.innerHTML = "";
+        if (files.length === 0) {
+            const empty = document.createElement("option");
+            empty.value = "";
+            empty.textContent = "— в models/ пока нет FBX —";
+            fileSelect.append(empty);
+        }
+        for (const file of files) {
+            const option = document.createElement("option");
+            option.value = file;
+            option.textContent = file;
+            fileSelect.append(option);
+        }
+        if (selected && !files.includes(selected)) {
+            const option = document.createElement("option");
+            option.value = selected;
+            option.textContent = `(нет в models/) ${selected}`;
+            fileSelect.append(option);
+        }
+        fileSelect.value = selected ?? "";
+    }
+
+    function updateFileHint() {
+        const model = currentModel();
+        const file = model?.file;
+        if (typeof file !== "string" || file === "") {
+            fileHint.textContent = "FBX не выбран: загрузите файл или выберите из models/.";
+            return;
+        }
+        const names = state.modelLists.modelTextures[file] ?? [];
+        if (names.length > 0) {
+            fileHint.textContent = `FBX ссылается на текстуру: ${names.join(", ")}. Если PNG лежит в textures/ и текстура ниже не выбрана, она подключится автоматически.`;
+        } else {
+            fileHint.textContent = "FBX не содержит ссылки на PNG: можно оставить текстуру пустой или выбрать/загрузить PNG ниже.";
+        }
+    }
+
+    function fillTextureOptions(selected) {
+        textureSelect.innerHTML = "";
+        const empty = document.createElement("option");
+        empty.value = "";
+        empty.textContent = "— автоматически (из FBX / без текстуры) —";
+        textureSelect.append(empty);
+        const files = state.textureLists.pack;
+        for (const file of files) {
+            const option = document.createElement("option");
+            option.value = file;
+            option.textContent = file;
+            textureSelect.append(option);
+        }
+        if (selected && !files.includes(selected)) {
+            const option = document.createElement("option");
+            option.value = selected;
+            option.textContent = `(нет в textures/) ${selected}`;
+            textureSelect.append(option);
+        }
+        textureSelect.value = selected ?? "";
+    }
+
+    function updateTexturePreview() {
+        const model = currentModel();
+        const file = model?.texture;
+        if (typeof file === "string" && file !== "") {
+            texturePreview.src = `/api/icon?file=${encodeURIComponent(file)}`;
+            texturePreview.classList.remove("hidden");
+            clearTextureButton.disabled = false;
+        } else {
+            texturePreview.removeAttribute("src");
+            texturePreview.classList.add("hidden");
+            clearTextureButton.disabled = true;
+        }
+    }
+
+    function refreshControls() {
+        const model = currentModel();
+        enableInput.checked = model !== null;
+        body.classList.toggle("hidden", model === null);
+        if (model === null) {
+            return;
+        }
+        syncMissingFile();
+        const mode = modelModeForUi(model);
+        modeSelect.value = mode;
+        fileControls.classList.toggle("hidden", mode !== "file");
+        reuseControls.classList.toggle("hidden", mode !== "reuse");
+        textureControls.classList.toggle("hidden", mode !== "file");
+        scaleControls.classList.toggle("hidden", mode !== "file");
+        attachmentControls.classList.toggle("hidden", mode !== "file");
+        const target = modelTargetForUi(model);
+        bothInput.checked = target.both;
+        targetSelect.value = target.target;
+        targetSelect.disabled = target.both;
+        if (mode === "file") {
+            fillFileOptions(model.file ?? "");
+            updateFileHint();
+            fillTextureOptions(model.texture ?? "");
+            scaleInput.value = model.scale === undefined ? "" : String(model.scale);
+            attachmentInput.value = formatAttachmentJson(model.attachment);
+        } else {
+            ensureReuseDatalist();
+            reuseInput.value = model.reuse ?? "";
+        }
+        updateTexturePreview();
+    }
+
+    enableInput.addEventListener("change", () => {
+        showUploadError(null);
+        if (enableInput.checked) {
+            item.model = { target: "both", file: state.modelLists.pack[0] ?? "" };
+        } else {
+            delete item.model;
+        }
+        refreshControls();
+        touch();
+    });
+
+    modeSelect.addEventListener("change", () => {
+        const model = currentModel();
+        if (model === null) return;
+        showUploadError(null);
+        if (modeSelect.value === "reuse") {
+            delete model.file;
+            delete model.texture;
+            delete model.scale;
+            delete model.attachment;
+            if (typeof model.reuse !== "string" || model.reuse === "") {
+                model.reuse = state.modelLists.reuse[0] ?? "Shotgun";
+            }
+        } else {
+            delete model.reuse;
+            if (typeof model.file !== "string") {
+                model.file = state.modelLists.pack[0] ?? "";
+            }
+        }
+        attachmentError.classList.add("hidden");
+        attachmentInput.classList.remove("invalid");
+        refreshControls();
+        touch();
+    });
+
+    fileSelect.addEventListener("change", () => {
+        const model = currentModel();
+        if (model === null) return;
+        model.file = fileSelect.value;
+        updateFileHint();
+        touch();
+    });
+
+    uploadModelButton.addEventListener("click", () => {
+        uploadModelInput.value = "";
+        uploadModelInput.click();
+    });
+    uploadModelInput.addEventListener("change", async () => {
+        const file = uploadModelInput.files?.[0];
+        if (!file) return;
+        showUploadError(null);
+        uploadModelButton.disabled = true;
+        uploadModelButton.textContent = "Загрузка…";
+        try {
+            const result = await importAssetFile("model", file);
+            await refreshModelLists();
+            const model = currentModel();
+            if (model !== null) {
+                model.file = result.file;
+            }
+            touch();
+            renderEditor();
+        } catch (error) {
+            uploadModelButton.disabled = false;
+            uploadModelButton.textContent = "Загрузить FBX…";
+            showUploadError(`Не удалось загрузить FBX: ${error.message}`);
+        }
+    });
+
+    reuseInput.addEventListener("input", () => {
+        const model = currentModel();
+        if (model === null) return;
+        model.reuse = reuseInput.value.trim();
+        touch();
+    });
+
+    bothInput.addEventListener("change", () => {
+        const model = currentModel();
+        if (model === null) return;
+        model.target = bothInput.checked ? "both" : targetSelect.value;
+        targetSelect.disabled = bothInput.checked;
+        touch();
+    });
+    targetSelect.addEventListener("change", () => {
+        const model = currentModel();
+        if (model === null) return;
+        if (!bothInput.checked) {
+            model.target = targetSelect.value;
+        }
+        touch();
+    });
+
+    textureSelect.addEventListener("change", () => {
+        const model = currentModel();
+        if (model === null) return;
+        if (textureSelect.value === "") {
+            delete model.texture;
+        } else {
+            model.texture = textureSelect.value;
+        }
+        updateTexturePreview();
+        touch();
+    });
+    clearTextureButton.addEventListener("click", () => {
+        const model = currentModel();
+        if (model === null) return;
+        delete model.texture;
+        fillTextureOptions("");
+        updateTexturePreview();
+        touch();
+    });
+    uploadTextureButton.addEventListener("click", () => {
+        uploadTextureInput.value = "";
+        uploadTextureInput.click();
+    });
+    uploadTextureInput.addEventListener("change", async () => {
+        const file = uploadTextureInput.files?.[0];
+        if (!file) return;
+        showUploadError(null);
+        uploadTextureButton.disabled = true;
+        uploadTextureButton.textContent = "Загрузка…";
+        try {
+            const result = await importAssetFile("texture", file);
+            await refreshModelLists();
+            const model = currentModel();
+            if (model !== null) {
+                model.texture = result.file;
+            }
+            touch();
+            renderEditor();
+        } catch (error) {
+            uploadTextureButton.disabled = false;
+            uploadTextureButton.textContent = "Загрузить PNG…";
+            showUploadError(`Не удалось загрузить PNG: ${error.message}`);
+        }
+    });
+
+    scaleInput.addEventListener("input", () => {
+        const model = currentModel();
+        if (model === null) return;
+        const text = scaleInput.value.trim();
+        if (text === "") {
+            delete model.scale;
+        } else {
+            const value = Number(text);
+            model.scale = Number.isFinite(value) ? value : text;
+        }
+        touch();
+    });
+
+    attachmentInput.addEventListener("input", () => {
+        const model = currentModel();
+        if (model === null) return;
+        const parsed = parseAttachmentJson(attachmentInput.value);
+        if (!parsed.ok) {
+            attachmentError.textContent = parsed.error;
+            attachmentError.classList.remove("hidden");
+            attachmentInput.classList.add("invalid");
+            return;
+        }
+        attachmentError.classList.add("hidden");
+        attachmentInput.classList.remove("invalid");
+        if (parsed.value === undefined) {
+            delete model.attachment;
+        } else {
+            model.attachment = parsed.value;
+        }
+        touch();
+    });
+
+    refreshControls();
     container.append(group);
 }
 
@@ -2663,6 +3210,7 @@ function renderItemList() {
 
 const SECTION_META = {
     basic: { title: "Основное" },
+    model: { title: "3D-модель" },
     calibers: { title: "Калибры" },
     slots: { title: "Слоты" },
     rules: { title: "Правила" },
@@ -2689,6 +3237,9 @@ const SPECIAL_FIELD_TO_SECTION = {
 };
 
 function sectionKeyForPath(fieldPath) {
+    if (fieldPath === "model" || fieldPath.startsWith("model.")) {
+        return "model";
+    }
     if (fieldPath === "loot" || fieldPath.startsWith("loot.") || fieldPath.startsWith("loot[")) {
         return "loot";
     }
@@ -2720,6 +3271,9 @@ function sectionOpen(sectionKey, defaultOpen) {
 
 function sectionSummaryText(sectionKey, item, info) {
     const params = item.params ?? {};
+    if (sectionKey === "model") {
+        return modelSummary(item.model);
+    }
     if (sectionKey === "calibers") {
         const pieces = [];
         if (item.params?.caliberId) {
@@ -2778,6 +3332,12 @@ function sectionErrorCount(sectionKey, item, index) {
         if (parsed.scope !== "item" || parsed.index !== index) continue;
         if (sectionKey === "loot") {
             if (path === "loot" || path.startsWith("loot.") || path.startsWith("loot[")) {
+                count += 1;
+            }
+            continue;
+        }
+        if (sectionKey === "model") {
+            if (path === "model" || path.startsWith("model.")) {
                 count += 1;
             }
             continue;
@@ -2923,6 +3483,7 @@ function renderEditor() {
         }
     };
     const defaultOpenBySection = {
+        model: Boolean(item.model),
         calibers: true,
         slots: true,
         rules: false,
@@ -2933,6 +3494,13 @@ function renderEditor() {
         ammoEffects: true,
         params: true,
     };
+
+    if (info.topFields.includes("model")) {
+        const modelBody = getSection("model", defaultOpenBySection.model);
+        renderModelEditor(modelBody, item, {
+            onChanged: () => updateSummary("model"),
+        });
+    }
 
     if (item.type === "ammoType") {
         const effectsBody = getSection("ammoEffects", defaultOpenBySection.ammoEffects);
@@ -3080,6 +3648,15 @@ function applyIssuesToFields() {
         const fieldKey = fieldKeyFromRest(parsed.rest);
         if (!fieldKey) continue;
         let control = document.querySelector(`#itemForm [data-field-key="${CSS.escape(fieldKey)}"]`);
+        if (!control) {
+            // For nested model paths (model.file, model.texture, ...) mark the
+            // exact nested row rather than every control in the whole section.
+            const rootKey = fieldKey.split(".")[0];
+            if (rootKey === "model") {
+                control = document.querySelector(`#itemForm .model-row[data-field-key="${CSS.escape(fieldKey)}"]`)
+                    ?? document.querySelector(`#itemForm .model-editor[data-field-key="model"]`);
+            }
+        }
         if (!control) {
             // Field not rendered (e.g. nested path): mark closest known prefix.
             const rootKey = fieldKey.split(".")[0];
@@ -3261,8 +3838,9 @@ function renderFiles() {
                 }
             }
         }
-        $("fileCount").textContent = `(${validation.files.length})`;
-        for (const file of validation.files) {
+        const files = Array.isArray(validation.files) ? validation.files : [];
+        $("fileCount").textContent = `(${files.length})`;
+        for (const file of files) {
             const li = document.createElement("li");
             if (file.path === state.previewPath) li.classList.add("selected");
             const pathSpan = document.createElement("span");
@@ -3744,7 +4322,7 @@ function applyLoadedProject(payload, { resetOutDir = true } = {}) {
     renderValidation();
     renderFiles();
     refreshProjects();
-    refreshIconLists().then(() => {
+    Promise.all([refreshIconLists(), refreshModelLists()]).then(() => {
         renderEditor();
     });
     scheduleValidation();
@@ -3982,16 +4560,73 @@ async function refreshIconLists() {
     }
 }
 
+async function refreshModelLists() {
+    try {
+        const [modelsPayload, texturesPayload] = await Promise.all([
+            api("GET", "/api/models"),
+            api("GET", "/api/textures"),
+        ]);
+        const rawModels = Array.isArray(modelsPayload.pack) ? modelsPayload.pack : [];
+        const packFiles = [];
+        const modelTextures = {};
+        for (const entry of rawModels) {
+            if (typeof entry === "string") {
+                packFiles.push(entry);
+                modelTextures[entry] = [];
+            } else if (entry && typeof entry.file === "string") {
+                packFiles.push(entry.file);
+                modelTextures[entry.file] = Array.isArray(entry.textureNames) ? entry.textureNames : [];
+            }
+        }
+        const rawTextures = Array.isArray(texturesPayload.pack) ? texturesPayload.pack : [];
+        const textures = rawTextures
+            .map((entry) => (typeof entry === "string" ? entry : entry?.file))
+            .filter((entry) => typeof entry === "string");
+        state.modelLists = {
+            pack: packFiles,
+            reuse: Array.isArray(modelsPayload.reuse) ? modelsPayload.reuse : [],
+            modelTextures,
+        };
+        state.textureLists = { pack: textures };
+    } catch {
+        // keep previous lists
+    }
+}
+
 async function start() {
     try {
-        const [describe, loaded, icons, projects] = await Promise.all([
+        const [describe, loaded, icons, models, textures, projects] = await Promise.all([
             api("GET", "/api/describe"),
             api("GET", "/api/pack"),
             api("GET", "/api/icons"),
+            api("GET", "/api/models"),
+            api("GET", "/api/textures"),
             api("GET", "/api/projects"),
         ]);
         state.describe = describe;
         state.iconLists = { pack: icons.pack ?? [], library: icons.library ?? [], base: icons.base ?? [] };
+        const rawModels = Array.isArray(models.pack) ? models.pack : [];
+        const modelFiles = [];
+        const modelTextures = {};
+        for (const entry of rawModels) {
+            if (typeof entry === "string") {
+                modelFiles.push(entry);
+                modelTextures[entry] = [];
+            } else if (entry && typeof entry.file === "string") {
+                modelFiles.push(entry.file);
+                modelTextures[entry.file] = Array.isArray(entry.textureNames) ? entry.textureNames : [];
+            }
+        }
+        state.modelLists = {
+            pack: modelFiles,
+            reuse: Array.isArray(models.reuse) ? models.reuse : [],
+            modelTextures,
+        };
+        state.textureLists = {
+            pack: (Array.isArray(textures.pack) ? textures.pack : [])
+                .map((entry) => (typeof entry === "string" ? entry : entry?.file))
+                .filter((entry) => typeof entry === "string"),
+        };
         state.projects = {
             projects: projects.projects ?? [],
             examples: projects.examples ?? [],
@@ -4039,6 +4674,7 @@ async function start() {
         });
         scheduleValidation();
         refreshIconLists();
+        refreshModelLists();
     } catch (error) {
         setFatal(`Не удалось загрузить интерфейс: ${error.message}`);
     }

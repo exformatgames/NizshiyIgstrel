@@ -75,6 +75,12 @@ function scriptProperties(item) {
         default:
             throw new Error(`Unknown physical item kind: ${item.kind}`);
     }
+    if (item.staticModel) {
+        properties.push(`StaticModel = ${item.staticModel}`);
+    }
+    if (item.worldStaticModel) {
+        properties.push(`WorldStaticModel = ${item.worldStaticModel}`);
+    }
     return properties;
 }
 

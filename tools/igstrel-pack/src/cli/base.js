@@ -83,6 +83,30 @@ function listEntryKeys(body) {
     return [...body.matchAll(/^ {4}([A-Za-z_][A-Za-z0-9_]*)\s*=\s*\{/gm)].map((match) => match[1]);
 }
 
+function collectModelNamesFromScripts(dir, result) {
+    let entries;
+    try {
+        entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch {
+        return;
+    }
+    for (const entry of entries) {
+        const absolute = path.join(dir, entry.name);
+        if (entry.isDirectory()) {
+            collectModelNamesFromScripts(absolute, result);
+        } else if (entry.isFile() && entry.name.toLowerCase().endsWith(".txt")) {
+            try {
+                const text = readRequired(absolute);
+                for (const match of text.matchAll(/^\s*model\s+([A-Za-z0-9_]+)\s*$/gm)) {
+                    result.add(match[1]);
+                }
+            } catch {
+                // unreadable script is ignored by the optional --base reader
+            }
+        }
+    }
+}
+
 function quotedStrings(body) {
     return [...body.matchAll(/"([^"]+)"/g)].map((match) => match[1]);
 }
@@ -184,6 +208,11 @@ export function readBaseFacts(input) {
             [...catalogBody.matchAll(/itemType\s*=\s*"([^"]+)"/g)].map((match) => match[1]),
         );
 
+        const modelNames = new Set();
+        collectModelNamesFromScripts(path.join(root, "42.23", "media", "scripts"), modelNames);
+        collectModelNamesFromScripts(path.join(root, "common", "media", "scripts"), modelNames);
+        const models = uniqueSorted([...modelNames]);
+
         const entityIds = uniqueSorted([...modIds, ...bodyIds, ...caliberIds, ...ammoTypeIds, ...magazineIds]);
         const facts = {
             modIds,
@@ -193,6 +222,7 @@ export function readBaseFacts(input) {
             magazineIds,
             entityIds,
             itemTypes,
+            models,
             icons: iconNames,
             capacities: uniqueSorted(capacities.map((value) => String(value))).map(Number),
             catalogItemTypes,

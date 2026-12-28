@@ -7,7 +7,9 @@
  */
 
 import { BASE_CONTRACT } from "./base-contract.js";
+import { BASE_GAME_MODELS } from "./base-models.js";
 import { error, warning, hasErrors } from "./diagnostics.js";
+import { MODEL_NAME_PATTERN, findCompanionTexture, isBinaryFbx, sanitizeModelName } from "./model-assets.js";
 import { inspectPng } from "../icons/png.js";
 
 export const SCHEMA_VERSION = 2;
@@ -45,12 +47,12 @@ export const ITEM_TYPE_INFO = Object.freeze({
 });
 
 const TYPE_FLAGS = {
-    mod: { desc: true, icon: true, sugar: true },
-    body: { desc: false, icon: true, sugar: true },
-    battery: { desc: false, icon: true, sugar: true },
-    magazine: { desc: false, icon: true, sugar: true },
-    caliber: { desc: false, icon: false, sugar: false },
-    ammoType: { desc: false, icon: true, sugar: true },
+    mod: { desc: true, icon: true, sugar: true, model: true },
+    body: { desc: false, icon: true, sugar: true, model: true },
+    battery: { desc: false, icon: true, sugar: true, model: true },
+    magazine: { desc: false, icon: true, sugar: true, model: true },
+    caliber: { desc: false, icon: false, sugar: false, model: false },
+    ammoType: { desc: false, icon: true, sugar: true, model: true },
 };
 
 export const TYPE_TOP_FIELDS = Object.freeze(Object.fromEntries(
@@ -62,6 +64,7 @@ export const TYPE_TOP_FIELDS = Object.freeze(Object.fromEntries(
         ...(flags.desc ? ["desc"] : []),
         "params",
         ...(flags.icon ? ["icon"] : []),
+        ...(flags.model ? ["model"] : []),
         ...(flags.sugar ? ["price", "loot"] : []),
     ])]),
 ));
@@ -109,8 +112,14 @@ export function splitIdWithPrefix(packId, type, id) {
 const ROOT_KEYS = new Set(["$schema", "schemaVersion", "pack", "folders", "items"]);
 const PACK_KEYS = new Set(["id", "name", "description", "author", "version", "prefixes"]);
 const BASIC_ITEM_KEYS = new Set(["type", "id", "name", "params", "folder"]);
-const OPTIONAL_ITEM_KEYS = new Set(["desc", "icon", "price", "loot"]);
+const OPTIONAL_ITEM_KEYS = new Set(["desc", "icon", "model", "price", "loot"]);
 const ICON_KEYS = new Set(["file", "reuse"]);
+const MODEL_KEYS = new Set(["target", "file", "texture", "scale", "attachment", "reuse"]);
+const MODEL_TARGETS = ["static", "world", "both"];
+const ATTACHMENT_KEYS = new Set(["offset", "rotate", "scale", "bone"]);
+const ATTACHMENT_NAME_PATTERN = /^[A-Za-z0-9_]+$/;
+const BONE_PATTERN = /^[A-Za-z0-9_.-]+$/;
+const ASSET_SEGMENT_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/;
 const LOOT_KEYS = new Set(["container", "weight"]);
 const MOD_PARAM_KEYS = new Set([
     "branch",
@@ -144,8 +153,8 @@ const BATTERY_PARAM_KEYS = new Set(["capacityUnits", "weight", "mountOn"]);
 const CALIBER_PARAM_KEYS = new Set(["piercingN", "weightPerRound", "ammoPrefix", "ammo"]);
 const MAGAZINE_KEYS = new Set(["id", "name", "capacity", "weight", "icon", "price", "loot"]);
 const MAGAZINE_PARAM_KEYS = new Set(["caliberId", "capacity", "weight", "mountOn"]);
-const AMMO_OPTION_KEYS = new Set(["name", "icon", "price", "loot", "types"]);
-const AMMO_OVERRIDE_KEYS = new Set(["name", "icon", "price", "loot"]);
+const AMMO_OPTION_KEYS = new Set(["name", "icon", "model", "price", "loot", "types"]);
+const AMMO_OVERRIDE_KEYS = new Set(["name", "icon", "model", "price", "loot"]);
 const AMMO_TYPE_PARAM_KEYS = new Set(["nameTemplate", "extends", "effects"]);
 /** Human labels and units for modifier keys (UI + docs). */
 export const MODIFIER_INFO = Object.freeze({
@@ -289,6 +298,7 @@ export const FIELD_DESCRIPTORS = Object.freeze({
     name: { label: "Название", kind: "localized", required: true },
     desc: { label: "Описание", kind: "localized" },
     icon: { label: "Иконка", kind: "icon" },
+    model: { label: "3D-модель", kind: "model" },
     price: { label: "Цена на станции, кр.", kind: "number", min: 0 },
     loot: { label: "Лут", kind: "loot", hidden: true },
     params: { label: "Параметры", kind: "object" },
@@ -594,6 +604,306 @@ function instantiateIcon(spec, itemId) {
     }
     return { ...spec, iconName: itemId };
 }
+
+function readModelAssetPath(rawFile, folder, extension) {
+    if (typeof rawFile !== "string") {
+        return null;
+    }
+    const normalized = normalizeAssetPath(rawFile);
+    if (normalized === null) {
+        return null;
+    }
+    const segments = normalized.split("/");
+    if (segments.length < 2 || segments[0] !== folder) {
+        return null;
+    }
+    if (!segments.every((segment) => ASSET_SEGMENT_PATTERN.test(segment))) {
+        return null;
+    }
+    if (!segments[segments.length - 1].toLowerCase().endsWith(extension)) {
+        return null;
+    }
+    return normalized;
+}
+
+function readAttachmentSpec(rawAttachment, attachmentPath, issues) {
+    if (rawAttachment === undefined || rawAttachment === null) {
+        return undefined;
+    }
+    if (!isPlainObject(rawAttachment)) {
+        issues.push(error("invalid_type", attachmentPath,
+            "attachment должен быть объектом вида { \"имя_крепления\": { offset?, rotate?, scale?, bone? } }."));
+        return undefined;
+    }
+    const result = {};
+    for (const [name, rawSpec] of Object.entries(rawAttachment)) {
+        const namePath = `${attachmentPath}.${name}`;
+        if (!ATTACHMENT_NAME_PATTERN.test(name)) {
+            issues.push(error("invalid_value", namePath,
+                "Имя крепления должно состоять из A-Za-z0-9_ (без пробелов и разделителей)."));
+            continue;
+        }
+        if (!isPlainObject(rawSpec)) {
+            issues.push(error("invalid_type", namePath,
+                "Параметры крепления должны быть объектом { offset?, rotate?, scale?, bone? }."));
+            continue;
+        }
+        const before = issues.length;
+        addUnknownFields(rawSpec, ATTACHMENT_KEYS, namePath, issues);
+        const spec = {};
+        for (const vectorKey of ["offset", "rotate"]) {
+            if (rawSpec[vectorKey] === undefined) {
+                continue;
+            }
+            const vectorPath = `${namePath}.${vectorKey}`;
+            const rawVector = rawSpec[vectorKey];
+            if (!Array.isArray(rawVector)) {
+                issues.push(error("invalid_type", vectorPath,
+                    `${vectorKey} должен быть массивом из 3 чисел [x, y, z].`));
+            } else if (rawVector.length !== 3) {
+                issues.push(error("invalid_value", vectorPath,
+                    `${vectorKey} должен содержать ровно 3 числа [x, y, z].`));
+            } else if (!rawVector.every(isFiniteNumber)) {
+                issues.push(error("invalid_type", vectorPath,
+                    `${vectorKey} должен содержать только конечные числа.`));
+            } else {
+                spec[vectorKey] = rawVector.slice();
+            }
+        }
+        if (rawSpec.scale !== undefined) {
+            if (!isFiniteNumber(rawSpec.scale) || rawSpec.scale <= 0) {
+                issues.push(error("invalid_value", `${namePath}.scale`,
+                    "scale крепления должен быть положительным числом."));
+            } else {
+                spec.scale = rawSpec.scale;
+            }
+        }
+        if (rawSpec.bone !== undefined) {
+            if (typeof rawSpec.bone !== "string" || !BONE_PATTERN.test(rawSpec.bone)) {
+                issues.push(error("invalid_value", `${namePath}.bone`,
+                    "bone должен быть непустым именем кости (A-Za-z0-9_.-)."));
+            } else {
+                spec.bone = rawSpec.bone;
+            }
+        }
+        if (issues.length === before && Object.keys(spec).length === 0) {
+            issues.push(error("invalid_value", namePath,
+                "Укажите хотя бы одно из полей offset, rotate, scale, bone."));
+            continue;
+        }
+        if (Object.keys(spec).length > 0) {
+            result[name] = spec;
+        }
+    }
+    return Object.keys(result).length > 0 ? result : undefined;
+}
+
+function readModelSpec(rawModel, path, readAsset, issues) {
+    if (rawModel === undefined || rawModel === null) {
+        return undefined;
+    }
+    if (!isPlainObject(rawModel)) {
+        issues.push(error("invalid_type", path,
+            "Ожидается null или объект { target?, file?, texture?, scale?, attachment? } либо { target?, reuse? }."));
+        return undefined;
+    }
+    addUnknownFields(rawModel, MODEL_KEYS, path, issues);
+
+    let target = "both";
+    if (rawModel.target !== undefined) {
+        if (typeof rawModel.target !== "string" || !MODEL_TARGETS.includes(rawModel.target)) {
+            issues.push(error("invalid_value", `${path}.target`,
+                "target должен быть \"static\" (StaticModel), \"world\" (WorldStaticModel) или \"both\"."));
+        } else {
+            target = rawModel.target;
+        }
+    }
+
+    const hasFile = rawModel.file !== undefined;
+    const hasReuse = rawModel.reuse !== undefined;
+    if (hasFile && hasReuse) {
+        issues.push(error("invalid_value", path, "Нельзя указывать одновременно file и reuse."));
+        return undefined;
+    }
+    if (!hasFile && !hasReuse) {
+        issues.push(error("invalid_value", path, "Нужно указать file (новый FBX) или reuse (имя существующей модели)."));
+        return undefined;
+    }
+
+    if (hasReuse) {
+        for (const field of ["texture", "scale", "attachment"]) {
+            if (rawModel[field] !== undefined) {
+                issues.push(error("invalid_value", `${path}.${field}`,
+                    `Поле "${field}" допустимо только вместе с file (у reuse нельзя переопределить модель).`));
+            }
+        }
+        if (typeof rawModel.reuse !== "string" || !MODEL_NAME_PATTERN.test(rawModel.reuse)) {
+            issues.push(error("invalid_value", `${path}.reuse`,
+                "Имя модели должно состоять из A-Za-z0-9_ (например, Shotgun или IgstrelPack_Item)."));
+            return undefined;
+        }
+        return { kind: "reuse", target, name: rawModel.reuse, path };
+    }
+
+    let fileOk = false;
+    let normalizedFile = null;
+    let data = null;
+    const normalizedCandidate = readModelAssetPath(rawModel.file, "models", ".fbx");
+    if (normalizedCandidate === null) {
+        issues.push(error("invalid_model_path", `${path}.file`,
+            "Путь к модели должен быть внутри models/ (например, models/rifle.fbx), с расширением .fbx и без \"..\"."));
+    } else {
+        normalizedFile = normalizedCandidate;
+        const bytes = readAssetBytes(readAsset, normalizedFile);
+        if (bytes === null) {
+            issues.push(error("model_file_missing", `${path}.file`, `Файл модели не найден: ${normalizedFile}.`));
+        } else if (!isBinaryFbx(bytes)) {
+            issues.push(error("model_not_fbx", `${path}.file`,
+                `Файл ${normalizedFile} не является бинарным FBX (ожидается заголовок Kaydara FBX Binary).`));
+        } else {
+            fileOk = true;
+            data = bytes;
+        }
+    }
+
+    let texture;
+    if (rawModel.texture !== undefined) {
+        const normalizedTexture = readModelAssetPath(rawModel.texture, "textures", ".png");
+        if (normalizedTexture === null) {
+            issues.push(error("invalid_model_texture_path", `${path}.texture`,
+                "Путь к текстуре должен быть внутри textures/ (например, textures/rifle.png), с расширением .png и без \"..\"."));
+        } else {
+            const textureBytes = readAssetBytes(readAsset, normalizedTexture);
+            if (textureBytes === null) {
+                issues.push(error("model_texture_missing", `${path}.texture`,
+                    `Файл текстуры не найден: ${normalizedTexture}.`));
+            } else {
+                const info = inspectPng(textureBytes);
+                if (!info.ok) {
+                    issues.push(error("model_texture_not_png", `${path}.texture`,
+                        `Файл ${normalizedTexture} не является корректным PNG (${info.reason}).`));
+                } else {
+                    texture = { file: normalizedTexture, data: textureBytes, auto: false };
+                }
+            }
+        }
+    }
+
+    let scale;
+    if (rawModel.scale !== undefined) {
+        if (!isFiniteNumber(rawModel.scale) || rawModel.scale <= 0) {
+            issues.push(error("invalid_value", `${path}.scale`, "scale должен быть положительным числом."));
+        } else {
+            scale = rawModel.scale;
+        }
+    }
+
+    const attachment = readAttachmentSpec(rawModel.attachment, `${path}.attachment`, issues);
+
+    if (!fileOk) {
+        return undefined;
+    }
+    if (texture === undefined) {
+        const companion = findCompanionTexture(data, readAsset);
+        if (companion !== null) {
+            texture = { file: companion.file, data: companion.data, auto: true };
+        }
+    }
+    return {
+        kind: "file",
+        target,
+        file: normalizedFile,
+        data,
+        texture,
+        scale,
+        attachment,
+        path,
+    };
+}
+
+/**
+ * Resolves model specs on physical items into generated model blocks and item
+ * fields (StaticModel / WorldStaticModel). Returns normalized model blocks.
+ */
+function resolveItemModels(physicalItems, packId, baseModels, issues) {
+    const modelBlocks = [];
+    const byKey = new Map();
+    const usedNames = new Set(baseModels);
+    for (const item of physicalItems) {
+        const spec = item.modelSpec;
+        delete item.modelSpec;
+        if (spec === undefined || spec === null) {
+            item.model = null;
+            item.modelKind = null;
+            continue;
+        }
+        let name;
+        if (spec.kind === "reuse") {
+            name = spec.name;
+        } else {
+            const key = JSON.stringify({
+                file: spec.file,
+                texture: spec.texture ? spec.texture.file : null,
+                scale: spec.scale ?? null,
+                attachment: spec.attachment ?? null,
+            });
+            const existing = byKey.get(key);
+            if (existing !== undefined) {
+                name = existing.name;
+            } else {
+                const candidate = sanitizeModelName(packId, item.id);
+                let unique = candidate;
+                let counter = 2;
+                while (usedNames.has(unique)) {
+                    unique = `${candidate}_${counter}`;
+                    counter += 1;
+                }
+                usedNames.add(unique);
+                const block = {
+                    name: unique,
+                    sourceFile: spec.file,
+                    meshBytes: spec.data,
+                    textureFile: spec.texture ? spec.texture.file : null,
+                    textureBytes: spec.texture ? spec.texture.data : null,
+                    scale: spec.scale ?? null,
+                    attachments: spec.attachment ?? null,
+                };
+                modelBlocks.push(block);
+                byKey.set(key, block);
+                name = unique;
+            }
+        }
+        item.model = {
+            kind: spec.kind,
+            target: spec.target,
+            name,
+            path: spec.path,
+        };
+        item.staticModel = spec.target === "static" || spec.target === "both" ? name : null;
+        item.worldStaticModel = spec.target === "world" || spec.target === "both" ? name : null;
+    }
+
+    const generatedNames = new Set(modelBlocks.map((block) => block.name));
+    const reportedPaths = new Set();
+    for (const item of physicalItems) {
+        if (item.model?.kind !== "reuse") {
+            continue;
+        }
+        const reuseName = item.model.name;
+        if (baseModels.has(reuseName) || generatedNames.has(reuseName)) {
+            continue;
+        }
+        const path = `${item.model.path}.reuse`;
+        if (reportedPaths.has(path)) {
+            continue;
+        }
+        reportedPaths.add(path);
+        issues.push(error("unknown_reuse_model", path,
+            `Модель "${reuseName}" не найдена ни среди моделей базы/игры, ни среди генерируемых моделей пака.`));
+    }
+    return modelBlocks;
+}
+
 
 function readPackPrefixes(raw, path, issues) {
     if (raw === undefined) {
@@ -1121,6 +1431,11 @@ function readCaliberParams(rawParams, paramsPath, itemId, contract, readAsset, i
             if (ammoRaw.icon !== undefined) {
                 ammo.icon = readIconSpec(ammoRaw.icon, `${ammoPath}.icon`, readAsset, issues);
             }
+            if (ammoRaw.model !== undefined) {
+                ammo.modelSpec = ammoRaw.model === null
+                    ? null
+                    : readModelSpec(ammoRaw.model, `${ammoPath}.model`, readAsset, issues);
+            }
             ammo.price = readPrice(ammoRaw.price, `${ammoPath}.price`, issues);
             ammo.loot = readLoot(ammoRaw.loot, `${ammoPath}.loot`, contract, issues);
 
@@ -1141,6 +1456,11 @@ function readCaliberParams(rawParams, paramsPath, itemId, contract, readAsset, i
                         }
                         if (overrideRaw.icon !== undefined) {
                             override.icon = readIconSpec(overrideRaw.icon, `${overridePath}.icon`, readAsset, issues);
+                        }
+                        if (overrideRaw.model !== undefined) {
+                            override.modelSpec = overrideRaw.model === null
+                                ? null
+                                : readModelSpec(overrideRaw.model, `${overridePath}.model`, readAsset, issues);
                         }
                         override.price = readPrice(overrideRaw.price, `${overridePath}.price`, issues);
                         override.loot = readLoot(overrideRaw.loot, `${overridePath}.loot`, contract, issues);
@@ -1409,6 +1729,7 @@ function preparePackInternal(input, options) {
         const allowed = new Set(BASIC_ITEM_KEYS);
         if (flags.desc) allowed.add("desc");
         if (flags.icon) allowed.add("icon");
+        if (flags.model) allowed.add("model");
         if (flags.sugar) {
             allowed.add("price");
             allowed.add("loot");
@@ -1486,6 +1807,12 @@ function preparePackInternal(input, options) {
         }
 
         const icon = flags.icon ? readIconSpec(rawItem.icon, `${itemPath}.icon`, readAsset, issues) : undefined;
+        let modelSpec;
+        if (flags.model && rawItem.model !== undefined) {
+            modelSpec = rawItem.model === null
+                ? null
+                : readModelSpec(rawItem.model, `${itemPath}.model`, readAsset, issues);
+        }
         const price = flags.sugar ? readPrice(rawItem.price, `${itemPath}.price`, issues) : undefined;
         const loot = flags.sugar ? readLoot(rawItem.loot, `${itemPath}.loot`, contract, issues) : undefined;
 
@@ -1497,6 +1824,7 @@ function preparePackInternal(input, options) {
             desc,
             params,
             icon,
+            modelSpec,
             price,
             pricePath: `${itemPath}.price`,
             loot,
@@ -1745,6 +2073,7 @@ function preparePackInternal(input, options) {
                 kind: "mod",
                 name: part.name,
                 icon: instantiateIcon(part.icon, part.id),
+                modelSpec: part.modelSpec,
                 weight: params.weight,
                 price: part.price,
                 pricePath: part.pricePath,
@@ -1758,6 +2087,7 @@ function preparePackInternal(input, options) {
                 kind: "body",
                 name: part.name,
                 icon: instantiateIcon(part.icon, part.id),
+                modelSpec: part.modelSpec,
                 weight: params.weight,
                 price: part.price,
                 pricePath: part.pricePath,
@@ -1779,6 +2109,7 @@ function preparePackInternal(input, options) {
                 kind: "battery",
                 name: part.name,
                 icon: instantiateIcon(part.icon, part.id),
+                modelSpec: part.modelSpec,
                 weight: params.weight,
                 price: part.price,
                 pricePath: part.pricePath,
@@ -1809,6 +2140,7 @@ function preparePackInternal(input, options) {
             kind: "magazine",
             name: part.name,
             icon: instantiateIcon(part.icon, part.id),
+            modelSpec: part.modelSpec,
             weight: part.params.weight,
             price: part.price,
             pricePath: part.pricePath,
@@ -1857,6 +2189,15 @@ function preparePackInternal(input, options) {
                 iconSpec = { kind: "placeholder" };
             }
 
+            let modelSpec;
+            if (override !== undefined && override.modelSpec !== undefined) {
+                modelSpec = override.modelSpec;
+            } else if (ammoTypePart !== undefined && ammoTypePart.modelSpec !== undefined) {
+                modelSpec = ammoTypePart.modelSpec;
+            } else if (caliberPart?.params.ammo.modelSpec !== undefined) {
+                modelSpec = caliberPart.params.ammo.modelSpec;
+            }
+
             let price;
             let pricePath;
             if (override?.price !== undefined) {
@@ -1887,6 +2228,7 @@ function preparePackInternal(input, options) {
                 kind: "ammo",
                 name,
                 icon: instantiateIcon(iconSpec, ammoId),
+                modelSpec,
                 weight: caliber.weightPerRound,
                 price,
                 pricePath,
@@ -1938,6 +2280,9 @@ function preparePackInternal(input, options) {
             `Иконка "${reuseName}" не найдена ни в базе, ни среди генерируемых иконок пака.`));
     }
 
+    const baseModels = new Set([...BASE_GAME_MODELS, ...factList("models")]);
+    const modelBlocks = resolveItemModels(physicalItems, packId, baseModels, issues);
+
     if (hasErrors(issues)) {
         return { model: null, issues };
     }
@@ -1956,6 +2301,7 @@ function preparePackInternal(input, options) {
             folders: folderList,
             parts,
             physicalItems,
+            modelBlocks,
         },
         issues,
     };

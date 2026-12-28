@@ -6,21 +6,24 @@
 
 ## 0. Что это и чего это не делает
 
-- **Делает:** собирает отдельный мод-пак `Contents/mods/<PackId>/` из одного файла `pack.json` и иконок:
-  данные для базы (`IgstrelPacks`), скрипты предметов, переводы RU/EN, иконки/заглушки, `mod.info`, постер, каталог/лут, манифест.
+- **Делает:** собирает отдельный мод-пак `Contents/mods/<PackId>/` из одного файла `pack.json`, иконок и
+  (необязательно) 3D-моделей `.fbx` с текстурами `.png`: данные для базы (`IgstrelPacks`), скрипты предметов и
+  моделей, переводы RU/EN, иконки/заглушки, `mod.info`, постер, каталог/лут, манифест.
 - **Не делает:** не генерирует игровую логику (моды, корпуса, калибры и патроны используют существующие механики базы),
   не меняет файлы базового мода `NizshiyIgstrel` и не трогает старый контент.
 - **Типы деталей:** `mod`, `body`, `battery`, `magazine`, `caliber` (патрон и его предметы), `ammoType`.
   Магазины — отдельные сущности (`IgstrelMagazineTypes`), у калибра их может быть сколько угодно;
-  калибр магазин больше не содержит. Проекты-паки лежат в `packs/<PackId>/pack.json` + `packs/<PackId>/icons/`;
+  калибр магазин больше не содержит. Проекты-паки лежат в `packs/<PackId>/pack.json` + `packs/<PackId>/icons/`
+  (+ `packs/<PackId>/models/` и `packs/<PackId>/textures/` для 3D-моделей);
   примеры (`tools/igstrel-pack/examples/*`) показываются в GUI отдельной группой «Примеры». Платформы/оружие
   и межпаковые зависимости не поддерживаются.
 
 Нужен Node.js 20+ (внешних зависимостей и сборки нет). Команды ниже — из корня репозитория; внутри
 `tools/igstrel-pack` можно использовать `npm run validate|compile|ui|test`.
 
-Раскладка исходников пака: `packs/<PackId>/pack.json` и `packs/<PackId>/icons/` (иконки можно
-класть рядом с `pack.json` и ссылаться на них как `icons/name.png`). Сборка по умолчанию —
+Раскладка исходников пака: `packs/<PackId>/pack.json`, `packs/<PackId>/icons/`, а также
+`packs/<PackId>/models/` (`*.fbx`) и `packs/<PackId>/textures/` (`*.png`) для 3D-моделей (пути в `pack.json`
+всегда относительно его папки: `icons/name.png`, `models/name.fbx`, `textures/name.png`). Сборка по умолчанию —
 `Contents/mods/<PackId>/` (ищется вверх от `pack.json`), либо куда укажет `--out`.
 
 ## 1. Быстрый старт (CLI)
@@ -147,6 +150,13 @@ node tools/igstrel-pack/src/cli/index.js ui packs/MyPack/pack.json
     возвращаются при переключении обратно);
 - иконка: заглушка (генерируется), иконка базы (reuse), файл из папки пака, файл из библиотеки `assets/icons/`
   (при выборе копируется в `<проект>/icons/` и подставляется как `icons/<имя>.png`) или произвольный путь; превью 48×48;
+- 3D-модель (секция «3D-модель» у `mod`, `body`, `battery`, `magazine`, `ammoType`; необязательна, по умолчанию
+  выключена): галочка «Добавить 3D-модель», источник — новый FBX из `models/` (кнопка «Загрузить FBX…» или выбор
+  существующего) либо reuse существующей модели игры/базы (поле с подсказкой имён); привязка `StaticModel` /
+  `WorldStaticModel` + галочка «использовать для обоих»; текстура PNG из `textures/` (загрузка/выбор/«Убрать»,
+  пусто — взять PNG, на который ссылается FBX, или материал модели) с превью; `scale`; `attachment` — JSON-поле с
+  проверкой синтаксиса; загрузка файлов идёт на `/api/model-import` и `/api/texture-import` с проверкой заголовка
+  FBX/PNG, одинаковые файлы не дублируются, разные файлы с тем же именем получают суффикс `_2`, `_3`…;
 - живая валидация через 180 мс после правки: ошибки с путём до поля (`items[2].params.magazine.capacity`),
   клик по ошибке переводит к нужной детали/полю и подсвечивает его;
 - список файлов сборки с размером и статусом (`+`/`~`), предпросмотр содержимого сгенерированного файла;
@@ -218,6 +228,28 @@ ID — `A-Za-z0-9` и одиночные разделители `. _ -`, без 
 - `null` или отсутствует — сгенерировать заглушку 32×32;
 - `{ "file": "icons/my.png" }` — файл относительно папки `pack.json` (PNG, лучше 32×32; другой размер — предупреждение);
 - `{ "reuse": "IgstrelBattery" }` — использовать иконку базы или иконку, сгенерированную другой деталью пака.
+
+`model` у детали (`mod`, `body`, `battery`, `magazine`, `ammoType`; необязательно, `null`/нет — без модели):
+
+- `{ "file": "models/my.fbx", "texture": "textures/my.png", "scale": 0.4, "target": "both", "attachment": { ... } }` —
+  новая модель из бинарного FBX (`Kaydara FBX Binary`, расширение `.fbx`, путь только внутри `models/`);
+  `texture` — необязательный PNG внутри `textures/` (если не задан, берётся PNG, на который ссылается FBX и который
+  лежит в `textures/`; если и его нет — модель собирается без строки `texture =`, PZ использует материалы FBX);
+- `{ "reuse": "Shotgun" }` — имя существующей модели base game, базы (`--base`) или модели, сгенерированной другой
+  деталью пака (`<PackId>_<itemId>`); для `reuse` нельзя задавать `file`, `texture`, `scale`, `attachment`;
+- `target`: `"both"` (по умолчанию; `StaticModel` + `WorldStaticModel`), `"static"` (только `StaticModel`) или
+  `"world"` (только `WorldStaticModel`);
+- `scale` — положительное число; `attachment` — объект `{ "<имя>": { offset?: [x,y,z], rotate?: [x,y,z], scale?: число,
+  bone?: "кость" } }` (имя — `A-Za-z0-9_`, кость — `A-Za-z0-9_.-`; незнакомые ключи — ошибка);
+- модель без текстуры допустима; размер PNG не ограничен (в отличие от иконки 32×32);
+- `ammoType.model` и `caliber.params.ammo.model` наследуются сгенерированными патронами: приоритет
+  `ammo.types[T].model` → `ammoType.model` → `caliber.params.ammo.model`; `model: null` у типа отключает
+  унаследованную модель.
+
+Ошибки модели: `invalid_model_path` / `invalid_model_texture_path` (путь не из `models/`/`textures/`, не то
+расширение или `..`), `model_file_missing`, `model_not_fbx` (нет заголовка бинарного FBX), `model_texture_missing`,
+`model_texture_not_png`, `unknown_reuse_model` (имени нет среди моделей base game, базы и пака), `invalid_value`
+(неверный `target`/`scale`/`attachment`/`reuse`, одновременные `file` и `reuse`, лишние поля у `reuse`).
 
 `price` (`> 0`) добавляет предмет в каталог станции, `loot` — массив `{ "container": "GunStoreRifles", "weight": 2 }`
 (контейнеры `ProceduralDistributions`; неизвестный контейнер — предупреждение). Всё это необязательно.
@@ -299,8 +331,9 @@ ID — `A-Za-z0-9` и одиночные разделители `. _ -`, без 
 - `params.piercingN` — целое `>= 1` (пробитие);
 - `params.weightPerRound` — вес одного патрона, кг;
 - `params.ammoPrefix` — префикс ID патронов, по умолчанию равен `id` калибра;
-- `params.ammo` — необязательные настройки патронов: `name` (шаблон с `{ammo}`), `icon`, `price`, `loot`,
-  `types` — переопределения по типам патронов (`{ "Simple": { "icon": ..., "price": ..., "loot": ... } }`).
+- `params.ammo` — необязательные настройки патронов: `name` (шаблон с `{ammo}`), `icon`, `model`, `price`, `loot`,
+  `types` — переопределения по типам патронов (`{ "Simple": { "icon": ..., "model": ..., "price": ..., "loot": ... } }`);
+  `model: null` у типа отключает модель, унаследованную от `ammoType`/`params.ammo`.
 
 Патроны генерируются для всех типов из `IgstrelAmmo.ORDER` (базовые + новые типы пака), ID — `IgstrelAmmo<ammoPrefix><Type>`.
 По умолчанию имя патрона — `Иглы игстрела ({caliber}, {ammo})` / `Igstrel Needles ({caliber}, {ammo})`.
@@ -316,7 +349,8 @@ ID — `A-Za-z0-9` и одиночные разделители `. _ -`, без 
   «Эффекты патрона»: `extends` выбирается списком, булевы параметры — галочками, числа/строка — полями ввода;
   пустое поле = наследуется, серый placeholder показывает унаследованное значение). Подробности семантики —
   в `docs/CONTENT_GUIDE.md` §2.2 и `docs/AMMO_EFFECTS_PLAN.md`;
-- собственные `icon`, `price`, `loot`;
+- собственные `icon`, `model`, `price`, `loot` (`model` — общая 3D-модель для всех патронов этого типа,
+  необязательна; `null`/нет — без модели);
 - генерирует предметы патронов для **всех** калибров (база + пак); эффекты пишутся в `IgstrelPack*.lua` в
   `ammo.TYPES[id] = { id, nameKey, extends?, effects? }` и применяются базой при выстреле.
 
@@ -331,6 +365,7 @@ pack.manifest.json
 42.23/mod.info
 42.23/poster.png
 42.23/media/scripts/<PackId>_items.txt
+42.23/media/scripts/<PackId>_models.txt                    (только если есть новые модели из FBX)
 42.23/media/lua/shared/IgstrelPacks/<PackId>.lua
 42.23/media/lua/shared/Translate/RU/ItemName.json
 42.23/media/lua/shared/Translate/RU/IG_UI.json
@@ -338,7 +373,16 @@ pack.manifest.json
 42.23/media/lua/shared/Translate/EN/IG_UI.json
 42.23/media/lua/server/Items/<PackId>_Distributions.lua   (только если есть loot)
 common/media/textures/Item_<id>.png                       (для не-reuse иконок)
+common/media/models_X/<PackId>/<ModelName>.fbx            (новые 3D-модели)
+common/media/textures/<PackId>/<имя>.png                  (текстуры новых 3D-моделей)
 ```
+
+- Скрипт моделей `<PackId>_models.txt` содержит блоки `model <PackId>_<itemId> { mesh = <PackId>/<ModelName>,
+  texture = <PackId>/<имя>, scale = ..., attachment ... { ... } }`; `mesh` соответствует
+  `common/media/models_X/<PackId>/<ModelName>.fbx`, `texture` — `common/media/textures/<PackId>/<имя>.png`.
+  Имена моделей санитизируются (`A-Za-z0-9_`), коллизии получают суффиксы `_2`, `_3`…, имена base game не
+  переиспользуются. Если новых моделей из FBX нет, скрипт и папки моделей/текстур не создаются (старый вывод
+  байт-в-байт не меняется). `reuse` просто пишет `StaticModel = <имя>` / `WorldStaticModel = <имя>` в скрипт предмета.
 
 - Переводы лежат под **стандартными** именами `ItemName.json`/`IG_UI.json` в папке перевода пака:
   PZ загружает только эти имена, а папки у модов разные, поэтому ключи пака и базы объединяются.
@@ -370,6 +414,9 @@ common/media/textures/Item_<id>.png                       (для не-reuse и�
 | `battery_capacity_collision` | ёмкость АКБ уже занята (15/30/45 ед. в базе и т.д.) |
 | `item_type_collision` / `entity_id_collision` | ID детали совпадает с базой или другой деталью пака |
 | `unknown_reuse_icon` | `icon.reuse` ссылается на несуществующую иконку базы/пака |
+| `invalid_model_path` / `model_file_missing` / `model_not_fbx` | `model.file` не `models/*.fbx`, файла нет или это не бинарный FBX |
+| `invalid_model_texture_path` / `model_texture_missing` / `model_texture_not_png` | `model.texture` не `textures/*.png`, файла нет или PNG битый |
+| `unknown_reuse_model` | `model.reuse` не найден среди моделей base game, базы и пака |
 | `caliber_has_no_magazine` | у нового калибра в паке нет ни одного магазина: добавьте деталь `type: "magazine"` с `caliberId` этого калибра |
 | `unknown_field` на `...params.magazine` | старый формат: магазин теперь отдельная деталь `magazine`, а не поле калибра |
 | `unknown_caliber_reference` на `magazine.params.caliberId` | калибр магазина не найден среди калибров базы и пака |
