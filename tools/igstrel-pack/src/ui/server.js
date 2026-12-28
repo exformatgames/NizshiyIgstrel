@@ -37,6 +37,7 @@ import { BASE_GAME_MODELS } from "../core/base-models.js";
 import { isBinaryFbx, referencedTextureNames } from "../core/model-assets.js";
 import { inspectPng } from "../icons/png.js";
 import { createTranslator } from "./translate.js";
+import { createBaseHandlers } from "./base-handlers.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const publicDir = path.join(here, "public");
@@ -464,6 +465,10 @@ export function createUiServer(options = {}) {
         providers: Array.isArray(options.translateProviders) ? options.translateProviders : undefined,
         timeoutMs: options.translateTimeoutMs,
     });
+    const baseHandlers = createBaseHandlers({
+        baseDir: options.baseDir ? path.resolve(options.baseDir) : null,
+        repoRoot,
+    });
 
     function activeFile() {
         return packFile;
@@ -664,6 +669,10 @@ export function createUiServer(options = {}) {
         try {
             const url = new URL(req.url ?? "/", "http://127.0.0.1");
             const pathname = url.pathname;
+
+            if (await baseHandlers.handle(req, res, url, pathname)) {
+                return;
+            }
 
             if (pathname === "/api/projects" && req.method === "GET") {
                 return sendJson(res, 200, projectsPayload());
@@ -1192,7 +1201,7 @@ export function createUiServer(options = {}) {
     return server;
 }
 
-export function runUi({ packFile, outDir = null, port = 4731, host = "127.0.0.1", projectsDir = null } = {}) {
+export function runUi({ packFile, outDir = null, port = 4731, host = "127.0.0.1", projectsDir = null, baseDir = null } = {}) {
     if (!packFile) {
         throw new Error("Не указан путь к pack.json.");
     }
@@ -1200,7 +1209,7 @@ export function runUi({ packFile, outDir = null, port = 4731, host = "127.0.0.1"
     if (!fs.existsSync(absolute)) {
         throw new Error(`Файл pack.json не найден: ${absolute}`);
     }
-    const server = createUiServer({ packFile: absolute, outDir, projectsDir });
+    const server = createUiServer({ packFile: absolute, outDir, projectsDir, baseDir });
     return new Promise((resolve, reject) => {
         server.once("error", reject);
         server.listen(port, host, () => {

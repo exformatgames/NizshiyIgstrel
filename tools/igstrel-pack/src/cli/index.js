@@ -19,7 +19,7 @@ const USAGE = [
     "  compile <pack.json> [--out <dir>] [--dry-run] [--base <dir>] [--json]",
     "                                                           собрать мод-пак",
     "  list-types [--json]                                     доступные типы деталей",
-    "  ui <pack.json> [--out <dir>] [--port <номер>] [--projects-dir <dir>]",
+    "  ui <pack.json> [--out <dir>] [--port <номер>] [--projects-dir <dir>] [--base <dir>]",
     "                                                           локальный веб-редактор пака",
     "",
     "Для compile --out задаёт корень мода (папку с 42.23/ и common/).",
@@ -303,6 +303,7 @@ function commandUi(positionals, values) {
             outDir: values.out ?? null,
             port,
             projectsDir: values["projects-dir"] ?? null,
+            baseDir: values.base ?? null,
         }).catch((cause) => {
             process.stderr.write(`Ошибка UI: ${cause.message}\n`);
             process.exitCode = 1;
