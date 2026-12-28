@@ -57,6 +57,7 @@ import {
     toggleModifier,
     toggleRule,
 } from "/shared/model-ops.js";
+import { createBaseTab } from "./base-app.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -80,7 +81,18 @@ const state = {
     modelLists: { pack: [], reuse: [], modelTextures: {} },
     textureLists: { pack: [] },
     previewPath: null,
+    activeTab: "packs",
+    base: null,
+    baseMeta: null,
+    baseModelInfo: {},
+    baseDirty: false,
+    basePreviewPath: null,
+    baseState: null,
+    baseSelected: null,
+    baseGroupFilter: "weapons",
+    baseOpenSections: {},
 };
+let baseTab = null;
 
 let packTranslation = null;
 let localizedTranslationPairs = [];
@@ -144,6 +156,11 @@ function setBuildStatus(text, kind = "") {
 }
 
 function markDirty(dirty = true) {
+    if (state.activeTab === "base") {
+        state.baseDirty = dirty;
+        $("dirtyMark").classList.toggle("hidden", !dirty);
+        return;
+    }
     state.dirty = dirty;
     $("dirtyMark").classList.toggle("hidden", !dirty);
 }
@@ -4476,7 +4493,7 @@ function bindProjectHeader() {
         requestOpenProject({ group, packFile });
     });
     window.addEventListener("beforeunload", (event) => {
-        if (state.dirty) {
+        if (state.dirty || state.baseDirty) {
             event.preventDefault();
             event.returnValue = "";
         }
@@ -4632,6 +4649,13 @@ async function start() {
             examples: projects.examples ?? [],
             other: projects.other ?? [],
         };
+        baseTab = createBaseTab({ state, $, api, attachTranslationPair, setFatal });
+        baseTab.bind({
+            onPackTab: () => {
+                renderValidation();
+                renderFiles();
+            },
+        });
         if (!loaded.ok) {
             setFatal(loaded.error || "Не удалось открыть pack.json.");
             return;
@@ -4654,8 +4678,14 @@ async function start() {
         renderEditor();
         renderValidation();
 
-        $("btnSave").addEventListener("click", savePack);
-        $("btnPreview").addEventListener("click", () => runCompile(true));
+        $("btnSave").addEventListener("click", () => {
+        if (baseTab?.hasState()) baseTab.saveBase();
+        else savePack();
+    });
+        $("btnPreview").addEventListener("click", () => {
+        if (baseTab?.hasState()) baseTab.validateBase(true);
+        else runCompile(true);
+    });
         $("btnBuild").addEventListener("click", () => runCompile(false));
         $("btnAdd").addEventListener("click", addItem);
         $("btnDuplicate").addEventListener("click", duplicateItem);

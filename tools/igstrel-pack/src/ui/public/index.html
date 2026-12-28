@@ -10,9 +10,14 @@
 <header class="topbar">
     <div class="brand">
         <strong>igstrel-pack</strong>
+        <div class="tabs" role="tablist">
+            <button id="tabPacks" type="button" class="tab active" role="tab" aria-selected="true">Паки</button>
+            <button id="tabBase" type="button" class="tab" role="tab" aria-selected="false" title="Редактор базового мода NizshiyIgstrel">База</button>
+        </div>
         <select id="projectSelect" title="Текущий проект" class="project-select"></select>
         <button id="btnNewProject" type="button" title="Создать новый проект">+ Новый проект</button>
         <span id="packFile" class="muted"></span>
+        <span id="basePathLabel" class="muted hidden"></span>
     </div>
     <div class="actions">
         <span id="dirtyMark" class="badge warn hidden">не сохранено</span>
@@ -20,12 +25,69 @@
         <button id="btnSave" type="button">Сохранить</button>
         <button id="btnPreview" type="button" title="Проверить и показать изменения без записи">Проверить</button>
         <button id="btnBuild" type="button" class="primary" title="Сохранить pack.json и собрать пак">Собрать</button>
+        <button id="btnBaseSave" type="button" class="primary hidden" title="Записать изменённые файлы базового мода">Сохранить базу</button>
+        <button id="btnBaseValidate" type="button" class="hidden" title="Проверить базу и показать изменения без записи">Проверить базу</button>
     </div>
 </header>
 
 <div id="fatal" class="fatal hidden"></div>
 
-<main class="layout">
+<div id="baseView" class="base-layout hidden">
+    <aside class="sidebar base-sidebar">
+        <section class="panel grow">
+            <div class="panel-head">
+                <h2>База <span id="baseGroupCount" class="muted"></span></h2>
+            </div>
+            <div class="base-groups" id="baseGroups"></div>
+            <div class="filters">
+                <input id="baseSearch" type="search" placeholder="Поиск по ID и названию">
+            </div>
+            <ul id="baseList" class="item-list"></ul>
+        </section>
+    </aside>
+
+    <section class="editor base-editor">
+        <div id="baseNoSelection" class="empty muted">Выберите сущность базы слева.</div>
+        <div id="baseEditor" class="hidden">
+            <div class="panel-head">
+                <h2 id="baseEditorTitle">Сущность</h2>
+                <span id="baseEditorPath" class="muted small mono"></span>
+            </div>
+            <div id="baseForm" class="form"></div>
+            <details id="baseRawScript" class="extra hidden">
+                <summary>Строки скрипта предмета (только чтение)</summary>
+                <pre id="baseRawScriptText"></pre>
+            </details>
+        </div>
+    </section>
+
+    <aside class="output base-output">
+        <section class="panel">
+            <h2>Сборка базы</h2>
+            <div id="baseStatus" class="muted small">База не загружена.</div>
+            <div id="baseRoot" class="muted small mono"></div>
+        </section>
+
+        <section class="panel">
+            <h2>Диагностика <span id="baseIssueCounts" class="muted"></span></h2>
+            <ul id="baseIssues" class="issues"></ul>
+        </section>
+
+        <section class="panel">
+            <h2>Изменяемые файлы <span id="baseFileCount" class="muted"></span></h2>
+            <ul id="baseFileList" class="file-list"></ul>
+            <div id="baseFilePreview" class="file-preview hidden">
+                <div class="panel-head">
+                    <code id="baseFilePreviewPath"></code>
+                    <button id="btnBaseClosePreview" type="button" title="Закрыть">×</button>
+                </div>
+                <pre id="baseFileDiff"></pre>
+            </div>
+        </section>
+    </aside>
+</div>
+
+<main class="layout" id="packsView">
     <aside class="sidebar">
         <section class="panel" id="packPanel">
             <h2 class="panel-toggle-head">
