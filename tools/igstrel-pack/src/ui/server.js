@@ -33,6 +33,9 @@ import { readBaseFacts } from "../cli/base.js";
 import { createAssetReader, findDefaultOutDir } from "../cli/io.js";
 import { applyRebuildPlan, planRebuild, summarizePlan } from "../cli/sync.js";
 import { BASE_CONTRACT } from "../core/base-contract.js";
+import { BASE_GAME_MODELS } from "../core/base-models.js";
+import { isBinaryFbx, referencedTextureNames } from "../core/model-assets.js";
+import { inspectPng } from "../icons/png.js";
 import { createTranslator } from "./translate.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -118,6 +121,7 @@ function defaultPrefixesForPack(packId, explicit = {}) {
 }
 
 const MAX_BODY_BYTES = 4 * 1024 * 1024;
+const MAX_ASSET_BYTES = 64 * 1024 * 1024;
 const MIME = {
     ".html": "text/html; charset=utf-8",
     ".css": "text/css; charset=utf-8",
@@ -172,18 +176,88 @@ function readJsonBody(req) {
     });
 }
 
+function readRawBody(req, maxBytes) {
+    return new Promise((resolve, reject) => {
+        const chunks = [];
+        let size = 0;
+        req.on("data", (chunk) => {
+            size += chunk.length;
+            if (size > maxBytes) {
+                reject(new Error("Файл слишком большой."));
+                req.destroy();
+                return;
+            }
+            chunks.push(chunk);
+        });
+        req.on("end", () => resolve(Buffer.concat(chunks)));
+        req.on("error", reject);
+    });
+}
+
+function safeAssetName(rawName, extension, fallback) {
+    const base = String(rawName ?? "").replaceAll("\\", "/").split("/").pop() ?? "";
+    if (!base.toLowerCase().endsWith(extension)) {
+        return null;
+    }
+    const stem = base.slice(0, -extension.length);
+    const safeStem = stem.replace(/[^A-Za-z0-9_.-]/g, "_").replace(/^[^A-Za-z0-9]+/, "").slice(0, 80);
+    return `${safeStem === "" ? fallback : safeStem}${extension}`;
+}
+
+function uniqueAssetTarget(directory, fileName, data) {
+    const dot = fileName.lastIndexOf(".");
+    const stem = dot > 0 ? fileName.slice(0, dot) : fileName;
+    const extension = dot > 0 ? fileName.slice(dot) : "";
+    let candidate = fileName;
+    let counter = 2;
+    while (fs.existsSync(path.join(directory, candidate))) {
+        const existing = fs.readFileSync(path.join(directory, candidate));
+        if (existing.equals(data)) {
+            return { fileName: candidate, existed: true };
+        }
+        candidate = `${stem}_${counter}${extension}`;
+        counter += 1;
+    }
+    return { fileName: candidate, existed: false };
+}
+
+function listFilesInDir(directory, relativeBase, extension) {
+    const result = [];
+    let entries;
+    try {
+        entries = fs.readdirSync(directory, { withFileTypes: true });
+    } catch {
+        return result;
+    }
+    for (const entry of entries) {
+        if (entry.name.startsWith(".")) continue;
+        const relative = `${relativeBase}/${entry.name}`;
+        const absolute = path.join(directory, entry.name);
+        if (entry.isDirectory()) {
+            result.push(...listFilesInDir(absolute, relative, extension));
+        } else if (entry.isFile() && entry.name.toLowerCase().endsWith(extension)) {
+            result.push(relative);
+        }
+    }
+    return result.sort();
+}
+
 function isInside(root, target) {
     const relative = path.relative(root, target);
     return relative !== "" && relative !== ".." && !relative.startsWith(`..${path.sep}`)
         && !path.isAbsolute(relative);
 }
 
-function writeFileAtomic(target, text) {
+function writeFileAtomic(target, content) {
     const directory = path.dirname(target);
     fs.mkdirSync(directory, { recursive: true });
     const temporary = path.join(directory, `.${path.basename(target)}.ui-${process.pid}-${Date.now()}.tmp`);
     try {
-        fs.writeFileSync(temporary, text, { encoding: "utf8", flag: "wx" });
+        if (typeof content === "string") {
+            fs.writeFileSync(temporary, content, { encoding: "utf8", flag: "wx" });
+        } else {
+            fs.writeFileSync(temporary, content, { flag: "wx" });
+        }
         fs.renameSync(temporary, target);
     } catch (cause) {
         try {
@@ -397,6 +471,99 @@ export function createUiServer(options = {}) {
 
     function activeContext() {
         return context;
+    }
+
+    function packDir() {
+        return path.dirname(activeFile());
+    }
+
+    function listPackModels() {
+        const root = path.join(packDir(), "models");
+        const files = listFilesInDir(root, "models", ".fbx");
+        return files.map((file) => {
+            const absolute = path.join(packDir(), ...file.split("/"));
+            let size = 0;
+            let textureNames = [];
+            try {
+                size = fs.statSync(absolute).size;
+                if (size <= 16 * 1024 * 1024) {
+                    textureNames = referencedTextureNames(fs.readFileSync(absolute));
+                }
+            } catch {
+                // file disappeared since listing
+            }
+            return { file, name: path.basename(absolute), size, textureNames };
+        });
+    }
+
+    function listPackTextures() {
+        return listFilesInDir(path.join(packDir(), "textures"), "textures", ".png");
+    }
+
+    function reuseModelNames() {
+        const names = new Set(BASE_GAME_MODELS);
+        for (const name of baseFacts?.models ?? []) {
+            if (typeof name === "string" && name !== "") {
+                names.add(name);
+            }
+        }
+        return [...names].sort((a, b) => a.localeCompare(b, "en"));
+    }
+
+    async function importAsset(req, res, kind) {
+        const isModel = kind === "model";
+        const extension = isModel ? ".fbx" : ".png";
+        const folder = isModel ? "models" : "textures";
+        const url = new URL(req.url ?? "/", "http://127.0.0.1");
+        const fileName = safeAssetName(url.searchParams.get("name"), extension, isModel ? "model" : "texture");
+        if (fileName === null) {
+            return sendJson(res, 400, { ok: false, error: `Нужен файл с расширением ${extension}.` });
+        }
+        let data;
+        try {
+            data = await readRawBody(req, MAX_ASSET_BYTES);
+        } catch (cause) {
+            return sendJson(res, 400, { ok: false, error: cause.message });
+        }
+        if (data.length === 0) {
+            return sendJson(res, 400, { ok: false, error: "Пустой файл." });
+        }
+        if (isModel) {
+            if (!isBinaryFbx(data)) {
+                return sendJson(res, 400, { ok: false, error: "Файл не является бинарным FBX (нет заголовка Kaydara FBX Binary)." });
+            }
+        } else {
+            const png = inspectPng(data);
+            if (!png.ok) {
+                return sendJson(res, 400, { ok: false, error: `Файл не является корректным PNG (${png.reason}).` });
+            }
+        }
+        const directory = path.join(packDir(), folder);
+        if (!isInside(packDir(), directory)) {
+            return sendJson(res, 403, { ok: false, error: "Недопустимая папка пака." });
+        }
+        let target;
+        try {
+            fs.mkdirSync(directory, { recursive: true });
+            target = uniqueAssetTarget(directory, fileName, data);
+            if (!target.existed) {
+                const targetPath = path.join(directory, target.fileName);
+                if (!isInside(packDir(), targetPath)) {
+                    return sendJson(res, 403, { ok: false, error: "Недопустимый путь назначения." });
+                }
+                writeFileAtomic(targetPath, data);
+            }
+        } catch (cause) {
+            return sendJson(res, 500, { ok: false, error: `Не удалось сохранить файл: ${cause.message}` });
+        }
+        return sendJson(res, 200, {
+            ok: true,
+            file: `${folder}/${target.fileName}`,
+            name: target.fileName,
+            size: data.length,
+            existed: target.existed,
+            ...(isModel ? { textureNames: referencedTextureNames(data) } : {}),
+        });
     }
 
     function targetOutDir(packInput, override = null, forPackFile = activeFile()) {
@@ -881,6 +1048,26 @@ export function createUiServer(options = {}) {
                     text: isText ? file.content : null,
                     size: isText ? Buffer.byteLength(file.content, "utf8") : file.content.length,
                 });
+            }
+
+            if (pathname === "/api/models" && req.method === "GET") {
+                return sendJson(res, 200, {
+                    ok: true,
+                    pack: listPackModels(),
+                    reuse: reuseModelNames(),
+                });
+            }
+
+            if (pathname === "/api/textures" && req.method === "GET") {
+                return sendJson(res, 200, { ok: true, pack: listPackTextures() });
+            }
+
+            if (pathname === "/api/model-import" && req.method === "POST") {
+                return await importAsset(req, res, "model");
+            }
+
+            if (pathname === "/api/texture-import" && req.method === "POST") {
+                return await importAsset(req, res, "texture");
             }
 
             if (pathname === "/api/icon" && req.method === "GET") {

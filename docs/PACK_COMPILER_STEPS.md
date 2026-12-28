@@ -501,4 +501,34 @@
   поиске, перенос детали в папку/на деталь/в корень/в свёрнутую папку,
   отклонение переноса в текущую папку, сохранение `pack.json` без создания
   физических папок. Обновлены `README.md` и `docs/PACK_AUTHORING.md`.
+- **28.12.2026 — необязательные 3D-модели предметов (ветка `feature/item-3d-models`).**
+  1) Исходники: `packs/<PackId>/models/*.fbx` и `packs/<PackId>/textures/*.png` (пути в `pack.json`
+  относительно `pack.json`); новый `model` у `mod`/`body`/`battery`/`magazine`/`ammoType`:
+  `file` (только бинарный FBX по заголовку `Kaydara FBX Binary`), необязательные `texture` (PNG,
+  проверяется `inspectPng`), `scale > 0`, `attachment` (`offset/rotate/scale/bone`), `target`
+  `static`/`world`/`both`; либо `reuse` модели base game (снимок `src/core/base-models.js`,
+  3683 имени), базы (`--base`, блоки `model <Имя>`) или пака. Без явной текстуры берётся PNG,
+  на который ссылается FBX (если он есть в `textures/`), иначе модель без строки `texture =`.
+  `model: null` — без модели; у патронов наследование `ammo.types[T].model` → `ammoType.model` →
+  `ammo.model`, `null` у типа отключает наследование.
+  2) Ядро/эмиттеры: `src/core/model-assets.js` (FBX/PNG/имена/поиск текстуры по ссылкам FBX),
+  `src/core/schema.js` (валидация, нормализация, `baseFacts.models`, `modelBlocks`,
+  `staticModel`/`worldStaticModel`), `src/emitters/models.js` (`<PackId>_models.txt` +
+  `common/media/models_X/<PackId>/<ModelName>.fbx` + `common/media/textures/<PackId>/<имя>.png`;
+  имя `<PackId>_<itemId>` с санитизацией, суффиксами `_2`… и защитой имён base game; одинаковые
+  блоки переиспользуются), `src/emitters/item-scripts.js` (`StaticModel`/`WorldStaticModel`).
+  Без новых FBX-моделей вывод не меняется (обратная совместимость).
+  3) UI/сервер: `GET /api/models` (файлы `models/`, ссылки FBX на текстуры, список reuse),
+  `GET /api/textures`, `POST /api/model-import` и `/api/texture-import` (сырое тело до 64 МБ,
+  проверка заголовка FBX/PNG, безопасное имя, дедупликация одинаковых файлов и суффикс `_2`… для
+  разных, запись в `models/`/`textures/` активного пака, бинарная атомарная запись); превью
+  текстуры через `/api/icon?file=textures/...`. Секция «3D-модель» в GUI: включение, источник
+  FBX/reuse, загрузка FBX/PNG, выбор `StaticModel`/`WorldStaticModel` + галочка «использовать для
+  обоих», выбор/сброс/превью текстуры, `scale`, JSON `attachment` с проверкой, подсказка о
+  текстурах из FBX и сводка в заголовке секции; хелперы в `src/ui/model-ops.js`.
+  4) Тесты: 153/153 (+16: `test/models.test.js` — FBX/PNG-хелперы, схема, цели, авто/явная
+  текстура, модель без текстуры, `attachment`, дедупликация/коллизии имён, reuse base game/пака/ошибки,
+  валидация путей/типов/текстур/JSON, наследование модели патронами, `preparePack`, `readBaseFacts.models`;
+  `test/ui.test.js` — импорт/дедупликация/защита путей/списки/превью/сборка с моделью;
+  `test/model-ops.test.js` — хелперы модели). Обновлены `README.md` и `docs/PACK_AUTHORING.md`.
 

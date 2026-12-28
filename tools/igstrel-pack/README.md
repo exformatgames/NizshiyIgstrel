@@ -6,12 +6,13 @@
 байт-в-байт одинаковые файлы.
 
 **Статус:** шаг 6 — поддержаны все типы данных (`mod`, `body`, `battery`,
-`magazine`, `caliber`, `ammoType`), `price`/`loot`, безопасная пересборка по
-манифесту с удалением устаревших сгенерированных файлов, `--dry-run`,
-опциональная сверка коллизий с реальными файлами базы (`--base`) и локальный
-веб-редактор (`ui`: список деталей, формы по типам, иконки с превью, живая
-валидация, diff, кнопка «Собрать»). Руководство пользователя —
-[`docs/PACK_AUTHORING.md`](../../docs/PACK_AUTHORING.md).
+`magazine`, `caliber`, `ammoType`), `price`/`loot`, необязательные 3D-модели
+предметов (`.fbx` + `.png`, `StaticModel`/`WorldStaticModel`, `scale`, `attachment`,
+reuse моделей игры/базы), безопасная пересборка по манифесту с удалением
+устаревших сгенерированных файлов, `--dry-run`, опциональная сверка коллизий с
+реальными файлами базы (`--base`) и локальный веб-редактор (`ui`: список деталей,
+формы по типам, иконки и 3D-модели с превью, живая валидация, diff, кнопка
+«Собрать»). Руководство пользователя — [`docs/PACK_AUTHORING.md`](../../docs/PACK_AUTHORING.md).
 
 ## Быстрый старт
 
@@ -83,7 +84,9 @@ node tools/igstrel-pack/src/cli/index.js ui tools/igstrel-pack/examples/rifle-ki
 значение), префиксные ID деталей (плашка префикса + суффикс, каскадный переимен
 ссылок), выбирать иконку (заглушка / reuse базы / файл пака / библиотека
 `assets/icons/` с копированием в `icons/` проекта / путь), показывать превью
-48×48, валидировать на лету с путём до поля JSON и раскрытием нужной секции по
+48×48, добавлять необязательную 3D-модель (`StaticModel`/`WorldStaticModel` или
+оба сразу, загрузка FBX в `models/` и PNG-текстуры в `textures/` с превью,
+reuse моделей base game/базы, `scale`, JSON `attachment`), валидировать на лету с путём до поля JSON и раскрытием нужной секции по
 клику на ошибку, показывать файлы сборки, их содержимое и diff
 (`added/changed/removed`), сохранять `pack.json` атомарно и собирать пак тем же
 `compilePack`, что и CLI. В RU/EN-полях (название/описание пака и деталей) есть
@@ -174,14 +177,14 @@ node tools/igstrel-pack/src/cli/index.js ui tools/igstrel-pack/examples/rifle-ki
 
 Доступные поля верхнего уровня детали:
 
-| Тип | `desc` | `icon` | `price` / `loot` |
-|---|---|---|---|
-| `mod` | обязателен | да | да |
-| `body` | нет | да | да |
-| `battery` | нет | да | да |
-| `magazine` | нет | да | да |
-| `caliber` | нет | нет (иконка — у магазина; патроны берут иконку типа/заглушку) | нет (цены/лут — у магазина и патронов) |
-| `ammoType` | нет | да (для всех своих патронов) | да (для всех своих патронов) |
+| Тип | `desc` | `icon` | `model` | `price` / `loot` |
+|---|---|---|---|---|
+| `mod` | обязателен | да | да | да |
+| `body` | нет | да | да | да |
+| `battery` | нет | да | да | да |
+| `magazine` | нет | да | да | да |
+| `caliber` | нет | нет (иконка — у магазина; патроны берут иконку типа/заглушку) | нет (модель патронов — в `params.ammo.model`/`types`) | нет (цены/лут — у магазина и патронов) |
+| `ammoType` | нет | да (для всех своих патронов) | да (для всех своих патронов) | да (для всех своих патронов) |
 
 Все ID должны быть уникальны среди сущностей и типов предметов базы и пака.
 Компилятор проверяет те же коллизии, что и загрузчик `IgstrelPacks`, поэтому
@@ -293,9 +296,10 @@ node tools/igstrel-pack/src/cli/index.js ui tools/igstrel-pack/examples/rifle-ki
 |---|---|
 | `name` | шаблон названия патронов, обязан содержать `{ammo}`; доступен также `{caliber}` |
 | `icon` | иконка по умолчанию для патронов **базовых** типов |
+| `model` | 3D-модель (`file`/`reuse`, `target`, `texture`, `scale`, `attachment`) по умолчанию для патронов калибра; `null` — без модели |
 | `price` | цена по умолчанию для всех генерируемых патронов калибра |
 | `loot` | лут по умолчанию для всех генерируемых патронов калибра |
-| `types.<AmmoTypeId>` | переопределения для конкретного типа: `name`, `icon`, `price`, `loot` |
+| `types.<AmmoTypeId>` | переопределения для конкретного типа: `name`, `icon`, `model`, `price`, `loot` |
 
 Для калибра создаётся магазин и патроны **для каждого типа** из итогового
 `IgstrelAmmo.ORDER` (4 базовых + новые `ammoType` этого пака), имена по
@@ -309,6 +313,8 @@ node tools/igstrel-pack/src/cli/index.js ui tools/igstrel-pack/examples/rifle-ki
   шаблон по умолчанию;
 - иконка: `ammo.types[T].icon` → (если `T` — новый тип из пака) иконка его
   `ammoType` → (для базовых типов) `ammo.icon` → заглушка;
+- модель: `ammo.types[T].model` → (если `T` — новый тип из пака) `ammoType.model`
+  → `ammo.model` → без модели (`model: null` у типа отключает наследование);
 - цена: `ammo.types[T].price` → `price` нового `ammoType` → `ammo.price` → нет
   записи в каталоге;
 - лут: `ammo.types[T].loot` заменяет всё; иначе складываются `loot` нового
@@ -321,7 +327,7 @@ node tools/igstrel-pack/src/cli/index.js ui tools/igstrel-pack/examples/rifle-ki
 ### `ammoType` — новый тип патрона
 
 `name` — короткая подпись типа (RU/EN), попадает в `IG_UI` и в подстановку
-`{ammo}`. Верхнеуровневые `icon`, `price`, `loot` применяются ко всем патронам
+`{ammo}`. Верхнеуровневые `icon`, `model`, `price`, `loot` применяются ко всем патронам
 этого типа во всех калибрах. `params.nameTemplate` — необязательный шаблон имени
 предмета, обязан содержать `{caliber}` (доступен и `{ammo}`). По умолчанию —
 `Иглы игстрела ({caliber}, {ammo})` / `Igstrel Needles ({caliber}, {ammo})`.
@@ -360,7 +366,37 @@ node tools/igstrel-pack/src/cli/index.js ui tools/igstrel-pack/examples/rifle-ki
 `от Explosive · своих: 2` / `по умолчанию`. Ошибки сервера
 (`params.extends`, `params.effects.<key>`) подсвечивают точное поле и секцию.
 
-## `icon`, `price`, `loot`
+## `icon`, `model`, `price`, `loot`
+
+Поле `model` необязательно (у `mod`, `body`, `battery`, `magazine`, `ammoType`; у
+`caliber` — только `params.ammo.model`/`types.*.model`). Исходники лежат в
+`packs/<PackId>/models/*.fbx` и `packs/<PackId>/textures/*.png`, пути в `pack.json`
+относительны папке `pack.json`. Без `model` (или `model: null`) в вывод не
+попадает ни одного поля/файла модели.
+
+- `{ "file": "models/rifle.fbx", "texture": "textures/rifle.png", "scale": 0.4 }` —
+  новая модель: только бинарный FBX (`Kaydara FBX Binary`, расширение `.fbx`),
+  PNG-текстура необязательна. Если `texture` не задан, берётся PNG, на который
+  ссылается FBX и который есть в `textures/`; если и его нет — строка
+  `texture =` не пишется (PZ использует материалы FBX). `scale` — число `> 0`;
+  `attachment` — `{ "<имя>": { offset?: [x,y,z], rotate?: [x,y,z], scale?: число,
+  bone?: "кость" } }` (только с `file`);
+- `{ "reuse": "Shotgun" }` — готовая модель base game (снимок
+  `src/core/base-models.js`), базы (`--base`, блоки `model <Имя>`) или
+  сгенерированная другой деталью пака (`<PackId>_<itemId>`); с `reuse` нельзя
+  задавать `texture`/`scale`/`attachment`;
+- `target`: `"both"` (по умолчанию — `StaticModel` и `WorldStaticModel`),
+  `"static"` (только `StaticModel`), `"world"` (только `WorldStaticModel`).
+
+Ошибки: `invalid_model_path`, `model_file_missing`, `model_not_fbx`,
+`invalid_model_texture_path`, `model_texture_missing`, `model_texture_not_png`,
+`unknown_reuse_model`, `invalid_type`/`invalid_value`/`unknown_field`. Новые
+модели получают имя `<PackId>_<itemId>` (`A-Za-z0-9_`, коллизии — `_2`, `_3`…,
+имена base game не занимаются) и одинаковые (файл+текстура+scale+attachment)
+блоки переиспользуются. В GUI: секция «3D-модель» с загрузкой FBX/PNG в
+`models/`/`textures/` (одинаковые файлы дедуплицируются, разные с тем же именем
+получают суффикс), reuse-списком, выбором `StaticModel`/`WorldStaticModel` +
+«использовать для обоих», `scale`, JSON `attachment` и превью текстуры.
 
 Поле `icon` необязательно (у `mod`, `body`, `battery`, `magazine`, `ammoType`):
 
@@ -440,6 +476,7 @@ pack.manifest.json
 42.23/mod.info
 42.23/poster.png
 42.23/media/scripts/<PackId>_items.txt
+42.23/media/scripts/<PackId>_models.txt                    (если есть новые модели из FBX)
 42.23/media/lua/shared/IgstrelPacks/<PackId>.lua
 42.23/media/lua/shared/Translate/RU/ItemName.json
 42.23/media/lua/shared/Translate/RU/IG_UI.json
@@ -447,7 +484,15 @@ pack.manifest.json
 42.23/media/lua/shared/Translate/EN/IG_UI.json
 42.23/media/lua/server/Items/<PackId>_Distributions.lua   (если задан loot)
 common/media/textures/Item_<id>.png                       (для не-reuse иконок)
+common/media/models_X/<PackId>/<ModelName>.fbx            (новые 3D-модели)
+common/media/textures/<PackId>/<имя>.png                  (текстуры новых 3D-моделей)
 ```
+
+`<PackId>_models.txt` — `module NizshiyIgstrel { imports { Base } model <Имя> {
+mesh = <PackId>/<Имя>, texture = <PackId>/<имя>, scale = ..., attachment ... { ... } } }`;
+скрипт предметов получает `StaticModel = <Имя>,` и/или `WorldStaticModel = <Имя>,`.
+Если новых моделей из FBX нет (только `reuse` или модели выключены), скрипт
+моделей и папки `models_X`/`textures/<PackId>` не создаются.
 
 `mod.info` и `poster.png` лежат внутри `42.23/` — так же, как у базового мода
 Build 42. `pack.manifest.json` — служебный: версия генератора, `packId` и
@@ -483,10 +528,11 @@ Build 42. `pack.manifest.json` — служебный: версия генера
 `--base <dir>` принимает папку `Contents/mods/NizshiyIgstrel` (также можно
 передать корень Workshop-репозитория или `Contents/mods`). Инструмент читает
 `IgstrelMods/Bodies/Calibers/Ammo.lua`, `IgstrelConfig.lua`,
-`IgstrelEconomy.lua`, `igstrel_items.txt` и список `Item_*.png` и добавляет к
-проверке коллизий реальные ID сущностей и типов предметов, имена иконок,
-ёмкости АКБ и записи каталога. Это ловит, например, новый предмет или
-занятую ёмкость, появившиеся в базе после обновления снимка.
+`IgstrelEconomy.lua`, `igstrel_items.txt`, список `Item_*.png` и имена моделей
+(`model <Имя>`) из скриптов базы и добавляет к проверке коллизий реальные ID
+сущностей и типов предметов, имена иконок, моделей, ёмкости АКБ и записи каталога.
+Это ловит, например, новый предмет, занятую ёмкость или новую модель, появившиеся
+в базе после обновления снимка.
 
 Смысловые ссылки, ветки, слоты, шаблоны и генерация по-прежнему опираются на
 снимок контракта [`src/core/base-contract.js`](src/core/base-contract.js):
@@ -500,17 +546,23 @@ cd tools\igstrel-pack
 node --test
 ```
 
-137 Node-тестов покрывают все шесть типов (включая отдельный `magazine`), валидацию и негативные случаи,
-эмиттеры, манифест, детерминизм, PNG-заглушки, иконки, CLI, пересборку со
+153 Node-теста покрывают все шесть типов (включая отдельный `magazine`), валидацию и негативные случаи,
+эмиттеры, манифест, детерминизм, PNG-заглушки, иконки, 3D-модели (`test/models.test.js`:
+FBX/PNG-ассеты, авто- и явная текстура, `StaticModel`/`WorldStaticModel`, `scale`,
+`attachment`, reuse base game/пака, наследование модели патронами, дедупликация и
+коллизии имён, обратная совместимость без моделей), CLI, пересборку со
 stale-файлами, `--dry-run`, защиту чужих/изменённых файлов, `--base`,
 UI-сервер (`ui`: API pack/validate/compile/files/icons/placeholder, dry-run и
-сборка в папку, защита путей; проекты — `/api/projects`, `create`, `open`,
+сборка в папку, защита путей; `/api/models`, `/api/textures`, `/api/model-import`,
+`/api/texture-import` с проверкой FBX/PNG, дедупликацией и сборкой модели; проекты — `/api/projects`, `create`, `open`,
 `/api/icon-copy`), операции форм (`test/model-ops.test.js`: калибры, слоты,
 правила/режимы огня, модификаторы, ветки, разрешения, префиксы ID,
 `renameItemId`, `referenceChoices`, `availableReferenceChoices` — новые
 калибры пака сразу доступны в пикере, — списки ссылок, виртуальные папки и
 дерево проекта: `addFolderPath`, `renameFolder`, `deleteFolder`,
-`buildProjectTree`, `folderOptions`, `declaredItemFolder`, `moveItemToFolder`),
+`buildProjectTree`, `folderOptions`, `declaredItemFolder`, `moveItemToFolder`,
+хелперы 3D-модели: `modelTargetForUi`, `modelModeForUi`, `modelSummary`,
+`parseAttachmentJson`, `formatAttachmentJson`),
 API проектов
 (`test/projects.test.js`) и автоперевод (`test/translate.test.js` — маскирование
 плейсхолдеров, Google/MyMemory-провайдеры, fallback, кэш, ошибки;

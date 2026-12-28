@@ -26,12 +26,17 @@ import {
     folderOptions,
     folderParent,
     folderPathError,
+    formatAttachmentJson,
     hasPrefixes,
     isFolderInside,
     lootEditorRows,
     lootSummary,
+    modelModeForUi,
+    modelSummary,
+    modelTargetForUi,
     moveItemToFolder,
     normalizeRules,
+    parseAttachmentJson,
     prefixForType,
     prefixMapForPack,
     recommendedLootContainers,
@@ -703,4 +708,35 @@ test("moveItemToFolder rejects unknown target folders and missing items without 
     const missing = moveItemToFolder(null, "mods", folders);
     assert.equal(missing.moved, false);
     assert.match(missing.error, /не найдена/);
+});
+
+test("model UI helpers map target/mode, summarize and parse attachment JSON", () => {
+    assert.deepEqual(modelTargetForUi(undefined), { target: "static", both: true });
+    assert.deepEqual(modelTargetForUi({ target: "static", file: "models/a.fbx" }), { target: "static", both: false });
+    assert.deepEqual(modelTargetForUi({ target: "world", reuse: "Shotgun" }), { target: "world", both: false });
+    assert.deepEqual(modelTargetForUi({ target: "both", file: "models/a.fbx" }), { target: "static", both: true });
+
+    assert.equal(modelModeForUi(undefined), "file");
+    assert.equal(modelModeForUi({ file: "models/a.fbx" }), "file");
+    assert.equal(modelModeForUi({ reuse: "Shotgun" }), "reuse");
+
+    assert.equal(modelSummary(undefined), "нет");
+    assert.equal(modelSummary(null), "нет");
+    assert.equal(modelSummary("models/a.fbx"), "некорректно");
+    assert.match(modelSummary({ file: "models/riffle.fbx", target: "static" }), /riffle\.fbx.*StaticModel/);
+    assert.match(modelSummary({ reuse: "Shotgun", target: "world" }), /reuse: Shotgun.*WorldStaticModel/);
+    assert.match(modelSummary({ file: "" }), /файл не выбран/);
+
+    assert.deepEqual(parseAttachmentJson(""), { ok: true, value: undefined });
+    assert.deepEqual(parseAttachmentJson("  "), { ok: true, value: undefined });
+    assert.deepEqual(parseAttachmentJson('{"world":{"offset":[0,0.25,0]}}'), {
+        ok: true,
+        value: { world: { offset: [0, 0.25, 0] } },
+    });
+    const bad = parseAttachmentJson("{oops");
+    assert.equal(bad.ok, false);
+    assert.match(bad.error, /JSON/);
+    assert.equal(formatAttachmentJson(undefined), "");
+    assert.equal(formatAttachmentJson(null), "");
+    assert.equal(formatAttachmentJson({ world: { scale: 2 } }), '{\n  "world": {\n    "scale": 2\n  }\n}');
 });

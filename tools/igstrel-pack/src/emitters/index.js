@@ -2,6 +2,7 @@ import { emitItemIcons, emitPoster } from "./icons.js";
 import { emitItemScripts } from "./item-scripts.js";
 import { emitLuaData } from "./lua-data.js";
 import { emitLoot } from "./loot.js";
+import { emitModels } from "./models.js";
 import { emitModInfo } from "./mod-info.js";
 import { emitTranslations } from "./translations.js";
 
@@ -25,6 +26,9 @@ export function emitPackFiles(model) {
     add(emitPoster(model));
     add(emitLoot(model));
     for (const entry of emitItemIcons(model)) {
+        add(entry);
+    }
+    for (const entry of emitModels(model)) {
         add(entry);
     }
     return files;

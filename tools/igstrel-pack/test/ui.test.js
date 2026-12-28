@@ -6,7 +6,11 @@ import { createUiServer } from "../src/ui/server.js";
 import { compilePack } from "../src/core/compile.js";
 import { createAssetReader } from "../src/cli/io.js";
 import { makeItemPlaceholder } from "../src/icons/placeholder.js";
-import { cloneExamplePack, examplePackPath, makeTempDir } from "./helpers.js";
+import { cloneExamplePack, examplePackPath, makeTempDir, testDir } from "./helpers.js";
+
+const MODEL_FIXTURES = path.join(testDir, "fixtures", "models");
+const FBX_ASSET = fs.readFileSync(path.join(MODEL_FIXTURES, "igstrel_base_rifle.fbx"));
+const PNG_ASSET = fs.readFileSync(path.join(MODEL_FIXTURES, "igstrel_rifle_base.png"));
 
 async function withServer(t, packFile, options = {}) {
     const server = createUiServer({ packFile, ...options });
@@ -278,6 +282,125 @@ test("placeholder, icon file and base icon endpoints serve PNG bytes", async (t)
     }
     const badBase = await request("GET", "/api/base-icon?name=../../etc/passwd");
     assert.equal(badBase.status, 404);
+});
+
+test("model and texture endpoints import binary assets, dedupe, list and compile", async (t) => {
+    const { directory, packFile } = copyExample(t, "ui-models-");
+    const { base, request } = await withServer(t, packFile, { outDir: path.join(directory, "out") });
+    const postRaw = async (kind, name, bytes) => {
+        const response = await fetch(`${base}/api/${kind}-import?name=${encodeURIComponent(name)}`, {
+            method: "POST",
+            headers: { "Content-Type": "application/octet-stream" },
+            body: bytes,
+        });
+        return { status: response.status, payload: await response.json() };
+    };
+
+    const initialModels = await request("GET", "/api/models");
+    assert.deepEqual(initialModels.payload.pack, []);
+    assert.equal(initialModels.payload.reuse.includes("Shotgun"), true);
+    assert.deepEqual((await request("GET", "/api/textures")).payload.pack, []);
+
+    // Validation: wrong extension, bad FBX header and bad PNG bytes are rejected.
+    assert.equal((await postRaw("model", "rifle.png", PNG_ASSET)).status, 400);
+    assert.equal((await postRaw("model", "bad.fbx", Buffer.from("not an fbx"))).status, 400);
+    assert.equal((await postRaw("texture", "bad.png", Buffer.from("not a png"))).status, 400);
+    assert.equal((await postRaw("texture", "rifle.fbx", FBX_ASSET)).status, 400);
+
+    const model = await postRaw("model", "igstrel_base_rifle.fbx", FBX_ASSET);
+    assert.equal(model.status, 200);
+    assert.equal(model.payload.file, "models/igstrel_base_rifle.fbx");
+    assert.equal(model.payload.existed, false);
+    assert.equal(model.payload.size, FBX_ASSET.length);
+    assert.deepEqual(model.payload.textureNames, ["igstrel_rifle_base.png"]);
+    assert.deepEqual(fs.readFileSync(path.join(directory, "models", "igstrel_base_rifle.fbx")), FBX_ASSET);
+
+    // Same bytes dedupe to the existing file; different bytes get a numeric suffix.
+    const sameModel = await postRaw("model", "igstrel_base_rifle.fbx", FBX_ASSET);
+    assert.equal(sameModel.payload.file, "models/igstrel_base_rifle.fbx");
+    assert.equal(sameModel.payload.existed, true);
+    const otherFbx = Buffer.concat([FBX_ASSET, Buffer.from([0])]);
+    const otherModel = await postRaw("model", "igstrel_base_rifle.fbx", otherFbx);
+    assert.equal(otherModel.payload.file, "models/igstrel_base_rifle_2.fbx");
+    assert.equal(otherModel.payload.existed, false);
+
+    // Directory components in the uploaded name never escape the pack asset folder.
+    const traversal = await postRaw("model", "../../Evil.fbx", FBX_ASSET);
+    assert.equal(traversal.status, 200);
+    assert.equal(traversal.payload.file, "models/Evil.fbx");
+    assert.equal(fs.existsSync(path.join(directory, "Evil.fbx")), false);
+    assert.equal(fs.existsSync(path.join(path.dirname(directory), "Evil.fbx")), false);
+
+    const texture = await postRaw("texture", "igstrel_rifle_base.png", PNG_ASSET);
+    assert.equal(texture.status, 200);
+    assert.equal(texture.payload.file, "textures/igstrel_rifle_base.png");
+    assert.equal(texture.payload.existed, false);
+    assert.deepEqual(fs.readFileSync(path.join(directory, "textures", "igstrel_rifle_base.png")), PNG_ASSET);
+    assert.equal((await postRaw("texture", "igstrel_rifle_base.png", PNG_ASSET)).payload.existed, true);
+    const otherTexture = makeItemPlaceholder("mod", "OtherTexture");
+    const texture2 = await postRaw("texture", "igstrel_rifle_base.png", otherTexture);
+    assert.equal(texture2.payload.file, "textures/igstrel_rifle_base_2.png");
+
+    const listedModels = await request("GET", "/api/models");
+    const entries = new Map(listedModels.payload.pack.map((entry) => [entry.file, entry]));
+    assert.equal(entries.get("models/igstrel_base_rifle.fbx").size, FBX_ASSET.length);
+    assert.deepEqual(entries.get("models/igstrel_base_rifle.fbx").textureNames, ["igstrel_rifle_base.png"]);
+    assert.equal(entries.has("models/igstrel_base_rifle_2.fbx"), true);
+    assert.equal(entries.has("models/Evil.fbx"), true);
+    assert.equal(listedModels.payload.reuse.includes("Shotgun"), true);
+
+    const listedTextures = await request("GET", "/api/textures");
+    assert.deepEqual(listedTextures.payload.pack, [
+        "textures/igstrel_rifle_base.png",
+        "textures/igstrel_rifle_base_2.png",
+    ]);
+
+    // Texture preview reuses /api/icon and stays confined to the pack directory.
+    const preview = await fetch(`${base}/api/icon?file=textures/igstrel_rifle_base.png`);
+    assert.equal(preview.status, 200);
+    assert.equal(preview.headers.get("content-type"), "image/png");
+    assert.deepEqual(Buffer.from(await preview.arrayBuffer()), PNG_ASSET);
+    assert.equal((await request("GET", "/api/icon?file=../pack.json")).status, 403);
+
+    // An imported model can be referenced from pack.json and compiles through the server.
+    const pack = cloneExamplePack();
+    pack.items[0].model = { file: model.payload.file, scale: 0.4 };
+    const saved = await request("PUT", "/api/pack", { pack });
+    assert.equal(saved.status, 200);
+    const validated = await request("POST", "/api/validate", { pack });
+    assert.equal(validated.status, 200);
+    assert.equal(validated.payload.ok, true);
+    const paths = validated.payload.files.map((entry) => entry.path);
+    assert.equal(paths.includes("42.23/media/scripts/IgstrelPackCoils_models.txt"), true);
+    assert.equal(paths.includes("common/media/models_X/IgstrelPackCoils/IgstrelPackCoils_IgstrelModCoilBalanced.fbx"), true);
+    assert.equal(paths.includes("common/media/textures/IgstrelPackCoils/igstrel_rifle_base.png"), true);
+
+    const dry = await request("POST", "/api/compile", { pack, dryRun: true });
+    assert.equal(dry.status, 200);
+    assert.equal(dry.payload.ok, true);
+    assert.equal(dry.payload.payload.summary.errors, 0);
+    assert.equal(dry.payload.payload.fileCount, validated.payload.files.length);
+
+    const built = await request("POST", "/api/compile", { pack, dryRun: false });
+    assert.equal(built.payload.ok, true);
+    const modelScript = fs.readFileSync(
+        path.join(directory, "out", "42.23", "media", "scripts", "IgstrelPackCoils_models.txt"),
+        "utf8",
+    );
+    assert.match(modelScript, /texture = IgstrelPackCoils\/igstrel_rifle_base,/);
+    assert.match(modelScript, /scale = 0\.4,/);
+    assert.deepEqual(
+        fs.readFileSync(path.join(
+            directory,
+            "out",
+            "common",
+            "media",
+            "models_X",
+            "IgstrelPackCoils",
+            "IgstrelPackCoils_IgstrelModCoilBalanced.fbx",
+        )),
+        FBX_ASSET,
+    );
 });
 
 test("server works when pack.json is missing and reports it on GET /api/pack", async (t) => {

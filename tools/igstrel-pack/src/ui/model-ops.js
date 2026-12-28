@@ -1057,3 +1057,76 @@ export function ammoEffectPlaceholder(meta, inheritedValue) {
     }
     return String(inheritedValue);
 }
+
+/* ------------------------------ 3D model helpers ------------------------------ */
+
+export const MODEL_TARGET_LABELS = Object.freeze({
+    static: "StaticModel",
+    world: "WorldStaticModel",
+    both: "StaticModel + WorldStaticModel",
+});
+
+/** Human-readable target for a model block (defaults to both, as in schema). */
+export function modelTargetLabel(target) {
+    return MODEL_TARGET_LABELS[target] ?? MODEL_TARGET_LABELS.both;
+}
+
+/** UI state for the target selector: mode ("static"|"world") + "both" checkbox. */
+export function modelTargetForUi(model) {
+    const target = model && typeof model === "object" ? model.target : undefined;
+    if (target === "static" || target === "world") {
+        return { target, both: false };
+    }
+    return { target: "static", both: true };
+}
+
+/** "file" for a new FBX model, "reuse" for an existing game/base model name. */
+export function modelModeForUi(model) {
+    if (model && typeof model === "object" && model.file === undefined && typeof model.reuse === "string") {
+        return "reuse";
+    }
+    return "file";
+}
+
+/** Short summary text for the "3D-модель" section header. */
+export function modelSummary(model) {
+    if (model === undefined || model === null) {
+        return "нет";
+    }
+    if (typeof model !== "object" || Array.isArray(model)) {
+        return "некорректно";
+    }
+    const target = modelTargetLabel(model.target);
+    if (modelModeForUi(model) === "reuse") {
+        return model.reuse === "" ? `reuse · ${target}` : `reuse: ${model.reuse} · ${target}`;
+    }
+    const file = typeof model.file === "string" && model.file !== ""
+        ? model.file.split("/").pop()
+        : "файл не выбран";
+    return `${file} · ${target}`;
+}
+
+/** Parses the raw attachment JSON field; empty text means "no attachment". */
+export function parseAttachmentJson(text) {
+    const trimmed = String(text ?? "").trim();
+    if (trimmed === "") {
+        return { ok: true, value: undefined };
+    }
+    try {
+        return { ok: true, value: JSON.parse(trimmed) };
+    } catch (cause) {
+        return { ok: false, error: `Некорректный JSON: ${cause.message}` };
+    }
+}
+
+/** Pretty-prints attachment for the textarea (empty string when absent). */
+export function formatAttachmentJson(attachment) {
+    if (attachment === undefined || attachment === null) {
+        return "";
+    }
+    try {
+        return JSON.stringify(attachment, null, 2);
+    } catch {
+        return "";
+    }
+}
