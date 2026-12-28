@@ -56,7 +56,8 @@
           "container": "ArmyStorageAmmunition",
           "weight": 3
         }
-      ]
+      ],
+      "folder": "universal"
     },
     {
       "type": "mod",
@@ -95,7 +96,8 @@
           "container": "ArmyStorageAmmunition",
           "weight": 3
         }
-      ]
+      ],
+      "folder": "pistol"
     },
     {
       "type": "mod",
@@ -134,7 +136,8 @@
           "container": "ArmyStorageAmmunition",
           "weight": 3
         }
-      ]
+      ],
+      "folder": "rifle"
     },
     {
       "type": "mod",
@@ -172,7 +175,8 @@
           "container": "ArmyStorageAmmunition",
           "weight": 3
         }
-      ]
+      ],
+      "folder": "pistol"
     },
     {
       "type": "mod",
@@ -210,7 +214,8 @@
           "container": "ArmyStorageAmmunition",
           "weight": 3
         }
-      ]
+      ],
+      "folder": "rifle"
     },
     {
       "type": "mod",
@@ -246,7 +251,8 @@
           "container": "ArmyStorageAmmunition",
           "weight": 2
         }
-      ]
+      ],
+      "folder": "universal"
     },
     {
       "type": "mod",
@@ -285,7 +291,8 @@
           "container": "ArmyStorageAmmunition",
           "weight": 2
         }
-      ]
+      ],
+      "folder": "pistol"
     },
     {
       "type": "mod",
@@ -324,7 +331,8 @@
           "container": "ArmyStorageAmmunition",
           "weight": 2
         }
-      ]
+      ],
+      "folder": "rifle"
     },
     {
       "type": "mod",
@@ -360,7 +368,8 @@
           "container": "ArmyStorageAmmunition",
           "weight": 1
         }
-      ]
+      ],
+      "folder": "universal"
     },
     {
       "type": "mod",
@@ -396,7 +405,8 @@
           "container": "ArmyStorageAmmunition",
           "weight": 1
         }
-      ]
+      ],
+      "folder": "universal"
     },
     {
       "type": "mod",
@@ -426,7 +436,8 @@
           "damagePercent": 15
         }
       },
-      "price": 1600
+      "price": 1600,
+      "folder": "universal"
     },
     {
       "type": "mod",
@@ -459,7 +470,8 @@
           "rifle"
         ]
       },
-      "price": 1450
+      "price": 1450,
+      "folder": "rifle"
     },
     {
       "type": "mod",
@@ -492,7 +504,8 @@
           "pistol"
         ]
       },
-      "price": 1400
+      "price": 1400,
+      "folder": "pistol"
     },
     {
       "type": "mod",
@@ -521,7 +534,8 @@
           "damagePercent": 25
         }
       },
-      "price": 2200
+      "price": 2200,
+      "folder": "universal"
     },
     {
       "type": "mod",
@@ -554,14 +568,15 @@
           "pistol"
         ]
       },
-      "price": 2000
+      "price": 2000,
+      "folder": "pistol"
     },
     {
       "type": "mod",
-      "id": "IgstrelBaseModsModDmg25HLeg",
+      "id": "IgstrelBaseModsModDmg25RLeg",
       "name": {
-        "ru": "Ускорительный модуль V2.8HL",
-        "en": "Accelerator module V2.8HL"
+        "ru": "Ускорительный модуль V2.8RL",
+        "en": "Accelerator module V2.8RL"
       },
       "desc": {
         "ru": "Увеличивает скорость игл.",
@@ -587,7 +602,13 @@
           "rifle"
         ]
       },
-      "price": 2100
+      "price": 2100,
+      "folder": "rifle"
     }
+  ],
+  "folders": [
+    "universal",
+    "pistol",
+    "rifle"
   ]
 }
