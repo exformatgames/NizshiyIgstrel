@@ -24,6 +24,7 @@ import {
     setItemScriptKey,
 } from "./item-scripts.js";
 import { PART_SCRIPT_FIELDS, WEAPON_SCRIPT_FIELDS } from "./field-registry.js";
+import { fieldTooltipInfo } from "./weapon-field-info.js";
 import {
     BASE_FILES,
     BASE_MODEL_DIRS,
@@ -487,12 +488,27 @@ export function validateBaseState(state, pending = {}) {
             const original = item.scriptTypes?.[fieldKey];
             const descriptor = (item.kind === "weapon" ? WEAPON_SCRIPT_FIELDS : PART_SCRIPT_FIELDS)[fieldKey];
             const wantsInteger = descriptor?.kind === "integer" || descriptor?.integer === true;
-            if (original === "number" && (typeof entry.value.value !== "number" || !Number.isFinite(entry.value.value))) {
+            const value = entry.value.value;
+            if (original === "number" && (typeof value !== "number" || !Number.isFinite(value))) {
                 add("error", "invalid_value", `${basePath}.${fieldKey}`, `Поле ${fieldKey} должно быть числом.`);
-            } else if (wantsInteger && (typeof entry.value.value !== "number" || !Number.isInteger(entry.value.value))) {
+            } else if (wantsInteger && (typeof value !== "number" || !Number.isInteger(value))) {
                 add("error", "invalid_value", `${basePath}.${fieldKey}`, `Поле ${fieldKey} должно быть целым числом.`);
-            } else if (original === "boolean" && typeof entry.value.value !== "boolean") {
+            } else if (original === "boolean" && typeof value !== "boolean") {
                 add("error", "invalid_value", `${basePath}.${fieldKey}`, `Поле ${fieldKey} должно быть true/false.`);
+            } else if (item.kind === "weapon" && typeof value === "number" && Number.isFinite(value)) {
+                // Range validation for weapon fields uses the same tooltip reference
+                // (hard limits: descriptor min/max, then WEAPON_FIELD_INFO min/max).
+                const info = fieldTooltipInfo(fieldKey, descriptor);
+                const min = descriptor?.min ?? info?.info?.min;
+                const max = descriptor?.max ?? info?.info?.max;
+                if ((typeof min === "number" && Number.isFinite(min) && value < min)
+                    || (typeof max === "number" && Number.isFinite(max) && value > max)) {
+                    const range = min !== undefined && max !== undefined
+                        ? `${min}…${max}`
+                        : (min !== undefined ? `≥ ${min}` : `≤ ${max}`);
+                    add("error", "invalid_value", `${basePath}.${fieldKey}`,
+                        `Поле ${fieldKey} должно быть в диапазоне ${range} (сейчас ${value}).`);
+                }
             }
         }
         if (!item.hasScript && item.kind !== "station" && item.kind !== "carrier" && item.kind !== "extra") {

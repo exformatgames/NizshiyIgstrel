@@ -37,6 +37,7 @@ import {
 } from "../base/field-registry.js";
 import { AMMO_EFFECT_GROUPS, AMMO_EFFECT_META, MODIFIER_INFO } from "../core/schema.js";
 import { BASE_GAME_MODEL_DEFS } from "../core/base-model-defs.js";
+import { fieldTooltipInfo, platformFieldTooltipInfo } from "../base/weapon-field-info.js";
 
 const MAX_ASSET_BYTES = 64 * 1024 * 1024;
 
@@ -187,9 +188,12 @@ export function createBaseHandlers(options = {}) {
                 meta: {
                     baseModelDefs,
                     baseScriptModelDefs: baseScriptModelDefs(state),
-                    weaponScriptFields: WEAPON_SCRIPT_FIELDS,
+                    weaponScriptFields: withTooltips(WEAPON_SCRIPT_FIELDS, fieldTooltipInfo),
                     partScriptFields: PART_SCRIPT_FIELDS,
-                    entityFields: ENTITY_FIELDS,
+                    entityFields: {
+                        ...ENTITY_FIELDS,
+                        weapon: withTooltips(ENTITY_FIELDS.weapon, platformFieldTooltipInfo),
+                    },
                     scriptSections: SCRIPT_SECTIONS,
                     modifierInfo: MODIFIER_INFO,
                     ammoEffectGroups: AMMO_EFFECT_GROUPS,
@@ -200,6 +204,20 @@ export function createBaseHandlers(options = {}) {
         } catch (cause) {
             return { ok: false, error: `Не удалось прочитать базу: ${cause.message}` };
         }
+    }
+
+    /**
+     * Attaches `tooltip` info to script field descriptors for the UI: only for
+     * weapon fields for now (section "База" → "Оружие").
+     */
+    function withTooltips(fields, resolver) {
+        if (typeof resolver !== "function") return fields;
+        const result = {};
+        for (const [key, descriptor] of Object.entries(fields)) {
+            const tooltip = resolver(key, descriptor);
+            result[key] = tooltip ? { ...descriptor, tooltip } : descriptor;
+        }
+        return result;
     }
 
     function baseScriptModelDefs(state) {

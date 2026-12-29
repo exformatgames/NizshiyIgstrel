@@ -37,6 +37,25 @@ export function createBaseTab({ state, $, api, attachTranslationPair, setFatal }
     let validateTimer = null;
     let validationSeq = 0;
     let listCache = null;
+    const openHelpPopovers = new Set();
+    let helpOutsideClickBound = false;
+
+    function closeAllHelpPopovers(except = null) {
+        for (const closeFn of [...openHelpPopovers]) {
+            if (closeFn === except) continue;
+            closeFn();
+        }
+    }
+
+    function bindHelpOutsideClick() {
+        if (helpOutsideClickBound) return;
+        document.addEventListener("click", (event) => {
+            closeAllHelpPopovers();
+        });
+        document.addEventListener("keydown", (event) => {
+            if (event.key === "Escape") closeAllHelpPopovers();
+        });
+    }
 
     const bstate = () => state.baseState;
     const meta = () => bstate()?.meta ?? { options: {}, meta: {}, pendingMeta: {} };
@@ -131,13 +150,150 @@ export function createBaseTab({ state, $, api, attachTranslationPair, setFatal }
 
     /* ------------------------------ generic fields ------------------------------ */
 
-    function fieldShell(container, fieldPath, label, hint) {
+    function formatTooltipNumber(value) {
+        if (typeof value !== "number" || !Number.isFinite(value)) return "";
+        if (Number.isInteger(value)) return String(value);
+        return String(Number(value.toFixed(4)));
+    }
+
+    function describeTooltipLimits(min, max) {
+        const hasMin = typeof min === "number" && Number.isFinite(min);
+        const hasMax = typeof max === "number" && Number.isFinite(max);
+        if (hasMin && hasMax) return `${formatTooltipNumber(min)}…${formatTooltipNumber(max)}`;
+        if (hasMin) return `≥ ${formatTooltipNumber(min)}`;
+        if (hasMax) return `≤ ${formatTooltipNumber(max)}`;
+        return "без ограничения";
+    }
+
+    /** Builds the "?" popover button with the field range/reference tooltip. */
+    function createFieldHelp(tooltip, currentValue = undefined) {
+        if (!tooltip) return null;
+        const wrap = document.createElement("span");
+        wrap.className = "field-help";
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "field-help-btn";
+        button.textContent = "?";
+        button.setAttribute("aria-label", "Подсказка по диапазону");
+        const popover = document.createElement("div");
+        popover.className = "field-help-popover hidden";
+        popover.setAttribute("role", "tooltip");
+        const info = tooltip.info ?? {};
+        const hardLabel = tooltip.rangeTitle ?? (info.integer ? "Допустимо (целое)" : "Допустимо");
+        const range = tooltip.range ?? {};
+        if (range.hard) {
+            const row = document.createElement("div");
+            row.className = "field-help-range";
+            const strong = document.createElement("strong");
+            strong.textContent = `${hardLabel}: `;
+            row.append(strong, document.createTextNode(range.hard));
+            popover.append(row);
+        }
+        const hasScale = range.softMin !== undefined || range.softMax !== undefined;
+        if (range.soft && !hasScale) {
+            const row = document.createElement("div");
+            row.className = "field-help-soft";
+            row.textContent = `Обычно в PZ: ${range.soft}`;
+            popover.append(row);
+        }
+        for (const line of tooltip.lines ?? []) {
+            const paragraph = document.createElement("div");
+            paragraph.className = "field-help-line";
+            paragraph.textContent = line;
+            popover.append(paragraph);
+        }
+        if (hasScale) {
+            const scaleMin = typeof range.softMin === "number" ? range.softMin : range.min;
+            const scaleMax = typeof range.softMax === "number" ? range.softMax : range.max;
+            const hasCurrent = typeof currentValue === "number" && Number.isFinite(currentValue);
+            let percent = 50;
+            if (hasCurrent && typeof scaleMin === "number" && typeof scaleMax === "number" && scaleMax > scaleMin) {
+                percent = Math.max(0, Math.min(100, ((currentValue - scaleMin) / (scaleMax - scaleMin)) * 100));
+            }
+            if (hasCurrent) {
+                const nowRow = document.createElement("div");
+                nowRow.className = "field-help-current";
+                nowRow.textContent = `Сейчас: ${formatTooltipNumber(currentValue)}`;
+                popover.append(nowRow);
+            }
+            const scale = document.createElement("div");
+            scale.className = "field-help-scale";
+            const minLabel = document.createElement("span");
+            minLabel.textContent = `обычно от ${formatTooltipNumber(scaleMin)}`;
+            const bar = document.createElement("span");
+            bar.className = "field-help-bar";
+            const marker = document.createElement("span");
+            marker.className = "field-help-marker";
+            marker.style.left = `${percent}%`;
+            marker.title = hasCurrent ? `сейчас ${formatTooltipNumber(currentValue)}` : "";
+            bar.append(marker);
+            const maxLabel = document.createElement("span");
+            maxLabel.textContent = `до ${formatTooltipNumber(scaleMax)}`;
+            scale.append(minLabel, bar, maxLabel);
+            popover.append(scale);
+        }
+        let pinned = false;
+        const place = () => {
+            closeAllHelpPopovers(close);
+            popover.classList.remove("hidden");
+            openHelpPopovers.add(close);
+            const buttonRect = button.getBoundingClientRect();
+            const popRect = popover.getBoundingClientRect();
+            const margin = 8;
+            let left = buttonRect.left;
+            if (left + popRect.width > window.innerWidth - margin) {
+                left = window.innerWidth - margin - popRect.width;
+            }
+            if (left < margin) left = margin;
+            let top = buttonRect.bottom + 6;
+            if (top + popRect.height > window.innerHeight - margin) {
+                top = buttonRect.top - popRect.height - 6;
+                if (top < margin) top = margin;
+            }
+            popover.style.left = `${Math.max(margin, left)}px`;
+            popover.style.top = `${Math.max(margin, top)}px`;
+        };
+        const show = () => {
+            place();
+        };
+        const hide = () => {
+            if (pinned) return;
+            popover.classList.add("hidden");
+        };
+        const close = () => {
+            pinned = false;
+            popover.classList.add("hidden");
+            openHelpPopovers.delete(close);
+        };
+        wrap.addEventListener("mouseenter", show);
+        wrap.addEventListener("mouseleave", hide);
+        button.addEventListener("focus", show);
+        button.addEventListener("blur", () => {
+            if (!pinned) popover.classList.add("hidden");
+        });
+        button.addEventListener("click", (event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            if (pinned) {
+                close();
+            } else {
+                pinned = true;
+                show();
+            }
+        });
+        wrap.append(button, popover);
+        return wrap;
+    }
+
+    function fieldShell(container, fieldPath, label, hint, tooltip = null, currentValue = undefined) {
         const group = document.createElement("div");
         group.className = "span2 localized-group";
         group.dataset.fieldKey = fieldPath;
         const caption = document.createElement("span");
         caption.className = "group-caption";
         caption.textContent = label;
+        const help = createFieldHelp(tooltip, currentValue);
+        if (help) caption.append(" ", help);
         if (hint) {
             const hintNode = document.createElement("span");
             hintNode.className = "field-hint";
@@ -170,7 +326,7 @@ export function createBaseTab({ state, $, api, attachTranslationPair, setFatal }
     }
 
     function renderNumber(container, { label, value, path, descriptor = {}, hint, onChange }) {
-        const body = fieldShell(container, path, label, hint ?? descriptor.hint);
+        const body = fieldShell(container, path, label, hint ?? descriptor.hint, descriptor.tooltip ?? null, value);
         const input = numberInput(value, descriptor);
         body.append(input);
         input.addEventListener("input", () => {
@@ -187,13 +343,18 @@ export function createBaseTab({ state, $, api, attachTranslationPair, setFatal }
                 input.classList.add("invalid");
                 return;
             }
+            if ((typeof descriptor.min === "number" && value < descriptor.min)
+                || (typeof descriptor.max === "number" && value > descriptor.max)) {
+                input.classList.add("invalid");
+                return;
+            }
             input.classList.remove("invalid");
             onChange(value);
         });
     }
 
-    function renderBool(container, { label, value, path, hint, onChange }) {
-        const body = fieldShell(container, path, label, hint);
+    function renderBool(container, { label, value, path, hint, onChange, tooltip = null }) {
+        const body = fieldShell(container, path, label, hint, tooltip);
         const wrap = document.createElement("label");
         wrap.className = "checkbox";
         const input = document.createElement("input");
@@ -204,8 +365,8 @@ export function createBaseTab({ state, $, api, attachTranslationPair, setFatal }
         input.addEventListener("change", () => onChange(input.checked));
     }
 
-    function renderText(container, { label, value, path, hint, mono = false, onChange }) {
-        const body = fieldShell(container, path, label, hint);
+    function renderText(container, { label, value, path, hint, mono = false, onChange, tooltip = null }) {
+        const body = fieldShell(container, path, label, hint, tooltip);
         const input = document.createElement("input");
         input.type = "text";
         input.spellcheck = false;
@@ -215,8 +376,8 @@ export function createBaseTab({ state, $, api, attachTranslationPair, setFatal }
         input.addEventListener("input", () => onChange(input.value));
     }
 
-    function renderSelect(container, { label, value, path, options, allowEmpty = false, emptyLabel = "— не выбрано —", hint, onChange }) {
-        const body = fieldShell(container, path, label, hint);
+    function renderSelect(container, { label, value, path, options, allowEmpty = false, emptyLabel = "— не выбрано —", hint, onChange, tooltip = null }) {
+        const body = fieldShell(container, path, label, hint, tooltip);
         const select = document.createElement("select");
         if (allowEmpty) {
             const empty = document.createElement("option");
@@ -671,10 +832,10 @@ export function createBaseTab({ state, $, api, attachTranslationPair, setFatal }
                 });
                 break;
             case "boolean":
-                renderBool(container, { label: descriptor.label, value, path, onChange: setValue });
+                renderBool(container, { label: descriptor.label, value, path, onChange: setValue, tooltip: descriptor.tooltip ?? null });
                 break;
             case "string":
-                renderText(container, { label: descriptor.label, value, path, onChange: setValue });
+                renderText(container, { label: descriptor.label, value, path, onChange: setValue, tooltip: descriptor.tooltip ?? null });
                 break;
             case "select": {
                 let options = descriptor.options ?? [];
@@ -692,6 +853,7 @@ export function createBaseTab({ state, $, api, attachTranslationPair, setFatal }
                 renderSelect(container, {
                     label: descriptor.label, value, path, options,
                     allowEmpty: descriptor.clearable === true,
+                    tooltip: descriptor.tooltip ?? null,
                     onChange: (next) => {
                         if (next === undefined) delete entity[key];
                         else entity[key] = next;
@@ -1589,7 +1751,7 @@ export function createBaseTab({ state, $, api, attachTranslationPair, setFatal }
         const type = entry.scriptTypes?.[key] ?? typeof value;
         if (descriptor.kind === "boolean" || type === "boolean") {
             renderBool(container, {
-                label: descriptor.label, value, path, hint: descriptor.hint,
+                label: descriptor.label, value, path, hint: descriptor.hint, tooltip: descriptor.tooltip ?? null,
                 onChange: (next) => {
                     entry.script[key] = next;
                     entry.scriptTypes[key] = "boolean";
@@ -1613,7 +1775,7 @@ export function createBaseTab({ state, $, api, attachTranslationPair, setFatal }
         if (descriptor.kind === "select" && Array.isArray(descriptor.options)) {
             renderSelect(container, {
                 label: descriptor.label, value, path, options: descriptor.options, allowEmpty: true,
-                hint: descriptor.hint,
+                hint: descriptor.hint, tooltip: descriptor.tooltip ?? null,
                 onChange: (next) => {
                     if (next === undefined) delete entry.script[key];
                     else entry.script[key] = next;
@@ -1623,7 +1785,7 @@ export function createBaseTab({ state, $, api, attachTranslationPair, setFatal }
             return;
         }
         renderText(container, {
-            label: descriptor.label, value, path, hint: descriptor.hint,
+            label: descriptor.label, value, path, hint: descriptor.hint, tooltip: descriptor.tooltip ?? null,
             onChange: (next) => {
                 entry.script[key] = next;
                 entry.scriptTypes[key] = "identifier";
@@ -1827,6 +1989,7 @@ export function createBaseTab({ state, $, api, attachTranslationPair, setFatal }
 
     function renderEditor() {
         renderSeq += 1;
+        closeAllHelpPopovers();
         for (const pair of translationPairs) pair.dispose();
         translationPairs = [];
         const entry = currentEntry();
@@ -2421,6 +2584,7 @@ export function createBaseTab({ state, $, api, attachTranslationPair, setFatal }
 
     function bind({ onPackTab } = {}) {
         onShowPacks = onPackTab ?? null;
+        bindHelpOutsideClick();
         $("tabPacks").addEventListener("click", () => setActiveTab("packs"));
         $("tabBase").addEventListener("click", () => setActiveTab("base"));
         $("btnBaseSave").addEventListener("click", saveBase);
