@@ -4,6 +4,13 @@
  * banner) from app.js so both tabs reuse the same topbar and helpers.
  */
 
+import {
+    normalizeAttachmentMap,
+    normalizeAttachmentSpec,
+    readWorldAttachment,
+    updateWorldAttachment,
+} from "./attachment-utils.js";
+
 export function createBaseTab({ state, $, api, attachTranslationPair, setFatal }) {
     const BASE_GROUPS = [
         { id: "weapons", title: "Оружие", kinds: ["weapon"] },
@@ -861,7 +868,7 @@ export function createBaseTab({ state, $, api, attachTranslationPair, setFatal }
         caption.textContent = "3D-модель";
         const hint = document.createElement("span");
         hint.className = "field-hint";
-        hint.textContent = " Необязательно. reuse — модель base game или базы; «Другая текстура / scale / attachment» создаёт модель IgstrelBase_<ScriptName> на том же mesh; FBX сохраняется в common/media/models_X/NizshiyIgstrel/.";
+        hint.textContent = " Необязательно. reuse — модель base game или базы; «Другая текстура / scale / attachment» создаёт модель IgstrelBase_<ScriptName> на том же mesh; FBX сохраняется в common/media/models_X/NizshiyIgstrel/. Для FBX и своей модели доступны выбор PNG-текстуры, scale и attachment world (offset/rotate).";
         caption.append(hint);
         group.append(caption);
 
@@ -923,9 +930,9 @@ export function createBaseTab({ state, $, api, attachTranslationPair, setFatal }
         reuseControls.append(reuseLabel, reuseRow, reuseHint);
         body.append(reuseControls);
 
-        // --- overrides (reuse of base-game model with different texture/scale/attachment) ---
+        // --- texture / scale / attachment (also available for a new FBX) ---
         const overrideBox = document.createElement("div");
-        overrideBox.className = "model-row";
+        overrideBox.className = "model-row model-overrides";
         const overrideLabel = document.createElement("label");
         overrideLabel.className = "checkbox";
         const overrideToggle = document.createElement("input");
@@ -933,6 +940,13 @@ export function createBaseTab({ state, $, api, attachTranslationPair, setFatal }
         overrideLabel.append(overrideToggle, document.createTextNode(" Другая текстура / scale / attachment (новая модель на основе mesh этой)"));
         const overrideHint = document.createElement("span");
         overrideHint.className = "field-hint";
+
+        // Texture chooser (visible for file models and enabled overrides).
+        const textureGroup = document.createElement("div");
+        textureGroup.className = "model-sub";
+        const textureLabel = document.createElement("span");
+        textureLabel.className = "model-label";
+        textureLabel.textContent = "Текстура (PNG)";
         const textureRow = document.createElement("div");
         textureRow.className = "row model-texture-row";
         const textureSelect = document.createElement("select");
@@ -947,13 +961,70 @@ export function createBaseTab({ state, $, api, attachTranslationPair, setFatal }
         const texturePreview = document.createElement("img");
         texturePreview.className = "texture-preview hidden";
         texturePreview.alt = "";
+        const textureHint = document.createElement("span");
+        textureHint.className = "field-hint";
+        textureHint.textContent = "Пусто — текстура из FBX/исходной модели (если доступна) или материалы FBX; выбранный PNG сохраняется в common/media/textures/NizshiyIgstrel/.";
+        textureGroup.append(textureLabel, textureRow, texturePreview, textureHint);
+
+        // Scale.
+        const scaleGroup = document.createElement("div");
+        scaleGroup.className = "model-sub";
+        const scaleLabel = document.createElement("span");
+        scaleLabel.className = "model-label";
+        scaleLabel.textContent = "Масштаб (scale)";
         const scaleInput = numberInput(undefined, { min: 0.0001, step: 0.01 });
-        scaleInput.placeholder = "scale, например 0.4 (пусто — как в исходной модели)";
+        scaleInput.placeholder = "например 0.4 (пусто — как в исходной модели)";
+        scaleGroup.append(scaleLabel, scaleInput);
+
+        // Structured attachment world (offset/rotate) + raw JSON for the rest.
+        const attachmentGroup = document.createElement("div");
+        attachmentGroup.className = "model-sub";
+        const attachmentLabel = document.createElement("span");
+        attachmentLabel.className = "model-label";
+        attachmentLabel.textContent = "attachment world (положение модели в мире)";
+        const makeAxisRow = (captionText, inputs) => {
+            const wrap = document.createElement("div");
+            wrap.className = "model-vec";
+            const caption = document.createElement("span");
+            caption.className = "field-hint";
+            caption.textContent = captionText;
+            const row = document.createElement("div");
+            row.className = "row model-vec-row";
+            inputs.forEach((input, index) => {
+                const label = document.createElement("label");
+                label.className = "model-axis";
+                const axis = document.createElement("span");
+                axis.textContent = ["X", "Y", "Z"][index];
+                label.append(axis, input);
+                row.append(label);
+            });
+            wrap.append(caption, row);
+            return wrap;
+        };
+        const worldOffsetInputs = [0, 1, 2].map(() => numberInput(undefined, { step: 0.01 }));
+        const worldRotateInputs = [0, 1, 2].map(() => numberInput(undefined, { step: 0.01 }));
+        const worldOffsetRow = makeAxisRow("offset (offset = X Y Z)", worldOffsetInputs);
+        const worldRotateRow = makeAxisRow("rotate (rotate = X Y Z)", worldRotateInputs);
+        const attWorldHint = document.createElement("span");
+        attWorldHint.className = "field-hint";
+        attWorldHint.textContent = "Заполните все три координаты для offset/rotate; пустые поля не пишутся. Для M16/другого оружия на земле часто нужен rotate 180 0 180.";
         const attInput = document.createElement("textarea");
         attInput.rows = 2;
         attInput.spellcheck = false;
-        attInput.placeholder = 'attachment: {"world":{"offset":[0,0.1,0]}} — необязательно';
-        overrideBox.append(overrideLabel, overrideHint, textureRow, texturePreview, scaleInput, attInput);
+        attInput.placeholder = 'Дополнительно: attachment JSON, например {"world":{"offset":[0,0.1,0],"rotate":[180,0,180]}}';
+        const attJsonLabel = document.createElement("span");
+        attJsonLabel.className = "field-hint";
+        attJsonLabel.textContent = "attachment JSON (все крепления; синхронизируется с полями world)";
+        attachmentGroup.append(
+            attachmentLabel,
+            worldOffsetRow,
+            worldRotateRow,
+            attWorldHint,
+            attJsonLabel,
+            attInput,
+        );
+
+        overrideBox.append(overrideLabel, overrideHint, textureGroup, scaleGroup, attachmentGroup);
         body.append(overrideBox);
 
         // --- file (new FBX) ---
@@ -1010,10 +1081,62 @@ export function createBaseTab({ state, $, api, attachTranslationPair, setFatal }
                 ...(options.textureFiles ?? []).map((f) => f.file),
                 ...(pendingMeta.textures ?? []).map((t) => t.token),
             ])];
+            const pendingTextureTokens = new Set((pendingMeta.textures ?? []).map((t) => t.token));
             const modelTextureHints = {};
             for (const file of options.modelFiles ?? []) modelTextureHints[file.file] = file.textureNames ?? [];
             for (const model of pendingMeta.models ?? []) modelTextureHints[model.token] = model.textureNames ?? [];
-            return { modelNames, pendingModels, textureFiles, modelTextureHints };
+            return { modelNames, pendingModels, textureFiles, pendingTextureTokens, modelTextureHints };
+        };
+
+        let sourceDef = null;
+        let overrideEditing = null;
+
+        const resolveSourceDef = (m) => {
+            if (!m || typeof m.file === "string") return null;
+            const baseGameDefs = meta().meta?.baseModelDefs ?? {};
+            const baseScriptDefs = meta().meta?.baseScriptModelDefs ?? {};
+            if (Object.hasOwn(baseGameDefs, m.reuse ?? "")) {
+                const [, texture, scale, attachments] = baseGameDefs[m.reuse];
+                return {
+                    texture: texture || null,
+                    scale: scale || null,
+                    attachments: normalizeAttachmentMap(attachments),
+                };
+            }
+            const ownBlockName = `IgstrelBase_${entry.scriptName ?? entry.key}`;
+            if (m.reuse === ownBlockName && Object.hasOwn(baseScriptDefs, ownBlockName)) {
+                const ownDef = baseScriptDefs[ownBlockName];
+                return {
+                    texture: ownDef.texture ?? null,
+                    scale: ownDef.scale ?? null,
+                    attachments: normalizeAttachmentMap(ownDef.attachments),
+                };
+            }
+            return null;
+        };
+
+        const effectiveAttachments = () => {
+            const m = currentModel();
+            const merged = { ...(sourceDef?.attachments ?? {}) };
+            if (m?.attachment && typeof m.attachment === "object" && !Array.isArray(m.attachment)) {
+                Object.assign(merged, normalizeAttachmentMap(m.attachment));
+            }
+            return merged;
+        };
+
+        const setWorldInputs = (attachment) => {
+            const values = readWorldAttachment(attachment);
+            for (let i = 0; i < 3; i += 1) {
+                worldOffsetInputs[i].value = values.offset[i] === null ? "" : String(values.offset[i]);
+                worldRotateInputs[i].value = values.rotate[i] === null ? "" : String(values.rotate[i]);
+            }
+            for (const input of [...worldOffsetInputs, ...worldRotateInputs]) input.classList.remove("invalid");
+        };
+
+        const syncAttachmentTextarea = () => {
+            const merged = effectiveAttachments();
+            attInput.value = Object.keys(merged).length > 0 ? JSON.stringify(merged) : "";
+            attInput.classList.remove("invalid");
         };
 
         const refresh = () => {
@@ -1021,20 +1144,22 @@ export function createBaseTab({ state, $, api, attachTranslationPair, setFatal }
             body.classList.toggle("hidden", m === null);
             enableInput.checked = m !== null;
             if (m === null) {
+                sourceDef = null;
                 resolvedInfo.textContent = "";
                 return;
             }
-            const { modelNames, pendingModels, textureFiles, modelTextureHints } = optionsWithPending();
+            const { modelNames, pendingModels, textureFiles, pendingTextureTokens, modelTextureHints } = optionsWithPending();
             const isFile = typeof m.file === "string";
             modeSelect.value = isFile ? "file" : "reuse";
             fileControls.classList.toggle("hidden", !isFile);
             reuseControls.classList.toggle("hidden", isFile);
             const baseGameDefs = meta().meta?.baseModelDefs ?? {};
-            const baseScriptDefs = meta().meta?.baseScriptModelDefs ?? {};
             const isBaseGame = !isFile && Object.hasOwn(baseGameDefs, m.reuse ?? "");
             const ownBlockName = `IgstrelBase_${entry.scriptName ?? entry.key}`;
-            const isOwnBlock = !isFile && (m.reuse === ownBlockName || Object.hasOwn(baseScriptDefs, ownBlockName));
-            overrideBox.classList.toggle("hidden", isFile || !m.reuse);
+            const isOwnBlock = !isFile && m.reuse === ownBlockName;
+            sourceDef = resolveSourceDef(m);
+            overrideBox.classList.toggle("hidden", !isFile && !m.reuse);
+            overrideLabel.classList.toggle("hidden", isFile);
             overrideToggle.disabled = !isFile && !isBaseGame && !isOwnBlock;
             const fill = (select, values, selected, emptyText) => {
                 select.innerHTML = "";
@@ -1063,45 +1188,49 @@ export function createBaseTab({ state, $, api, attachTranslationPair, setFatal }
             fill(fileSelect, pendingModels, isFile ? m.file : "", "— загрузите или выберите FBX —");
 
             const hasOverrides = m.texture !== undefined || m.scale !== undefined || m.attachment !== undefined;
-            overrideToggle.checked = isFile ? true : hasOverrides;
+            const editingOverride = isFile
+                ? true
+                : (overrideEditing === null ? (hasOverrides || isOwnBlock) : overrideEditing);
+            overrideToggle.checked = editingOverride;
             overrideHint.textContent = isFile
-                ? "Новый FBX: имя модели IgstrelBase_<ScriptName>, mesh NizshiyIgstrel/<имя файла>."
+                ? "Новый FBX: имя модели IgstrelBase_<ScriptName>, mesh NizshiyIgstrel/<имя файла>. Текстура, scale и attachment world задаются ниже."
                 : isBaseGame
                     ? "Модель base game. Без переопределений используется как есть; с переопределениями создаётся IgstrelBase_<ScriptName> с тем же mesh."
                     : isOwnBlock
                         ? "Собственная модель предмета IgstrelBase_<ScriptName>: переопределения меняют её блок в igstrel_models.txt."
                         : "Модель базы или чужая модель: используется как есть; переопределения доступны только для моделей base game и собственной модели предмета.";
-            const overridesEnabled = isFile || hasOverrides || isBaseGame || isOwnBlock;
-            // For the own block of this item, show the block's current definition (if any).
-            const ownDef = isOwnBlock ? baseScriptDefs[ownBlockName] : null;
-            const sourceDef = ownDef
-                ? { texture: ownDef.texture, scale: ownDef.scale, attachments: ownDef.attachments }
-                : null;
-            fill(textureSelect, textureFiles, m.texture ?? "", "— без переопределения (как в исходной модели) —");
-            textureSelect.disabled = !isFile && !hasOverrides;
+            const showOverrideInputs = isFile || editingOverride;
+            const overridesEnabled = showOverrideInputs;
+            textureGroup.classList.toggle("hidden", !showOverrideInputs);
+            scaleGroup.classList.toggle("hidden", !showOverrideInputs);
+            attachmentGroup.classList.toggle("hidden", !showOverrideInputs);
+            fill(textureSelect, textureFiles, m.texture ?? "", isFile
+                ? "— автоматически (PNG из FBX или материалы FBX) —"
+                : "— без переопределения (как в исходной модели) —");
+            textureSelect.disabled = !overridesEnabled;
             scaleInput.disabled = !overridesEnabled;
             attInput.disabled = !overridesEnabled;
-            const showOverrideInputs = isFile || hasOverrides;
-            textureRow.classList.toggle("hidden", !showOverrideInputs);
-            scaleInput.classList.toggle("hidden", !showOverrideInputs);
-            attInput.classList.toggle("hidden", !showOverrideInputs);
+            for (const input of [...worldOffsetInputs, ...worldRotateInputs]) input.disabled = !overridesEnabled;
             scaleInput.value = m.scale !== undefined ? String(m.scale)
                 : (sourceDef?.scale ? String(sourceDef.scale) : "");
-            attInput.value = m.attachment ? JSON.stringify(m.attachment)
-                : (sourceDef?.attachments && Object.keys(sourceDef.attachments).length > 0 ? JSON.stringify(sourceDef.attachments) : "");
+            const mergedAttachments = effectiveAttachments();
+            attInput.value = Object.keys(mergedAttachments).length > 0 ? JSON.stringify(mergedAttachments) : "";
+            attInput.classList.remove("invalid");
+            setWorldInputs(mergedAttachments);
             if (!isFile && isOwnBlock && m.texture === undefined && sourceDef?.texture) {
                 const base = String(sourceDef.texture).split("/").pop();
                 const matched = textureFiles.find((file) => file.split("/").pop().replace(/\.png$/i, "") === base.replace(/\.png$/i, ""));
                 textureSelect.value = matched ?? "";
             }
             const shownTexture = textureSelect.value;
-            texturePreview.classList.toggle("hidden", !shownTexture);
-            if (shownTexture) {
+            const showPreview = showOverrideInputs && Boolean(shownTexture);
+            texturePreview.classList.toggle("hidden", !showPreview);
+            if (showPreview) {
+                const previewFile = pendingTextureTokens.has(shownTexture) ? `pending:${shownTexture}` : shownTexture;
                 texturePreview.onerror = () => { texturePreview.classList.add("hidden"); };
-                texturePreview.src = `/api/base/texture?file=${encodeURIComponent(shownTexture)}&t=${Date.now()}`;
-            }
-            if (!overridesEnabled) {
-                texturePreview.classList.add("hidden");
+                texturePreview.src = `/api/base/texture?file=${encodeURIComponent(previewFile)}&t=${Date.now()}`;
+            } else {
+                texturePreview.removeAttribute("src");
             }
             const targets = m.target ?? "both";
             bothInput.checked = targets === "both";
@@ -1110,8 +1239,8 @@ export function createBaseTab({ state, $, api, attachTranslationPair, setFatal }
             if (isFile) {
                 const names = modelTextureHints[m.file] ?? [];
                 fileHint.textContent = names.length > 0
-                    ? `FBX ссылается на текстуру: ${names.join(", ")}. Если PNG загружен во «Другая текстура…» (или совпадает имя), он подключится к модели.`
-                    : "FBX не содержит ссылки на PNG: можно оставить текстуру пустой (материалы FBX) или загрузить PNG.";
+                    ? `FBX ссылается на текстуру: ${names.join(", ")}. Выберите/загрузите PNG в «Текстура (PNG)» или оставьте пусто — подходящий загруженный PNG подключится автоматически.`
+                    : "FBX не содержит ссылки на PNG: можно оставить текстуру пустой (материалы FBX) или выбрать/загрузить PNG в «Текстура (PNG)».";
             } else {
                 fileHint.textContent = "";
             }
@@ -1136,6 +1265,7 @@ export function createBaseTab({ state, $, api, attachTranslationPair, setFatal }
             showError(null);
             if (enableInput.checked) {
                 entry.model = { target: "both", reuse: "" };
+                overrideEditing = null;
                 markDirty();
                 refresh();
             } else {
@@ -1148,6 +1278,7 @@ export function createBaseTab({ state, $, api, attachTranslationPair, setFatal }
             const m = currentModel();
             if (!m) return;
             showError(null);
+            overrideEditing = null;
             if (modeSelect.value === "file") {
                 delete m.reuse; delete m.texture; delete m.scale; delete m.attachment;
                 m.file = "";
@@ -1164,6 +1295,7 @@ export function createBaseTab({ state, $, api, attachTranslationPair, setFatal }
             if (!m) return;
             if (reuseSelect.value === "" && m.reuse) return;
             m.reuse = reuseSelect.value;
+            overrideEditing = null;
             delete m.texture; delete m.scale; delete m.attachment;
             markDirty();
             refresh();
@@ -1171,25 +1303,11 @@ export function createBaseTab({ state, $, api, attachTranslationPair, setFatal }
         overrideToggle.addEventListener("change", () => {
             const m = currentModel();
             if (!m) return;
+            overrideEditing = overrideToggle.checked;
             if (!overrideToggle.checked) {
                 delete m.texture; delete m.scale; delete m.attachment;
-            } else {
-                // Capture the values currently shown (prefilled from the source model).
-                const shownScale = readNumber(scaleInput);
-                if (m.scale === undefined && shownScale !== null && !Number.isNaN(shownScale) && shownScale > 0) {
-                    m.scale = shownScale;
-                }
-                const shownAtt = attInput.value.trim();
-                if (m.attachment === undefined && shownAtt !== "") {
-                    try {
-                        const parsed = JSON.parse(shownAtt);
-                        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) m.attachment = parsed;
-                    } catch { /* ignore invalid prefill */ }
-                }
-                if (m.texture === undefined && textureSelect.value !== "") {
-                    m.texture = textureSelect.value;
-                }
-                if (!m.file && !m.reuse) m.reuse = "";
+                showError(null);
+                attInput.classList.remove("invalid");
             }
             markDirty();
             refresh();
@@ -1222,6 +1340,7 @@ export function createBaseTab({ state, $, api, attachTranslationPair, setFatal }
                 delete m.attachment;
                 attInput.classList.remove("invalid");
                 showError(null);
+                setWorldInputs(effectiveAttachments());
                 markDirty();
                 return;
             }
@@ -1231,12 +1350,45 @@ export function createBaseTab({ state, $, api, attachTranslationPair, setFatal }
                 m.attachment = parsed;
                 attInput.classList.remove("invalid");
                 showError(null);
+                setWorldInputs(effectiveAttachments());
                 markDirty();
             } catch (error) {
                 attInput.classList.add("invalid");
                 showError(`attachment: некорректный JSON (${error.message})`);
             }
         });
+        const onWorldInput = () => {
+            const m = currentModel();
+            if (!m) return;
+            const offset = worldOffsetInputs.map(readNumber);
+            const rotate = worldRotateInputs.map(readNumber);
+            const base = normalizeAttachmentMap(m.attachment ?? {});
+            if (!base.world && sourceDef?.attachments?.world) {
+                base.world = normalizeAttachmentSpec(sourceDef.attachments.world);
+            }
+            const result = updateWorldAttachment(base, { offset, rotate });
+            if (!result.ok) {
+                const markPartial = (inputs) => {
+                    const nums = inputs.map(readNumber);
+                    const any = nums.some((value) => value !== null);
+                    const allNumbers = nums.every((value) => value !== null && !Number.isNaN(value));
+                    for (const input of inputs) input.classList.toggle("invalid", any && !allNumbers);
+                };
+                markPartial(worldOffsetInputs);
+                markPartial(worldRotateInputs);
+                showError(result.error);
+                return;
+            }
+            for (const input of [...worldOffsetInputs, ...worldRotateInputs]) input.classList.remove("invalid");
+            showError(null);
+            if (result.attachment === undefined) delete m.attachment;
+            else m.attachment = result.attachment;
+            syncAttachmentTextarea();
+            markDirty();
+        };
+        for (const input of [...worldOffsetInputs, ...worldRotateInputs]) {
+            input.addEventListener("input", onWorldInput);
+        }
         fileSelect.addEventListener("change", () => {
             const m = currentModel();
             if (!m) return;
@@ -1279,6 +1431,7 @@ export function createBaseTab({ state, $, api, attachTranslationPair, setFatal }
                 const m = currentModel();
                 if (m) {
                     if (!m.file && !m.reuse) m.reuse = "";
+                    overrideEditing = true;
                     m.texture = result.token;
                 }
                 markDirty();

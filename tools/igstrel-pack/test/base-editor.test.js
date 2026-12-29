@@ -439,6 +439,37 @@ test("uploaded FBX model and companion texture become model script + assets and 
     assert.equal((models.match(/mesh = NizshiyIgstrel\/igstrel_base_rifle,/g) ?? []).length, 2);
 });
 
+test("file model with chosen texture and structured attachment world compiles and reloads", (t) => {
+    const { root } = copyBase(t);
+    const state = loadBaseState(root);
+    const pending = normalizePending({
+        models: { "models/igstrel_editor_world_test.fbx": FBX_ASSET },
+        textures: { "textures/igstrel_editor_world_test.png": PNG_ASSET },
+    });
+    state.physicalItems.IgstrelBattery15.model = {
+        target: "both",
+        file: "models/igstrel_editor_world_test.fbx",
+        texture: "textures/igstrel_editor_world_test.png",
+        scale: 0.5,
+        attachment: { world: { offset: [0.02, 0.13, 0], rotate: [180, 0, 180] } },
+    };
+    const { plan } = planAndApply(root, state, pending);
+    assert.ok(plan.changed.includes("common/media/models_X/NizshiyIgstrel/igstrel_editor_world_test.fbx"));
+    assert.ok(plan.changed.includes("common/media/textures/NizshiyIgstrel/igstrel_editor_world_test.png"));
+    const models = fs.readFileSync(path.join(root, "42.23/media/scripts/igstrel_models.txt"), "utf8");
+    assert.match(models, /model IgstrelBase_IgstrelBattery15\s*\{\s*mesh = NizshiyIgstrel\/igstrel_editor_world_test,\s*texture = NizshiyIgstrel\/igstrel_editor_world_test,\s*scale = 0\.5,\s*attachment world\s*\{\s*offset = 0\.02 0\.13 0,\s*rotate = 180 0 180,/);
+    assert.deepEqual(fs.readFileSync(path.join(root, "common/media/textures/NizshiyIgstrel/igstrel_editor_world_test.png")), PNG_ASSET);
+    const reloaded = loadBaseState(root);
+    assert.deepEqual(errorsOf(validateBaseState(reloaded, normalizePending({}))), []);
+    assert.deepEqual(reloaded.physicalItems.IgstrelBattery15.model, {
+        target: "both",
+        reuse: "IgstrelBase_IgstrelBattery15",
+    });
+    const own = reloaded.data.modelScript.find((entry) => entry.name === "IgstrelBase_IgstrelBattery15");
+    assert.equal(own.texture, "NizshiyIgstrel/igstrel_editor_world_test");
+    assert.deepEqual(own.attachments, { world: { offset: [0.02, 0.13, 0], rotate: [180, 0, 180] } });
+});
+
 test("model validation rejects bad reuse, bad attachment, missing uploads and bad file types", (t) => {
     const { root } = copyBase(t);
     const state = loadBaseState(root);
