@@ -751,3 +751,73 @@ code, pre { font-family: var(--mono); }
 .model-resolved { font-weight: 600; color: #1d4ed8; }
 .model-search { max-width: 180px; }
 .has-error { outline: 2px solid rgba(185, 28, 28, 0.25); border-radius: 6px; }
+
+/* Field range tooltips (base editor) */
+.field-help { position: relative; display: inline-flex; align-items: center; vertical-align: middle; }
+.field-help-btn {
+    width: 16px;
+    height: 16px;
+    padding: 0;
+    border-radius: 50%;
+    border: 1px solid #93c5fd;
+    background: #eff6ff;
+    color: #1d4ed8;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: help;
+}
+.field-help-btn:hover, .field-help-btn:focus { background: #dbeafe; }
+.field-help-btn:focus { outline: none; }
+.field-help-btn:focus-visible { outline: 2px solid rgba(37, 99, 235, 0.4); outline-offset: 1px; }
+.field-help-popover {
+    position: fixed;
+    z-index: 2000;
+    max-width: 320px;
+    min-width: 180px;
+    padding: 8px 10px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: #ffffff;
+    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.18);
+    font-size: 12px;
+    line-height: 1.45;
+    color: var(--text);
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    white-space: normal;
+    text-transform: none;
+    letter-spacing: 0;
+    font-weight: 400;
+    cursor: default;
+}
+.field-help-range { color: #1d4ed8; }
+.field-help-soft { color: #374151; font-size: 11px; }
+.field-help-line { color: #374151; }
+.field-help-scale {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 10px;
+    color: var(--muted);
+}
+.field-help-bar {
+    position: relative;
+    flex: 1;
+    height: 4px;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #dbeafe, #93c5fd);
+}
+.field-help-marker {
+    position: absolute;
+    top: -3px;
+    width: 2px;
+    height: 10px;
+    background: #1d4ed8;
+    transform: translateX(-50%);
+}
+.field-help-current { color: #374151; font-size: 11px; }
