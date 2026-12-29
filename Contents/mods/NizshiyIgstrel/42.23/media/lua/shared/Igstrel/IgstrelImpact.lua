@@ -883,7 +883,7 @@ end
 function IgstrelImpact.onTick()
     IgstrelImpact.tick = (IgstrelImpact.tick or 0) + 1
     local active = IgstrelImpact.active
-    if not active or next(active) == nil then
+    if not active then
         return
     end
     local stale = nil

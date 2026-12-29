@@ -23,6 +23,7 @@ import {
     removeItemScriptKey,
     setItemScriptKey,
 } from "./item-scripts.js";
+import { PART_SCRIPT_FIELDS, WEAPON_SCRIPT_FIELDS } from "./field-registry.js";
 import {
     BASE_FILES,
     BASE_MODEL_DIRS,
@@ -484,8 +485,12 @@ export function validateBaseState(state, pending = {}) {
         for (const [fieldKey, entry] of block.entries) {
             if (["StaticModel", "WorldStaticModel"].includes(fieldKey)) continue;
             const original = item.scriptTypes?.[fieldKey];
+            const descriptor = (item.kind === "weapon" ? WEAPON_SCRIPT_FIELDS : PART_SCRIPT_FIELDS)[fieldKey];
+            const wantsInteger = descriptor?.kind === "integer" || descriptor?.integer === true;
             if (original === "number" && (typeof entry.value.value !== "number" || !Number.isFinite(entry.value.value))) {
                 add("error", "invalid_value", `${basePath}.${fieldKey}`, `Поле ${fieldKey} должно быть числом.`);
+            } else if (wantsInteger && (typeof entry.value.value !== "number" || !Number.isInteger(entry.value.value))) {
+                add("error", "invalid_value", `${basePath}.${fieldKey}`, `Поле ${fieldKey} должно быть целым числом.`);
             } else if (original === "boolean" && typeof entry.value.value !== "boolean") {
                 add("error", "invalid_value", `${basePath}.${fieldKey}`, `Поле ${fieldKey} должно быть true/false.`);
             }

@@ -24,6 +24,7 @@ import {
     resolveStaticModels,
     validateBaseState,
 } from "../src/base/validate.js";
+import { WEAPON_SCRIPT_FIELDS } from "../src/base/field-registry.js";
 import { BASE_GAME_MODEL_DEFS } from "../src/core/base-model-defs.js";
 import { encodePng } from "../src/icons/png.js";
 import { createUiServer } from "../src/ui/server.js";
@@ -256,6 +257,24 @@ test("baseline base state validates with no errors and only debug-flag warnings"
     assert.equal(state.physicalItems.Igstrel.script.MaxDamage, 1.1);
     assert.equal(state.physicalItems.IgstrelMk2.script.MaxDamage, 1.9);
     assert.equal(Object.keys(state.physicalItems).filter((key) => state.physicalItems[key].kind === "ammo").length, 16);
+});
+
+test("weapon script fields use integer kind for AimingPerkCritModifier and float for SplatSize", (t) => {
+    assert.equal(WEAPON_SCRIPT_FIELDS.AimingPerkCritModifier.kind, "integer");
+    assert.equal(WEAPON_SCRIPT_FIELDS.SplatSize.kind, "number");
+    // PZ parses AimingPerkCritModifier with Integer.parseInt: fractional values
+    // abort script loading (InvalidParameterException), so validation must flag them.
+    const { root } = copyBase(t);
+    const state = loadBaseState(root);
+    state.physicalItems.Igstrel.script.AimingPerkCritModifier = 5.5;
+    const issues = validateBaseState(state, normalizePending({}));
+    assert.equal(issues.some((issue) => issue.code === "invalid_value" && issue.path === "items.Igstrel.script.AimingPerkCritModifier"), true);
+    assert.equal(buildBasePlan(state, normalizePending({})).hasErrors, true);
+    // Float field accepts fractional values.
+    state.physicalItems.Igstrel.script.AimingPerkCritModifier = 5;
+    state.physicalItems.Igstrel.script.SplatSize = 3.5;
+    const okIssues = validateBaseState(state, normalizePending({}));
+    assert.deepEqual(errorsOf(okIssues), []);
 });
 
 test("base game model definitions snapshot has all model names and Shotgun attachments", () => {

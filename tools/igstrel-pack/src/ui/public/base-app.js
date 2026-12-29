@@ -176,6 +176,10 @@ export function createBaseTab({ state, $, api, attachTranslationPair, setFatal }
                 input.classList.add("invalid");
                 return;
             }
+            if (descriptor.integer === true && !Number.isInteger(value)) {
+                input.classList.add("invalid");
+                return;
+            }
             input.classList.remove("invalid");
             onChange(value);
         });
