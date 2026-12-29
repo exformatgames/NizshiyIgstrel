@@ -70,6 +70,10 @@ itemType, caliberId, capacity, baseWeight }`. Калибр больше не с�
   дают ошибку `malformed_pack` или `duplicate_order_entry`; пак пропускается
   без изменения таблиц базы.
 
+Помимо данных `IgstrelPacks`, компилятор генерирует для пакета с калибрами:
+- `42.23/media/registries.lua` — `AmmoType.register("nizshiyigstrel:bullets_<ammoPrefix snake>", "NizshiyIgstrel.IgstrelAmmo<ammoPrefix>Simple")` для каждого калибра пака (один тип PZ на калибр; конкретные типы игл остаются в `IgstrelAmmo`);
+- `42.23/media/scripts/<PackId>_physics.txt` — `physicsHitReaction` с тем же id (импульсы как у 9мм для пистолетных корпусов, как у 5.56 для винтовочных).
+
 Загрузчик проверяет только структуру и коллизии. Смысловые правила (ссылки на
 моды/корпуса/калибры, допустимые `modifiers`/`slotType`/`grant`, наличие
 предметов и переводов, вес, цены) проверяются штатным

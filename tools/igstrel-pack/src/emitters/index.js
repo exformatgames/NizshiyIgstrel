@@ -1,3 +1,4 @@
+import { emitAmmoTypes } from "./ammo-types.js";
 import { emitItemIcons, emitPoster } from "./icons.js";
 import { emitItemScripts } from "./item-scripts.js";
 import { emitLuaData } from "./lua-data.js";
@@ -19,6 +20,9 @@ export function emitPackFiles(model) {
     };
     add(emitLuaData(model));
     add(emitItemScripts(model));
+    for (const entry of emitAmmoTypes(model)) {
+        add(entry);
+    }
     for (const entry of emitTranslations(model)) {
         add(entry);
     }

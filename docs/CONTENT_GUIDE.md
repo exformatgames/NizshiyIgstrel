@@ -18,6 +18,7 @@
 | Калибры | `42.23/media/lua/shared/Igstrel/IgstrelCalibers.lua` | `IgstrelCalibers.LIST` (патрон: `piercingN`, `weightPerRound`, `ammoPrefix`) |
 | Магазины | `42.23/media/lua/shared/Igstrel/IgstrelMagazineTypes.lua` | `IgstrelMagazineTypes.ORDER` + `LIST` (`itemType`, `caliberId`, `capacity`, `baseWeight`) |
 | Типы патронов | `42.23/media/lua/shared/Igstrel/IgstrelAmmo.lua` | `TYPES`, `ORDER`, `getItemType` (схема ID) |
+| Ванильный `AmmoType` на калибр | `42.23/media/registries.lua`, `42.23/media/scripts/igstrel_physics.txt` | `AmmoType.register("nizshiyigstrel:bullets_<snake>", "NizshiyIgstrel.IgstrelAmmo<Prefix>Simple")`, `physicsHitReaction` с тем же id |
 | Корпуса (слоты/правила/модификаторы/вес) | `42.23/media/lua/shared/Igstrel/IgstrelBodies.lua` | `IgstrelBodies.LIST` |
 | Платформы/оружие/АКБ | `42.23/media/lua/shared/Igstrel/IgstrelConfig.lua` | `PLATFORMS`, `WEAPON_TO_PLATFORM`, `BATTERY_CAPACITIES`, `PART_TYPE_*` |
 | Цены и каталог станции | `42.23/media/lua/shared/Igstrel/IgstrelEconomy.lua` | `CATALOG`, константы цен, `PRICE_PER_CONDITION`, `getRepairCost` |
@@ -163,6 +164,11 @@ IgstrelCalibers.LIST.RifleD = {
     ammoPrefix = "RifleD",
 },
 ```
+Ванильный `AmmoType` для калибра строится из `ammoPrefix` автоматически: `nizshiyigstrel:bullets_<ammoPrefix в snake_case>` (`RifleA` → `nizshiyigstrel:bullets_rifle_a`). Его нужно зарегистрировать в `42.23/media/registries.lua` до загрузки скриптов (предмет-ключ — `NizshiyIgstrel.IgstrelAmmo<Prefix>Simple`) и добавить `physicsHitReaction` с тем же id в `42.23/media/scripts/igstrel_physics.txt` (для пакетов это генерируется компилятором, см. §PACK_PROTOCOL):
+```lua
+AmmoType.register("nizshiyigstrel:bullets_rifle_d", "NizshiyIgstrel.IgstrelAmmoRifleDSimple")
+```
+Один `AmmoType` представляет калибр целиком; конкретные типы игл (`Simple`/`Explosive`/`Incendiary`/`ArmorPiercing`) остаются в `IgstrelAmmo`. При смене корпуса/калибра `IgstrelStats.applyAmmoType` обновляет `AmmoType` оружия.
 2) Разреши калибр корпусу в `IgstrelBodies.lua` (например, `IgstrelBodyRifleDual.calibers` добавить `"RifleD"`).
 3) Патроны: 8 предметов по схеме `IgstrelAmmoRifleD<Type>` (`Simple`, `Explosive`, `Incendiary`, `ArmorPiercing`):
 ```text
@@ -328,7 +334,7 @@ item IgstrelBodyRifleLight
 
 Если нужно добавить ещё один ствол (например, `IgstrelCarbine`) или платформу:
 1) `IgstrelConfig.PLATFORMS` — новая запись (`id`, `itemType`, `magazineSize`, `twoHanded`, `fixedCaliber`, `defaultBody`, `defaultCaliber`), и `WEAPON_TO_PLATFORM["NizshiyIgstrel.<ItemId>"] = "<platformId>"`.
-2) `igstrel_items.txt` — предмет `base:weapon` (ориентир — `Igstrel`/`IgstrelMk2`, статы из `PLAN.md` §6.1; `AmmoType`/`MaxAmmo` — заглушки для отображения, боезапас ведёт Lua).
+2) `igstrel_items.txt` — предмет `base:weapon` (ориентир — `Igstrel`/`IgstrelMk2`, статы из `PLAN.md` §6.1; `AmmoType` — свой тип патронов калибра по умолчанию, `registry`/`physics` см. §2.1; `MaxAmmo` — заглушка для отображения, боезапас ведёт Lua).
 3) `IgstrelBodies.lua` — хотя бы один корпус этой платформы (default), его предмет и переводы.
 4) Иконка/спрайт (`Icon`, `WeaponSprite`), переводы `ItemName.json`.
 5) Если платформа должна иметь свои калибры/магазины — см. §2; `MountOn` батарей, магазинов, корпусов и носителя веса (`IgstrelWeightCarrier`) должен включать новый тип оружия (`NizshiyIgstrel.<ItemId>` в списке `MountOn` через `;`).

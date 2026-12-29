@@ -9,6 +9,12 @@ IgstrelCalibers = IgstrelCalibers or {}
 IgstrelCalibers.DEFAULT_PISTOL = "Pistol"
 IgstrelCalibers.DEFAULT_RIFLE = "RifleA"
 
+-- Each caliber also has its own custom PZ AmmoType (vanilla "ammo type"):
+--   nizshiyigstrel:bullets_<ammoPrefix in snake_case>
+-- It represents the caliber as a whole; concrete round types (Simple/Explosive/
+-- Incendiary/ArmorPiercing) stay in IgstrelAmmo. The AmmoType is registered in
+-- 42.23/media/registries.lua and has a physicsHitReaction with the same id in
+-- 42.23/media/scripts/igstrel_physics.txt.
 IgstrelCalibers.LIST = {
     Pistol = {
         id = "Pistol",
@@ -59,6 +65,26 @@ end
 function IgstrelCalibers.getWeightPerRound(caliberId)
     local caliber = IgstrelCalibers.LIST[caliberId]
     return caliber and tonumber(caliber.weightPerRound) or 0
+end
+
+-- "bullets_<snake_case>" part of the AmmoType id for a caliber/ammoPrefix:
+-- "RifleA" -> "bullets_rifle_a".
+function IgstrelCalibers.ammoTypePath(caliberId)
+    local prefix = IgstrelCalibers.ammoPrefix(caliberId) or caliberId
+    if type(prefix) ~= "string" or prefix == "" then
+        return nil
+    end
+    local snake = prefix:gsub("(%l)(%u)", "%1_%2"):lower()
+    return "bullets_" .. snake
+end
+
+-- Full custom AmmoType id of a caliber: "nizshiyigstrel:bullets_<snake>".
+function IgstrelCalibers.getAmmoTypeId(caliberId)
+    local path = IgstrelCalibers.ammoTypePath(caliberId)
+    if not path then
+        return nil
+    end
+    return "nizshiyigstrel:" .. path
 end
 
 return IgstrelCalibers

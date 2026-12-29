@@ -268,4 +268,28 @@ function IgstrelAmmo.getItemType(caliberId, typeId)
     return "NizshiyIgstrel.IgstrelAmmo" .. prefix .. typeId
 end
 
+-- Custom PZ AmmoType registered for a caliber in media/registries.lua, e.g.
+-- "nizshiyigstrel:bullets_pistol". Every round type of that caliber shares it.
+function IgstrelAmmo.getCaliberAmmoType(caliberId)
+    if IgstrelCalibers ~= nil and IgstrelCalibers.getAmmoTypeId ~= nil then
+        return IgstrelCalibers.getAmmoTypeId(caliberId)
+    end
+    return nil
+end
+
+-- True for any of our ammo items ("NizshiyIgstrel.IgstrelAmmo<Prefix><Type>").
+function IgstrelAmmo.isAmmoItem(fullType)
+    if type(fullType) ~= "string" or fullType == "" then
+        return false
+    end
+    for caliberId, _ in pairs(IgstrelCalibers.LIST) do
+        for _, typeId in ipairs(IgstrelAmmo.ORDER) do
+            if IgstrelAmmo.getItemType(caliberId, typeId) == fullType then
+                return true
+            end
+        end
+    end
+    return false
+end
+
 return IgstrelAmmo

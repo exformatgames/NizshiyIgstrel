@@ -1269,6 +1269,24 @@ local function installMenuWrappers()
         end
     end
 
+    -- Our ammo items no longer map to a vanilla AmmoType item key, so vanilla
+    -- "insert bullets into firearm" loops would try to match/remove them by a
+    -- non-existent item. Reloading is handled by our own menu/actions.
+    if ISInventoryPaneContextMenu and type(ISInventoryPaneContextMenu.doReloadMenuForBullets) == "function" then
+        local vanillaBulletMenu = ISInventoryPaneContextMenu.doReloadMenuForBullets
+        ISInventoryPaneContextMenu.doReloadMenuForBullets = function(playerObj, bullet, context)
+            if bullet and type(bullet.getFullType) == "function" then
+                local ok, fullType = pcall(function()
+                    return bullet:getFullType()
+                end)
+                if ok and IgstrelAmmo.isAmmoItem(fullType) then
+                    return
+                end
+            end
+            return vanillaBulletMenu(playerObj, bullet, context)
+        end
+    end
+
     if ISFirearmRadialMenu and type(ISFirearmRadialMenu.fillMenu) == "function" then
         local vanillaFillMenu = ISFirearmRadialMenu.fillMenu
         ISFirearmRadialMenu.fillMenu = function(self)

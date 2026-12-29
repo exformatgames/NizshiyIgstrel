@@ -577,6 +577,54 @@ function IgstrelStats.applyFireMode(weapon, state)
     return desired
 end
 
+-- Sync the item's vanilla AmmoType with the weapon's current caliber: the
+-- custom caliber AmmoType registered in media/registries.lua (e.g.
+-- nizshiyigstrel:bullets_pistol), resolved by id from Registries.AMMO_TYPE so
+-- bodies/calibers swapped at runtime update the weapon immediately.
+function IgstrelStats.applyAmmoType(weapon, state)
+    if not weapon or not state then
+        return nil
+    end
+    local ammoTypeId = nil
+    if IgstrelCalibers ~= nil and IgstrelCalibers.getAmmoTypeId ~= nil then
+        ammoTypeId = IgstrelCalibers.getAmmoTypeId(state.caliberId)
+    end
+    if not ammoTypeId then
+        return nil
+    end
+    local ammoType = nil
+    local ok, value = pcall(function()
+        if AmmoType ~= nil and type(AmmoType.get) == "function" and ResourceLocation ~= nil
+            and type(ResourceLocation.of) == "function" then
+            return AmmoType.get(ResourceLocation.of(ammoTypeId))
+        end
+        return nil
+    end)
+    if ok then
+        ammoType = value
+    end
+    if ammoType == nil then
+        return nil
+    end
+    if type(weapon.getAmmoType) == "function" then
+        local okCurrent, current = pcall(function()
+            return weapon:getAmmoType()
+        end)
+        if okCurrent and current ~= nil then
+            local okSame, same = pcall(function()
+                return tostring(current) == tostring(ammoType)
+            end)
+            if okSame and same then
+                return ammoType
+            end
+        end
+    end
+    pcall(function()
+        weapon:setAmmoType(ammoType)
+    end)
+    return ammoType
+end
+
 -- Recompute and apply all stats, fire mode and weight for a weapon from its
 -- current state. Returns effective table, finalWeight, weightParts.
 function IgstrelStats.apply(weapon, state, baseOverride, player)
@@ -599,6 +647,7 @@ function IgstrelStats.apply(weapon, state, baseOverride, player)
     IgstrelStats.applyEffective(weapon, effective)
 
     IgstrelStats.applyFireMode(weapon, state)
+    IgstrelStats.applyAmmoType(weapon, state)
 
     local parts = IgstrelStats.collectParts(weapon, state)
     local baseWeight = IgstrelStats.getBaseWeight(weapon, base)

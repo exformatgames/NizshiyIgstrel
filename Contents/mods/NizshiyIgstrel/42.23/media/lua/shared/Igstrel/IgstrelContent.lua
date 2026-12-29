@@ -314,6 +314,20 @@ function IgstrelContent.validate()
         end
     end
 
+    -- Custom PZ AmmoType registrations (media/registries.lua) are available
+    -- before scripts load, so the registry can be checked when the engine
+    -- exposes AmmoType/ResourceLocation (skipped in offline Lua checks).
+    local function ammoTypeRegistered(ammoTypeId)
+        if AmmoType == nil or type(AmmoType.get) ~= "function"
+            or ResourceLocation == nil or type(ResourceLocation.of) ~= "function" then
+            return true
+        end
+        local ok, value = pcall(function()
+            return AmmoType.get(ResourceLocation.of(ammoTypeId))
+        end)
+        return ok and value ~= nil
+    end
+
     -- ===================== Calibers & ammo items =====================
     for caliberId, caliber in pairs(IgstrelCalibers.LIST) do
         local context = "caliber " .. tostring(caliberId)
@@ -330,6 +344,13 @@ function IgstrelContent.validate()
         end
         if type(caliber.ammoPrefix) ~= "string" or caliber.ammoPrefix == "" then
             addIssue(issues, "error", context .. ": missing ammoPrefix")
+        end
+        local ammoTypeId = IgstrelCalibers.getAmmoTypeId(caliberId)
+        if not ammoTypeId then
+            addIssue(issues, "error", context .. ": cannot build custom AmmoType id")
+        elseif not ammoTypeRegistered(ammoTypeId) then
+            addIssue(issues, "error", context .. ": AmmoType " .. tostring(ammoTypeId)
+                .. " is not registered (media/registries.lua)")
         end
         for _, ammoTypeId in ipairs(IgstrelAmmo.ORDER) do
             local ammoItem = IgstrelAmmo.getItemType(caliberId, ammoTypeId)

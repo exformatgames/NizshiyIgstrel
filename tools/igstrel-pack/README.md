@@ -379,6 +379,15 @@ reuse моделей base game/базы, `scale`, JSON `attachment`), валид
 новым корпусом из этого же пака) и иметь хотя бы один магазин пака (см.
 `magazine`).
 
+Для каждого калибра пака компилятор дополнительно создаёт:
+- `42.23/media/registries.lua` — регистрацию своего `AmmoType` на калибр:
+  `nizshiyigstrel:bullets_<ammoPrefix в snake_case>` (ключ-предмет — патрон
+  `<ammoPrefix>Simple`); один тип PZ на калибр, конкретные типы игл остаются
+  в `IgstrelAmmo`;
+- `42.23/media/scripts/<PackId>_physics.txt` — `physicsHitReaction` с тем же
+  id (импульсы по образцу 9мм для платформы `pistol`, по образцу 5.56 для
+  остальных).
+
 ### `ammoType` — новый тип патрона
 
 `name` — короткая подпись типа (RU/EN), попадает в `IG_UI` и в подстановку

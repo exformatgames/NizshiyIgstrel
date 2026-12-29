@@ -124,10 +124,11 @@ test("magazine mountOn defaults to platforms of bodies supporting its caliber", 
 test("all-types example compiles to data, scripts, translations, icons, loot and manifest", () => {
     const result = compilePack(readRifleKit());
     assert.deepEqual(result.issues, []);
-    assert.equal(result.files.length, 15);
+    assert.equal(result.files.length, 17);
     const paths = result.files.map((file) => file.path);
     assert.equal(new Set(paths).size, paths.length);
     for (const required of [DATA_PATH, SCRIPT_PATH, LOOT_PATH, RU_NAMES, EN_NAMES, RU_UI, EN_UI,
+        "42.23/media/registries.lua", "42.23/media/scripts/IgstrelPackRifleD_physics.txt",
         "42.23/mod.info", "42.23/poster.png", "pack.manifest.json"]) {
         assert.equal(paths.includes(required), true, required);
     }
@@ -139,9 +140,21 @@ test("all-types example compiles to data, scripts, translations, icons, loot and
         "common/media/textures/Item_IgstrelAmmoRifleCPackSpecial.png",
         "common/media/textures/Item_IgstrelAmmoRifleDPackSpecial.png",
     ]);
-    assert.equal(result.manifest.files.length, 14);
+    assert.equal(result.manifest.files.length, 16);
     assert.equal(result.manifest.files.some((entry) => entry.path === LOOT_PATH), true);
     assert.equal(result.manifest.files.some((entry) => entry.path === "pack.manifest.json"), false);
+});
+
+test("pack caliber registers its own PZ AmmoType and physics hit reaction", () => {
+    const result = compilePack(readRifleKit());
+    const registries = textOf(result, "42.23/media/registries.lua");
+    assert.match(registries, /AmmoType\.register\("nizshiyigstrel:bullets_rifle_d", "NizshiyIgstrel\.IgstrelAmmoRifleDSimple"\)/);
+    assert.doesNotMatch(registries, /bullets_pistol|bullets_rifle_a/);
+    const physics = textOf(result, "42.23/media/scripts/IgstrelPackRifleD_physics.txt");
+    assert.match(physics, /^module Base$/m);
+    assert.match(physics, /^    physicsHitReaction nizshiyigstrel:bullets_rifle_d$/m);
+    assert.match(physics, /impulse_pelvis = 50\.0,/);
+    assert.match(physics, /upwardImpulse_head = 10\.0,/);
 });
 
 test("pack data carries body, caliber, battery, ammo type and economy records", () => {
