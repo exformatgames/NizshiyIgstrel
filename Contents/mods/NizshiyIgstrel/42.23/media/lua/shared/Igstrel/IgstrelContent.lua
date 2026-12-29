@@ -174,6 +174,7 @@ function IgstrelContent.validate()
     end
 
     -- ===================== Mods =====================
+    local function validateMods()
     local orderSeen = {}
     if type(IgstrelMods.ORDER) ~= "table" or #IgstrelMods.ORDER == 0 then
         addIssue(issues, "error", "IgstrelMods.ORDER is empty")
@@ -313,6 +314,7 @@ function IgstrelContent.validate()
             addIssue(issues, "error", "removed battery-holder mod is still present: " .. removedId)
         end
     end
+    end
 
     -- Custom PZ AmmoType registrations (media/registries.lua) are available
     -- before scripts load, so the registry can be checked when the engine
@@ -329,6 +331,7 @@ function IgstrelContent.validate()
     end
 
     -- ===================== Calibers & ammo items =====================
+    local function validateCalibers()
     for caliberId, caliber in pairs(IgstrelCalibers.LIST) do
         local context = "caliber " .. tostring(caliberId)
         if caliber.id ~= caliberId then
@@ -362,7 +365,9 @@ function IgstrelContent.validate()
             end
         end
     end
+    end
     -- ===================== Magazines =====================
+    local function validateMagazines()
     local magOrderSeen = {}
     if type(IgstrelMagazineTypes.ORDER) ~= "table" or #IgstrelMagazineTypes.ORDER == 0 then
         addIssue(issues, "error", "IgstrelMagazineTypes.ORDER is empty")
@@ -427,8 +432,10 @@ function IgstrelContent.validate()
                 .. ": magazineType is legacy; move magazines to IgstrelMagazineTypes")
         end
     end
+    end
 
     -- ===================== Ammo types =====================
+    local function validateAmmoTypes()
     local ammoOrderSeen = {}
     for _, typeId in ipairs(IgstrelAmmo.ORDER) do
         ammoOrderSeen[typeId] = true
@@ -508,8 +515,10 @@ function IgstrelContent.validate()
             end
         end
     end
+    end
 
     -- ===================== Bodies =====================
+    local function validateBodies()
     for bodyId, body in pairs(IgstrelBodies.LIST) do
         local context = "body " .. tostring(bodyId)
         if body.id ~= bodyId then
@@ -577,8 +586,10 @@ function IgstrelContent.validate()
             addIssue(issues, "error", context .. ": weight must be a positive number")
         end
     end
+    end
 
     -- ===================== Config: platforms, batteries =====================
+    local function validateConfig()
     for platformId, platform in pairs(IgstrelConfig.PLATFORMS) do
         local context = "platform " .. tostring(platformId)
         if platform.id ~= platformId then
@@ -646,8 +657,10 @@ function IgstrelContent.validate()
                 .. tostring(itemType) .. " with a different/absent capacity")
         end
     end
+    end
 
     -- Every caliber must be supported by at least one body.
+    local function validateSupportedCalibers()
     for caliberId in pairs(IgstrelCalibers.LIST) do
         local supported = false
         for _, body in pairs(IgstrelBodies.LIST) do
@@ -660,8 +673,10 @@ function IgstrelContent.validate()
             addIssue(issues, "error", "caliber " .. tostring(caliberId) .. " is not supported by any body")
         end
     end
+    end
 
     -- ===================== Economy catalog =====================
+    local function validateEconomy()
     local catalogSeen = {}
     for _, entry in ipairs(IgstrelEconomy.CATALOG or {}) do
         local context = "catalog " .. tostring(entry.itemType)
@@ -675,6 +690,16 @@ function IgstrelContent.validate()
             addIssue(issues, "error", context .. ": price must be a positive number")
         end
     end
+    end
+
+    validateMods()
+    validateCalibers()
+    validateMagazines()
+    validateAmmoTypes()
+    validateBodies()
+    validateConfig()
+    validateSupportedCalibers()
+    validateEconomy()
 
     local errors = 0
     local warnings = 0
