@@ -1037,17 +1037,34 @@ export function createBaseTab({ state, $, api, attachTranslationPair, setFatal }
         const base = bstate().base;
         const options = meta().options ?? {};
         const path = `${itemPath(entry)}.model`;
-        const group = document.createElement("div");
-        group.className = "span2 localized-group model-editor";
+        const group = document.createElement("details");
+        group.className = "form-section span2 model-editor";
         group.dataset.fieldKey = path;
-        const caption = document.createElement("span");
-        caption.className = "group-caption";
-        caption.textContent = "3D-модель";
+        group.dataset.section = "model";
+        const savedOpen = state.baseOpenSections?.[`${entry.key}:model`];
+        group.open = savedOpen !== undefined
+            ? savedOpen
+            : entry.model !== null && entry.model !== undefined;
+        const summary = document.createElement("summary");
+        const summaryName = document.createElement("span");
+        summaryName.className = "section-name";
+        summaryName.textContent = "3D-модель";
+        const summaryState = document.createElement("span");
+        summaryState.className = "section-summary muted";
+        summary.append(summaryName, summaryState);
+        group.append(summary);
+        group.addEventListener("toggle", () => {
+            state.baseOpenSections = state.baseOpenSections ?? {};
+            state.baseOpenSections[`${entry.key}:model`] = group.open;
+        });
+
+        const content = document.createElement("div");
+        content.className = "section-body model-editor-body";
+        group.append(content);
         const hint = document.createElement("span");
         hint.className = "field-hint";
-        hint.textContent = " Необязательно. Модель в руках (StaticModel) и модель на поверхности (WorldStaticModel) настраиваются отдельно: источник (reuse модели base game/базы или новый FBX), текстура, scale и attachment. Поля доступны всегда — переопределение любой модели создаёт блок IgstrelBase_<ScriptName> на том же mesh (для отдельной модели поверхности — IgstrelBase_<ScriptName>_World). FBX сохраняется в common/media/models_X/NizshiyIgstrel/. Для оружия WeaponSprite синхронизируется с моделью в руках.";
-        caption.append(hint);
-        group.append(caption);
+        hint.textContent = "Необязательно. Модель в руках (StaticModel) и модель на поверхности (WorldStaticModel) настраиваются отдельно: источник (reuse модели base game/базы или новый FBX), текстура, scale и attachment. Поля доступны всегда — переопределение любой модели создаёт блок IgstrelBase_<ScriptName> на том же mesh (для отдельной модели поверхности — IgstrelBase_<ScriptName>_World). FBX сохраняется в common/media/models_X/NizshiyIgstrel/. Для оружия WeaponSprite синхронизируется с моделью в руках.";
+        content.append(hint);
 
         const enableLabel = document.createElement("label");
         enableLabel.className = "checkbox";
@@ -1055,14 +1072,14 @@ export function createBaseTab({ state, $, api, attachTranslationPair, setFatal }
         enableInput.type = "checkbox";
         enableInput.checked = entry.model !== null && entry.model !== undefined;
         enableLabel.append(enableInput, document.createTextNode(" Добавить 3D-модель"));
-        group.append(enableLabel);
+        content.append(enableLabel);
 
         const body = document.createElement("div");
         body.className = "model-body";
-        group.append(body);
+        content.append(body);
         const errorBox = document.createElement("div");
         errorBox.className = "model-error hidden";
-        group.append(errorBox);
+        content.append(errorBox);
 
         const showError = (message) => {
             errorBox.textContent = message ?? "";
@@ -1183,6 +1200,18 @@ export function createBaseTab({ state, $, api, attachTranslationPair, setFatal }
             const enabled = entry.model !== null && entry.model !== undefined;
             enableInput.checked = enabled;
             body.classList.toggle("hidden", !enabled);
+            const m = currentModel();
+            const hasStatic = Boolean(m?.static);
+            const hasWorld = Boolean(m?.world);
+            summaryState.textContent = !enabled
+                ? "выключена"
+                : hasStatic && hasWorld
+                    ? "в руках и на поверхности"
+                    : hasStatic
+                        ? "в руках"
+                        : hasWorld
+                            ? "на поверхности"
+                            : "модель не выбрана";
             if (!enabled) showError(null);
             sections.static?.refresh();
             sections.world?.refresh();

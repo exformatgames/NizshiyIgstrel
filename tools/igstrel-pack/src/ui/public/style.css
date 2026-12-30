@@ -675,7 +675,8 @@ code, pre { font-family: var(--mono); }
 .translate-suggestion-error { color: var(--danger); }
 
 /* 3D model editor */
-.model-editor { display: flex; flex-direction: column; gap: 6px; }
+.model-editor-body { display: flex; flex-direction: column; gap: 8px; }
+.model-editor.has-error > summary { color: var(--danger); }
 .model-body { display: flex; flex-direction: column; gap: 8px; }
 .model-row { display: flex; flex-direction: column; gap: 4px; padding: 6px 8px; border-radius: 6px; background: #f9fafb; }
 .model-label { font-size: 12px; font-weight: 600; color: #374151; }
