@@ -739,4 +739,8 @@ test("model UI helpers map target/mode, summarize and parse attachment JSON", ()
     assert.equal(formatAttachmentJson(undefined), "");
     assert.equal(formatAttachmentJson(null), "");
     assert.equal(formatAttachmentJson({ world: { scale: 2 } }), '{\n  "world": {\n    "scale": 2\n  }\n}');
+    // Baseline: parseAttachmentJson currently accepts any valid JSON value (VM in step 2.2 will require a plain object).
+    assert.deepEqual(parseAttachmentJson("[1,2,3]"), { ok: true, value: [1, 2, 3] });
+    assert.deepEqual(parseAttachmentJson("null"), { ok: true, value: null });
+    assert.deepEqual(parseAttachmentJson('"str"'), { ok: true, value: "str" });
 });

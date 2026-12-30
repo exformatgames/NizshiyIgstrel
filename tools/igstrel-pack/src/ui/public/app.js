@@ -31,11 +31,9 @@ import {
     lootSummary,
     moveItemToFolder,
     normalizeRules,
-    formatAttachmentJson,
     modelModeForUi,
     modelSummary,
     modelTargetForUi,
-    parseAttachmentJson,
     prefixForType,
     prefixMapForPack,
     referenceChoices,
@@ -58,6 +56,12 @@ import {
     toggleRule,
 } from "/shared/model-ops.js";
 import { createBaseTab } from "./base-app.js";
+import { createSection, preserveUiState, setSectionSummary } from "./ui/ui-kit.js";
+import { createModelEditorVM } from "./modules/model-editor/vm.js";
+import { mountModelEditor } from "./modules/model-editor/view.js";
+import { createFolderTreeView } from "./modules/folder-tree/view.js";
+import { createPackSession, formatDirtyIndicator, isAnySessionDirty } from "./sessions/pack-session.js";
+import { createBaseSession } from "./sessions/base-session.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -73,7 +77,6 @@ const state = {
     selectedIndex: -1,
     outDir: "",
     outDirTouched: false,
-    dirty: false,
     validation: null,
     validationSeq: 0,
     validateTimer: null,
@@ -82,23 +85,15 @@ const state = {
     textureLists: { pack: [] },
     previewPath: null,
     activeTab: "packs",
-    base: null,
-    baseMeta: null,
-    baseModelInfo: {},
-    baseDirty: false,
-    basePreviewPath: null,
-    baseState: null,
-    baseSelected: null,
-    baseGroupFilter: "weapons",
-    baseOpenSections: {},
 };
+const packSession = createPackSession();
+const baseSession = createBaseSession();
 let baseTab = null;
 
 let packTranslation = null;
 let localizedTranslationPairs = [];
-let folderDialogState = null;
-let draggedItemIndex = -1;
-let dropHighlightEl = null;
+let activeModelEditorView = null;
+const folderTree = createFolderTreeView();
 
 const LOCALE_PARENTS = new Set(["name", "desc", "description", "nameTemplate"]);
 const LABELS = {
@@ -155,14 +150,27 @@ function setBuildStatus(text, kind = "") {
     node.style.color = kind === "error" ? "#b91c1c" : kind === "ok" ? "#15803d" : "";
 }
 
+function syncDirtyIndicator() {
+    const badge = $("dirtyMark");
+    if (!badge) return;
+    const info = formatDirtyIndicator([
+        { label: "Паки", session: packSession },
+        { label: "База", session: baseSession },
+    ]);
+    badge.classList.toggle("hidden", !info.dirty);
+    badge.textContent = info.text;
+    badge.title = info.title;
+}
+
+packSession.subscribe(syncDirtyIndicator);
+baseSession.subscribe(syncDirtyIndicator);
+
 function markDirty(dirty = true) {
     if (state.activeTab === "base") {
-        state.baseDirty = dirty;
-        $("dirtyMark").classList.toggle("hidden", !dirty);
+        baseSession.markDirty(dirty);
         return;
     }
-    state.dirty = dirty;
-    $("dirtyMark").classList.toggle("hidden", !dirty);
+    packSession.markDirty(dirty);
 }
 
 function typeInfo(typeId) {
@@ -2363,24 +2371,59 @@ function renderModelEditor(container, item, { onChanged } = {}) {
     scaleControls.append(scaleCaption, scaleInput, scaleHint);
     body.append(scaleControls);
 
-    // --- attachment raw JSON ---
+    // --- structured attachment editor (shared modules/model-editor) ---
     const attachmentControls = document.createElement("div");
     attachmentControls.className = "model-row";
     attachmentControls.dataset.fieldKey = "model.attachment";
     const attachmentCaption = document.createElement("span");
     attachmentCaption.className = "model-label";
-    attachmentCaption.textContent = "Крепления (attachment, JSON)";
-    const attachmentInput = document.createElement("textarea");
-    attachmentInput.rows = 6;
-    attachmentInput.spellcheck = false;
-    attachmentInput.placeholder = "{\n  \"world\": { \"offset\": [0, 0.25, 0], \"rotate\": [-180, 0, -180] }\n}";
-    const attachmentError = document.createElement("span");
-    attachmentError.className = "model-error hidden";
+    attachmentCaption.textContent = "Крепления (attachment)";
+    const attachmentMount = document.createElement("div");
     const attachmentHint = document.createElement("span");
     attachmentHint.className = "field-hint";
-    attachmentHint.textContent = "Объект { \"имя\": { offset: [x,y,z], rotate: [x,y,z], scale: число, bone: \"кость\" } }; поля внутри необязательны.";
-    attachmentControls.append(attachmentCaption, attachmentInput, attachmentError, attachmentHint);
+    attachmentHint.textContent = "Поля X/Y/Z синхронизированы с JSON. Невалидный JSON не затирает последние валидные данные.";
+    attachmentControls.append(attachmentCaption, attachmentMount, attachmentHint);
     body.append(attachmentControls);
+
+    const modelEditorVM = createModelEditorVM(currentModel());
+    let mountedTargetKey = null;
+
+    function destroyAttachmentView() {
+        if (activeModelEditorView) {
+            activeModelEditorView.destroy();
+            activeModelEditorView = null;
+        }
+        mountedTargetKey = null;
+    }
+
+    function syncAttachmentView(model, target) {
+        const showHeldSection = target.both || target.target === "static";
+        const showWorldSection = target.both || target.target === "world";
+        const nextKey = `${showHeldSection}:${showWorldSection}`;
+        modelEditorVM.setModel(model);
+        if (activeModelEditorView && mountedTargetKey === nextKey) {
+            activeModelEditorView.render();
+            return;
+        }
+        destroyAttachmentView();
+        mountedTargetKey = nextKey;
+        activeModelEditorView = mountModelEditor(attachmentMount, modelEditorVM, {
+            keyPrefix: "model",
+            showHeldSection,
+            showWorldSection,
+            showRawJson: true,
+            onChange: (nextState) => {
+                const targetModel = currentModel();
+                if (targetModel === null) return;
+                if (nextState.model?.attachment === undefined) {
+                    delete targetModel.attachment;
+                } else {
+                    targetModel.attachment = nextState.model.attachment;
+                }
+                touch();
+            },
+        });
+    }
 
     function fillFileOptions(selected) {
         const files = state.modelLists.pack;
@@ -2481,8 +2524,9 @@ function renderModelEditor(container, item, { onChanged } = {}) {
             updateFileHint();
             fillTextureOptions(model.texture ?? "");
             scaleInput.value = model.scale === undefined ? "" : String(model.scale);
-            attachmentInput.value = formatAttachmentJson(model.attachment);
+            syncAttachmentView(model, target);
         } else {
+            destroyAttachmentView();
             ensureReuseDatalist();
             reuseInput.value = model.reuse ?? "";
         }
@@ -2518,8 +2562,7 @@ function renderModelEditor(container, item, { onChanged } = {}) {
                 model.file = state.modelLists.pack[0] ?? "";
             }
         }
-        attachmentError.classList.add("hidden");
-        attachmentInput.classList.remove("invalid");
+        destroyAttachmentView();
         refreshControls();
         touch();
     });
@@ -2570,6 +2613,9 @@ function renderModelEditor(container, item, { onChanged } = {}) {
         if (model === null) return;
         model.target = bothInput.checked ? "both" : targetSelect.value;
         targetSelect.disabled = bothInput.checked;
+        if (modelModeForUi(model) === "file") {
+            syncAttachmentView(model, modelTargetForUi(model));
+        }
         touch();
     });
     targetSelect.addEventListener("change", () => {
@@ -2577,6 +2623,9 @@ function renderModelEditor(container, item, { onChanged } = {}) {
         if (model === null) return;
         if (!bothInput.checked) {
             model.target = targetSelect.value;
+            if (modelModeForUi(model) === "file") {
+                syncAttachmentView(model, modelTargetForUi(model));
+            }
         }
         touch();
     });
@@ -2635,26 +2684,6 @@ function renderModelEditor(container, item, { onChanged } = {}) {
         } else {
             const value = Number(text);
             model.scale = Number.isFinite(value) ? value : text;
-        }
-        touch();
-    });
-
-    attachmentInput.addEventListener("input", () => {
-        const model = currentModel();
-        if (model === null) return;
-        const parsed = parseAttachmentJson(attachmentInput.value);
-        if (!parsed.ok) {
-            attachmentError.textContent = parsed.error;
-            attachmentError.classList.remove("hidden");
-            attachmentInput.classList.add("invalid");
-            return;
-        }
-        attachmentError.classList.add("hidden");
-        attachmentInput.classList.remove("invalid");
-        if (parsed.value === undefined) {
-            delete model.attachment;
-        } else {
-            model.attachment = parsed.value;
         }
         touch();
     });
@@ -2941,28 +2970,21 @@ function setDraggingUi(active) {
 }
 
 function clearDropHighlight() {
-    if (dropHighlightEl) {
-        dropHighlightEl.classList.remove("drag-over");
-    }
-    dropHighlightEl = null;
+    folderTree.clearDropHighlight();
 }
 
 function setDropHighlight(element) {
-    if (dropHighlightEl === element) return;
-    clearDropHighlight();
-    dropHighlightEl = element;
-    dropHighlightEl?.classList.add("drag-over");
+    folderTree.setDropHighlight(element);
 }
 
 function clearDragState() {
-    draggedItemIndex = -1;
-    clearDropHighlight();
-    setDraggingUi(false);
+    folderTree.clearDrag(setDraggingUi);
 }
 
 function canDropDraggedItem(targetFolder) {
-    if (draggedItemIndex < 0) return false;
-    const item = state.pack?.items?.[draggedItemIndex];
+    const index = folderTree.getDraggedItemIndex();
+    if (index < 0) return false;
+    const item = state.pack?.items?.[index];
     if (!item) return false;
     if (targetFolder !== "" && !declaredFoldersNow().includes(targetFolder)) return false;
     const current = typeof item.folder === "string" ? item.folder : "";
@@ -2995,9 +3017,7 @@ function bindDropTarget(element, resolveFolder) {
         event.stopPropagation?.();
         const target = targetFolder();
         if (target === null || !canDropDraggedItem(target)) {
-            if (dropHighlightEl === element) {
-                clearDropHighlight();
-            }
+            folderTree.clearHighlightIf(element);
             return;
         }
         event.preventDefault?.();
@@ -3012,20 +3032,18 @@ function bindDropTarget(element, resolveFolder) {
         if (related && typeof element.contains === "function" && element.contains(related)) {
             return;
         }
-        if (dropHighlightEl === element) {
-            clearDropHighlight();
-        }
+        folderTree.clearHighlightIf(element);
     });
     element.addEventListener("drop", (event) => {
         event.stopPropagation?.();
         event.preventDefault?.();
         const target = targetFolder();
-        const index = draggedItemIndex;
+        const index = folderTree.getDraggedItemIndex();
         clearDropHighlight();
         if (target === null || index < 0 || !canDropDraggedItem(target)) {
             return;
         }
-        draggedItemIndex = -1;
+        folderTree.endDrag();
         setDraggingUi(false);
         moveItemByDrop(index, target);
     });
@@ -3037,7 +3055,7 @@ function bindItemDrag(li, index) {
     li.setAttribute("draggable", "true");
     li.title = "Перетащите деталь в папку, на другую деталь или вниз списка, чтобы переместить";
     li.addEventListener("dragstart", (event) => {
-        draggedItemIndex = index;
+        folderTree.startDrag(index);
         if (event.dataTransfer) {
             event.dataTransfer.effectAllowed = "move";
             event.dataTransfer.setData?.("text/plain", String(index));
@@ -3375,37 +3393,17 @@ function sectionErrorCount(sectionKey, item, index) {
 }
 
 function createSectionContainer(sectionKey, defaultOpen, { item = null, index = -1, summaryText = "" } = {}) {
-    const details = document.createElement("details");
-    details.className = "form-section";
-    details.dataset.section = sectionKey;
-    details.open = sectionOpen(sectionKey, defaultOpen);
-    const summary = document.createElement("summary");
-    const title = document.createElement("span");
-    title.className = "section-name";
-    title.textContent = SECTION_META[sectionKey]?.title ?? sectionKey;
-    summary.append(title);
-    if (summaryText !== "") {
-        const badge = document.createElement("span");
-        badge.className = "section-summary muted";
-        badge.textContent = summaryText;
-        summary.append(badge);
-    }
-    if (item) {
-        const errors = sectionErrorCount(sectionKey, item, index);
-        if (errors > 0) {
-            const errBadge = document.createElement("span");
-            errBadge.className = "section-error";
-            errBadge.textContent = `ошибок: ${errors}`;
-            summary.append(errBadge);
-        }
-    }
-    details.append(summary);
-    details.addEventListener("toggle", () => {
-        state.openSections[sectionKey] = details.open;
+    const errors = item ? sectionErrorCount(sectionKey, item, index) : 0;
+    const { details, body } = createSection({
+        sectionKey,
+        title: SECTION_META[sectionKey]?.title ?? sectionKey,
+        open: sectionOpen(sectionKey, defaultOpen),
+        summaryText,
+        errorCount: errors,
+        onToggle: (open) => {
+            state.openSections[sectionKey] = open;
+        },
     });
-    const body = document.createElement("div");
-    body.className = "form form-grid section-body";
-    details.append(body);
     return { details, body };
 }
 
@@ -3460,6 +3458,10 @@ function renderEditor() {
     editorRenderSeq += 1;
     for (const pair of localizedTranslationPairs) pair.dispose();
     localizedTranslationPairs = [];
+    if (activeModelEditorView) {
+        activeModelEditorView.destroy();
+        activeModelEditorView = null;
+    }
     const items = state.pack?.items ?? [];
     const item = items[state.selectedIndex];
     $("noSelection").classList.toggle("hidden", item !== undefined);
@@ -3471,6 +3473,7 @@ function renderEditor() {
     const info = typeInfo(item.type);
     $("editorTitle").textContent = `${info?.title ?? item.type} · ${item.id || "(без id)"}`;
     const form = $("itemForm");
+    preserveUiState(form, () => {
     form.innerHTML = "";
     form.className = "form-sections";
     if (!item.params || typeof item.params !== "object" || Array.isArray(item.params)) {
@@ -3494,10 +3497,7 @@ function renderEditor() {
     const updateSummary = (sectionKey) => {
         const created = sections.get(sectionKey);
         if (!created) return;
-        const summary = created.details.querySelector(".section-summary");
-        if (summary) {
-            summary.textContent = sectionSummaryText(sectionKey, item, info);
-        }
+        setSectionSummary(created.details, sectionSummaryText(sectionKey, item, info));
     };
     const defaultOpenBySection = {
         model: Boolean(item.model),
@@ -3624,6 +3624,7 @@ function renderEditor() {
         extra.classList.add("hidden");
     }
     applyIssuesToFields();
+    });
 }
 
 function applyIssuesToFields() {
@@ -4104,12 +4105,12 @@ function deleteFolderByPath(targetPath) {
 }
 
 function closeFolderDialog() {
-    folderDialogState = null;
+    folderTree.closeDialog();
     $("folderDialog").close();
 }
 
 function openFolderDialog(options) {
-    folderDialogState = options;
+    folderTree.openDialog(options);
     const input = $("folderDialogName");
     const errorNode = $("folderDialogError");
     errorNode.textContent = "";
@@ -4134,7 +4135,8 @@ function openFolderDialog(options) {
 }
 
 function submitFolderDialog() {
-    if (!folderDialogState || !state.pack) return;
+    const dialogState = folderTree.getDialogState();
+    if (!dialogState || !state.pack) return;
     const pack = state.pack;
     const input = $("folderDialogName");
     const errorNode = $("folderDialogError");
@@ -4143,8 +4145,8 @@ function submitFolderDialog() {
         errorNode.classList.remove("hidden");
         input.classList.add("invalid");
     };
-    if (folderDialogState.mode === "rename") {
-        const oldPath = folderDialogState.folder;
+    if (dialogState.mode === "rename") {
+        const oldPath = dialogState.folder;
         const result = renameFolder(pack.folders ?? [], oldPath, input.value);
         if (result.error) {
             showError(result.error);
@@ -4174,7 +4176,7 @@ function submitFolderDialog() {
         }
         return;
     }
-    const result = addFolder(pack.folders ?? [], folderDialogState.parent ?? "", input.value);
+    const result = addFolder(pack.folders ?? [], dialogState.parent ?? "", input.value);
     if (result.error) {
         showError(result.error);
         return;
@@ -4215,7 +4217,7 @@ function bindFolderControls() {
         }
     });
     $("folderDialog").addEventListener("close", () => {
-        folderDialogState = null;
+        folderTree.closeDialog();
     });
     bindDropTarget($("itemList"), "");
     bindDropTarget($("rootDropHint"), "");
@@ -4313,7 +4315,7 @@ function applyLoadedProject(payload, { resetOutDir = true } = {}) {
     state.selectedIndex = (payload.pack?.items ?? []).length > 0 ? 0 : -1;
     state.previewPath = null;
     state.validation = null;
-    state.dirty = false;
+    packSession.setData(payload.pack, { dirty: false });
     state.openSections = {};
     state.typeStash = new WeakMap();
     state.collapsedFolders = new Set();
@@ -4347,7 +4349,7 @@ function applyLoadedProject(payload, { resetOutDir = true } = {}) {
 
 /** If there are unsaved edits, asks the user what to do. Resolves true to continue. */
 function confirmDiscardChanges() {
-    if (!state.dirty) {
+    if (!packSession.isDirty()) {
         return Promise.resolve(true);
     }
     return new Promise((resolve) => {
@@ -4493,7 +4495,7 @@ function bindProjectHeader() {
         requestOpenProject({ group, packFile });
     });
     window.addEventListener("beforeunload", (event) => {
-        if (state.dirty || state.baseDirty) {
+        if (isAnySessionDirty([packSession, baseSession])) {
             event.preventDefault();
             event.returnValue = "";
         }
@@ -4649,7 +4651,7 @@ async function start() {
             examples: projects.examples ?? [],
             other: projects.other ?? [],
         };
-        baseTab = createBaseTab({ state, $, api, attachTranslationPair, setFatal });
+        baseTab = createBaseTab({ state, baseSession, $, api, attachTranslationPair, setFatal });
         baseTab.bind({
             onPackTab: () => {
                 renderValidation();
@@ -4662,6 +4664,8 @@ async function start() {
         }
         state.pack = loaded.pack;
         state.packFile = loaded.packFile;
+        packSession.setData(loaded.pack, { dirty: false });
+        syncDirtyIndicator();
         state.outDir = describe.defaultOutDir ?? "";
         $("outDir").value = state.outDir;
         if (describe.outFixed) {

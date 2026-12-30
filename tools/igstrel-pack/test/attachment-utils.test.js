@@ -119,3 +119,18 @@ test("generic attachment vector helpers edit held-hand bones independently", () 
     assert.match(partial.error, /Bip01_Prop2/);
     assert.equal(updateAttachmentVectors(merged, "", { offset: null }).ok, false);
 });
+
+test("baseline: normalizeAttachmentMap and updateAttachmentVectors currently drop unknown spec keys", () => {
+    const withUnknown = {
+        world: { offset: [0, 0.1, 0], customFlag: true, meta: { note: "keep-me-in-vm" } },
+        other: { customOnly: 42 },
+    };
+    assert.deepEqual(normalizeAttachmentMap(withUnknown), {
+        world: { offset: [0, 0.1, 0] },
+    });
+    const updated = updateAttachmentVectors(withUnknown, "world", { rotate: [0, 90, 0] });
+    assert.equal(updated.ok, true);
+    assert.deepEqual(updated.attachment, {
+        world: { offset: [0, 0.1, 0], rotate: [0, 90, 0] },
+    });
+});

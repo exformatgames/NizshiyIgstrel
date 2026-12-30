@@ -5,27 +5,16 @@
  */
 
 import {
-    normalizeAttachmentMap,
-    normalizeAttachmentSpec,
+    createWeaponSpriteTracker,
+    normalizeAttachmentMapPreserveUnknown as normalizeAttachmentMap,
+    normalizeAttachmentSpecPreserveUnknown as normalizeAttachmentSpec,
     readAttachmentVectors,
-    updateAttachmentVectors,
-} from "./attachment-utils.js";
+    updateAttachmentVectorsPreserveUnknown as updateAttachmentVectors,
+} from "./modules/model-editor/vm.js";
+import { findSharedIconUsers, suggestUniqueIconName } from "./modules/icon-picker/vm.js";
+import { BASE_GROUPS, findGroupById, findGroupByKind } from "./base/groups/index.js";
 
-export function createBaseTab({ state, $, api, attachTranslationPair, setFatal }) {
-    const BASE_GROUPS = [
-        { id: "weapons", title: "Оружие", kinds: ["weapon"] },
-        { id: "bodies", title: "Корпуса", kinds: ["body"] },
-        { id: "mods", title: "Моды и навесное", kinds: ["mod"] },
-        { id: "calibers", title: "Калибры", kinds: ["caliber"] },
-        { id: "magazines", title: "Магазины", kinds: ["magazine"] },
-        { id: "ammo", title: "Патроны", kinds: ["ammo"] },
-        { id: "batteries", title: "АКБ", kinds: ["battery"] },
-        { id: "extra", title: "Прочее", kinds: ["station", "carrier", "extra"] },
-        { id: "ammoTypes", title: "Типы патронов", kinds: ["ammoType"] },
-        { id: "economy", title: "Экономика", kinds: ["economy"] },
-        { id: "config", title: "Константы", kinds: ["config"] },
-        { id: "translations", title: "Переводы", kinds: ["translations"] },
-    ];
+export function createBaseTab({ state, baseSession, $, api, attachTranslationPair, setFatal }) {
     const KIND_TITLES = {
         weapon: "Оружие", body: "Корпус", mod: "Мод / навесное", magazine: "Магазин", battery: "АКБ",
         ammo: "Патрон", caliber: "Калибр", ammoType: "Тип патронов", station: "Станция", carrier: "Служебный предмет",
@@ -40,7 +29,7 @@ export function createBaseTab({ state, $, api, attachTranslationPair, setFatal }
     const openHelpPopovers = new Set();
     let helpOutsideClickBound = false;
     // Tracks auto-synced WeaponSprite values per item key (current model signature -> sprite).
-    const weaponSpriteSync = new Map();
+    const weaponSpriteTracker = createWeaponSpriteTracker();
 
     function closeAllHelpPopovers(except = null) {
         for (const closeFn of [...openHelpPopovers]) {
@@ -59,7 +48,8 @@ export function createBaseTab({ state, $, api, attachTranslationPair, setFatal }
         });
     }
 
-    const bstate = () => state.baseState;
+    const bstate = () => baseSession.getState().data;
+    const baseUi = () => baseSession.getState();
     const meta = () => bstate()?.meta ?? { options: {}, meta: {}, pendingMeta: {} };
 
     function setStatus(text, kind = "") {
@@ -134,18 +124,17 @@ export function createBaseTab({ state, $, api, attachTranslationPair, setFatal }
     }
 
     function groupIdForKind(kind) {
-        return BASE_GROUPS.find((group) => group.kinds.includes(kind))?.id ?? null;
+        return findGroupByKind(kind)?.id ?? null;
     }
 
     function markDirty(render = false) {
-        state.baseDirty = true;
-        $("dirtyMark").classList.toggle("hidden", false);
+        baseSession.markDirty(true);
         if (render) renderEditor();
         scheduleValidation();
     }
 
     function currentEntry() {
-        const key = state.baseSelected;
+        const key = baseUi().selected;
         if (!key) return null;
         return allEntries().find((entry) => entryKey(entry) === key) ?? null;
     }
@@ -900,9 +889,14 @@ export function createBaseTab({ state, $, api, attachTranslationPair, setFatal }
     /* ------------------------------ icon / model / translations ------------------------------ */
 
     function entriesUsingIcon(iconName, exceptKey) {
-        return allEntries()
-            .filter((entry) => entry.key !== exceptKey && entry.kind !== "ammo" && entry.iconName === iconName)
-            .map((entry) => entry.scriptName || entry.key);
+        const items = allEntries()
+            .filter((entry) => entry.kind !== "ammo")
+            .map((entry) => ({
+                key: entry.key,
+                label: entry.scriptName || entry.key,
+                iconName: entry.iconName,
+            }));
+        return findSharedIconUsers(items, iconName, exceptKey);
     }
 
     function renderIconBlock(container, entry) {
@@ -1007,15 +1001,11 @@ export function createBaseTab({ state, $, api, attachTranslationPair, setFatal }
 
     async function uniqueIconName(baseName) {
         const base = bstate().base;
-        const taken = new Set([
+        const taken = [
             ...(base.data.icons ?? []).map((file) => file.replace(/^Item_/, "").replace(/\.png$/i, "")),
-            ...(base.data.translations?.itemName ? [] : []),
             ...(meta().pendingMeta?.icons ?? []).map((icon) => icon.token),
-        ]);
-        if (!taken.has(baseName)) return baseName;
-        let counter = 2;
-        while (taken.has(`${baseName}${counter}`)) counter += 1;
-        return `${baseName}${counter}`;
+        ];
+        return suggestUniqueIconName(baseName, taken, { separator: "" });
     }
 
     function modelSlotResolvedText(slotName, resolved) {
@@ -1041,7 +1031,7 @@ export function createBaseTab({ state, $, api, attachTranslationPair, setFatal }
         group.className = "form-section span2 model-editor";
         group.dataset.fieldKey = path;
         group.dataset.section = "model";
-        const savedOpen = state.baseOpenSections?.[`${entry.key}:model`];
+        const savedOpen = baseUi().openSections?.[`${entry.key}:model`];
         group.open = savedOpen !== undefined
             ? savedOpen
             : entry.model !== null && entry.model !== undefined;
@@ -1054,8 +1044,7 @@ export function createBaseTab({ state, $, api, attachTranslationPair, setFatal }
         summary.append(summaryName, summaryState);
         group.append(summary);
         group.addEventListener("toggle", () => {
-            state.baseOpenSections = state.baseOpenSections ?? {};
-            state.baseOpenSections[`${entry.key}:model`] = group.open;
+            baseSession.setOpenSection(`${entry.key}:model`, group.open);
         });
 
         const content = document.createElement("div");
@@ -1844,7 +1833,7 @@ export function createBaseTab({ state, $, api, attachTranslationPair, setFatal }
             const details = document.createElement("details");
             details.className = "form-section";
             details.dataset.section = `script-${section.id}`;
-            const saved = state.baseOpenSections?.[`${entry.key}:${section.id}`];
+            const saved = baseUi().openSections?.[`${entry.key}:${section.id}`];
             details.open = saved !== undefined ? saved : defaultOpen[section.id];
             const summary = document.createElement("summary");
             const name = document.createElement("span");
@@ -1853,8 +1842,7 @@ export function createBaseTab({ state, $, api, attachTranslationPair, setFatal }
             summary.append(name);
             details.append(summary);
             details.addEventListener("toggle", () => {
-                state.baseOpenSections = state.baseOpenSections ?? {};
-                state.baseOpenSections[`${entry.key}:${section.id}`] = details.open;
+                baseSession.setOpenSection(`${entry.key}:${section.id}`, details.open);
             });
             const body = document.createElement("div");
             body.className = "form form-grid section-body";
@@ -1937,193 +1925,25 @@ export function createBaseTab({ state, $, api, attachTranslationPair, setFatal }
 
     /* ------------------------------ special entities ------------------------------ */
 
-    function renderCaliberForm(container, entry) {
-        const base = bstate().base;
-        const entity = base.data.calibers[entry.id];
-        const descriptors = meta().meta?.entityFields?.caliber ?? {};
-        for (const [key, descriptor] of Object.entries(descriptors)) {
-            renderDescriptor(container, {
-                entity, key, descriptor, path: `calibers.${entry.id}.${key}`,
-                onChange: () => markDirty(),
-            });
-        }
-        renderIgUiPair(container, entity.nameKey, "Название калибра (IG_UI)", `calibers.${entry.id}.nameKey`);
-    }
-
-    function renderAmmoTypeForm(container, entry) {
-        const base = bstate().base;
-        const entity = base.data.ammoTypes[entry.id];
-        const descriptors = meta().meta?.entityFields?.ammoType ?? {};
-        for (const [key, descriptor] of Object.entries(descriptors)) {
-            if (key === "extends") {
-                renderSelect(container, {
-                    label: descriptor.label, value: entity.extends,
-                    path: `ammoTypes.${entry.id}.extends`,
-                    options: (meta().options?.ammoTypes ?? []).filter((id) => id !== entry.id),
-                    allowEmpty: true, emptyLabel: "— не наследовать (базовые значения) —",
-                    onChange: (next) => {
-                        if (next === undefined) delete entity.extends;
-                        else entity.extends = next;
-                        markDirty();
-                    },
-                });
-            } else {
-                renderDescriptor(container, {
-                    entity, key, descriptor, path: `ammoTypes.${entry.id}.${key}`,
-                    onChange: () => markDirty(),
-                });
-            }
-        }
-        renderIgUiPair(container, entity.nameKey, "Название типа патронов (IG_UI)", `ammoTypes.${entry.id}.nameKey`);
-    }
-
-    function renderEconomyForm(container) {
-        const base = bstate().base;
-        const data = base.data;
-        const descriptors = meta().meta?.entityFields?.economy ?? {};
-        for (const [key, descriptor] of Object.entries(descriptors)) {
-            renderNumber(container, {
-                label: descriptor.label, value: data.economyScalars?.[key], path: `economy.${key}`,
-                descriptor, onChange: (next) => {
-                    data.economyScalars[key] = next;
-                    markDirty();
-                },
-            });
-        }
-        const title = document.createElement("div");
-        title.className = "section-title span2";
-        title.textContent = "Каталог станции (покупка)";
-        container.append(title);
-        (data.catalog ?? []).forEach((item, index) => {
-            const row = document.createElement("div");
-            row.className = "span2 base-catalog-row";
-            row.dataset.fieldKey = `catalog.${index}`;
-            const code = document.createElement("code");
-            code.className = "base-catalog-item";
-            code.textContent = item.itemType;
-            code.title = item.itemType;
-            const category = document.createElement("input");
-            category.type = "text";
-            category.value = item.category ?? "";
-            category.placeholder = "категория";
-            category.title = "Категория: weapon, mod, body, magazine, ammo, battery, attachment, station";
-            category.addEventListener("input", () => {
-                item.category = category.value.trim();
-                markDirty();
-            });
-            const price = numberInput(item.price, { min: 1, step: 1, integer: true });
-            price.title = "Цена покупки, кр.";
-            price.addEventListener("input", () => {
-                const value = readNumber(price);
-                if (value === null || Number.isNaN(value)) {
-                    price.classList.add("invalid");
-                    return;
-                }
-                price.classList.remove("invalid");
-                item.price = value;
-                markDirty();
-            });
-            row.append(code, category, price);
-            container.append(row);
-        });
-    }
-
-    function renderConfigForm(container) {
-        const data = bstate().base.data;
-        const descriptors = meta().meta?.entityFields?.config ?? {};
-        const known = new Set(Object.keys(descriptors));
-        for (const [key, descriptor] of Object.entries(descriptors)) {
-            if (data.configScalars?.[key] === undefined) continue;
-            const path = `config.${key}`;
-            if (descriptor.kind === "boolean") {
-                renderBool(container, {
-                    label: descriptor.label, value: data.configScalars[key], path,
-                    onChange: (next) => { data.configScalars[key] = next; markDirty(); },
-                });
-            } else if (descriptor.kind === "number" || descriptor.kind === "integer") {
-                renderNumber(container, {
-                    label: descriptor.label, value: data.configScalars[key], path,
-                    descriptor: { ...descriptor, integer: descriptor.kind === "integer" },
-                    onChange: (next) => { data.configScalars[key] = next; markDirty(); },
-                });
-            } else {
-                renderText(container, {
-                    label: descriptor.label, value: data.configScalars[key], path,
-                    onChange: (next) => { data.configScalars[key] = next; markDirty(); },
-                });
-            }
-        }
-        const rest = Object.entries(data.configScalars ?? {}).filter(([key, value]) => !known.has(key) && typeof value === "string");
-        if (rest.length > 0) {
-            const title = document.createElement("div");
-            title.className = "section-title span2";
-            title.textContent = "Служебные строки";
-            container.append(title);
-            for (const [key] of rest) {
-                renderText(container, {
-                    label: key, value: data.configScalars[key], path: `config.${key}`, mono: true,
-                    onChange: (next) => { data.configScalars[key] = next; markDirty(); },
-                });
-            }
-        }
-    }
-
-    function renderTranslationsForm(container) {
-        const tr = bstate().base.data.translations;
-        const search = document.createElement("input");
-        search.type = "search";
-        search.placeholder = "Поиск по ключу или тексту (RU/EN)";
-        search.style.gridColumn = "1 / -1";
-        container.append(search);
-        const box = document.createElement("div");
-        box.className = "span2 base-translations-list";
-        container.append(box);
-        const renderList = () => {
-            const query = search.value.trim().toLowerCase();
-            box.innerHTML = "";
-            const keys = [...new Set([...Object.keys(tr.igUi.ru), ...Object.keys(tr.itemName.ru)])];
-            let shown = 0;
-            for (const key of keys) {
-                const inUi = Object.hasOwn(tr.igUi.ru, key);
-                const inItem = Object.hasOwn(tr.itemName.ru, key);
-                const ru = (inUi ? tr.igUi.ru[key] : tr.itemName.ru[key]) ?? "";
-                const en = (inUi ? tr.igUi.en[key] : tr.itemName.en[key]) ?? "";
-                if (query !== "" && !key.toLowerCase().includes(query) && !String(ru).toLowerCase().includes(query) && !String(en).toLowerCase().includes(query)) continue;
-                shown += 1;
-                if (shown > 400) continue;
-                const row = document.createElement("div");
-                row.className = "base-translation-row";
-                row.dataset.fieldKey = `translations.${key}`;
-                const code = document.createElement("code");
-                code.textContent = key;
-                const ruInput = document.createElement("input");
-                ruInput.type = "text";
-                ruInput.value = ru;
-                ruInput.title = "RU";
-                const enInput = document.createElement("input");
-                enInput.type = "text";
-                enInput.value = en;
-                enInput.title = "EN";
-                const commit = () => {
-                    const group = inUi || Object.hasOwn(tr.igUi.en, key) ? tr.igUi : tr.itemName;
-                    group.ru[key] = ruInput.value;
-                    group.en[key] = enInput.value;
-                    markDirty();
-                };
-                ruInput.addEventListener("input", commit);
-                enInput.addEventListener("input", commit);
-                row.append(code, ruInput, enInput);
-                box.append(row);
-            }
-            if (shown > 400) {
-                const note = document.createElement("div");
-                note.className = "field-hint";
-                note.textContent = `Показаны первые 400 из ${shown} совпадений — уточните поиск.`;
-                box.append(note);
-            }
+    function createGroupContext() {
+        return {
+            base: bstate().base,
+            meta: meta(),
+            markDirty,
+            itemPath,
+            numberInput,
+            readNumber,
+            renderDescriptor,
+            renderNumber,
+            renderBool,
+            renderText,
+            renderSelect,
+            renderIgUiPair,
+            renderTranslationsBlock,
+            renderIconBlock,
+            renderModelBlock,
+            renderScriptSections,
         };
-        search.addEventListener("input", renderList);
-        renderList();
     }
 
     /* ------------------------------ editor render ------------------------------ */
@@ -2157,73 +1977,10 @@ export function createBaseTab({ state, $, api, attachTranslationPair, setFatal }
         basic.append(body);
         form.append(basic);
 
-        if (entry.kind === "caliber") { renderCaliberForm(body, entry); return; }
-        if (entry.kind === "ammoType") { renderAmmoTypeForm(body, entry); return; }
-        if (entry.kind === "economy") { renderEconomyForm(body); return; }
-        if (entry.kind === "config") { renderConfigForm(body); return; }
-        if (entry.kind === "translations") { renderTranslationsForm(body); return; }
-
-        // Physical items: translations
-        renderTranslationsBlock(body, entry);
-
-        // Entity fields (Lua tables / script)
-        const base = bstate().base;
-        if (entry.kind === "weapon") {
-            const platform = base.data.platforms[entry.platformId];
-            const descriptors = meta().meta?.entityFields?.weapon ?? {};
-            for (const [key, descriptor] of Object.entries(descriptors)) {
-                if (key === "itemType") continue;
-                renderDescriptor(body, {
-                    entity: platform, key, descriptor,
-                    path: `${itemPath(entry)}.platform.${key}`,
-                    onChange: () => markDirty(),
-                });
-            }
-        } else if (entry.kind === "mod" || entry.kind === "body" || entry.kind === "magazine") {
-            const entity = base.data[entry.luaKind]?.[entry.luaKey];
-            const descriptors = meta().meta?.entityFields?.[entry.kind] ?? {};
-            for (const [key, descriptor] of Object.entries(descriptors)) {
-                if (entry.kind === "magazine" && key === "itemType") continue;
-                renderDescriptor(body, {
-                    entity, key, descriptor,
-                    path: `${entry.luaKind}.${entry.luaKey}.params.${key}`.replace(".params.capacity", ".capacity").replace(".params.baseWeight", ".baseWeight"),
-                    onChange: () => markDirty(),
-                });
-            }
-        } else if (entry.kind === "battery") {
-            const capacity = base.data.batteryCapacities?.[entry.itemType] ?? 0;
-            renderNumber(body, {
-                label: "Ёмкость, единиц (capacityUnits)", value: capacity / 100,
-                path: `${itemPath(entry)}.battery.capacityUnits`, descriptor: { min: 1, step: 1, integer: true },
-                onChange: (next) => {
-                    const centi = Math.round(next * 100);
-                    base.data.batteryCapacities[entry.itemType] = centi;
-                    const map = base.data.batteryByCapacity;
-                    for (const [cap, itemType] of Object.entries(map)) {
-                        if (itemType === entry.itemType) delete map[cap];
-                    }
-                    map[centi] = entry.itemType;
-                    markDirty();
-                },
-            });
+        const registeredGroup = findGroupByKind(entry.kind);
+        if (registeredGroup?.render) {
+            registeredGroup.render(body, entry, createGroupContext());
         }
-
-        // Icon + model
-        if (entry.kind !== "ammo") renderIconBlock(body, entry);
-        renderModelBlock(body, entry);
-
-        // Script fields
-        renderScriptSections(body, entry);
-
-        const raw = document.createElement("details");
-        raw.className = "extra";
-        raw.style.gridColumn = "1 / -1";
-        const rawSummary = document.createElement("summary");
-        rawSummary.textContent = "Текущие поля скрипта (только чтение)";
-        const pre = document.createElement("pre");
-        pre.textContent = Object.entries(entry.script ?? {}).map(([k, v]) => `${k} = ${v}`).join("\n");
-        raw.append(rawSummary, pre);
-        body.append(raw);
     }
 
     /* ------------------------------ list / issues / files ------------------------------ */
@@ -2239,7 +1996,7 @@ export function createBaseTab({ state, $, api, attachTranslationPair, setFatal }
             button.type = "button";
             button.className = "base-group-btn";
             button.dataset.baseGroup = group.id;
-            button.classList.toggle("active", state.baseGroupFilter === group.id);
+            button.classList.toggle("active", baseUi().groupFilter === group.id);
             button.classList.toggle("disabled", count === 0);
             const title = document.createElement("span");
             title.textContent = group.title;
@@ -2249,10 +2006,12 @@ export function createBaseTab({ state, $, api, attachTranslationPair, setFatal }
             button.append(title, badge);
             button.addEventListener("click", () => {
                 if (count === 0) return;
-                state.baseGroupFilter = group.id;
                 const first = entries.find((entry) => group.kinds.includes(entry.kind));
-                state.baseSelected = first ? entryKey(first) : null;
-                state.basePreviewPath = null;
+                baseSession.setUiState({
+                    groupFilter: group.id,
+                    selected: first ? entryKey(first) : null,
+                    previewPath: null,
+                });
                 $("baseFilePreview").classList.add("hidden");
                 renderGroups();
                 renderList();
@@ -2268,7 +2027,8 @@ export function createBaseTab({ state, $, api, attachTranslationPair, setFatal }
         if (!bstate()?.base) return;
         const entries = allEntries();
         const query = $("baseSearch").value.trim().toLowerCase();
-        const group = BASE_GROUPS.find((entry) => entry.id === state.baseGroupFilter) ?? BASE_GROUPS[0];
+        const ui = baseUi();
+        const group = findGroupById(ui.groupFilter) ?? BASE_GROUPS[0];
         const filtered = entries.filter((entry) => group.kinds.includes(entry.kind)
             && (query === "" || `${entryKey(entry)} ${entry.id ?? ""} ${entry.scriptName ?? ""} ${entryTitle(entry)} ${entry.itemId ?? ""}`.toLowerCase().includes(query)));
         const byKind = new Map();
@@ -2287,7 +2047,7 @@ export function createBaseTab({ state, $, api, attachTranslationPair, setFatal }
                 const key = entryKey(entry);
                 const li = document.createElement("li");
                 li.dataset.baseKey = key;
-                li.classList.toggle("selected", key === state.baseSelected);
+                li.classList.toggle("selected", key === ui.selected);
                 const idLine = document.createElement("div");
                 idLine.className = "item-id";
                 idLine.textContent = entry.scriptName ?? entry.id ?? key;
@@ -2296,8 +2056,7 @@ export function createBaseTab({ state, $, api, attachTranslationPair, setFatal }
                 nameLine.textContent = entryTitle(entry);
                 li.append(idLine, nameLine);
                 li.addEventListener("click", () => {
-                    state.baseSelected = key;
-                    state.basePreviewPath = null;
+                    baseSession.setUiState({ selected: key, previewPath: null });
                     $("baseFilePreview").classList.add("hidden");
                     renderList();
                     renderEditor();
@@ -2361,8 +2120,7 @@ export function createBaseTab({ state, $, api, attachTranslationPair, setFatal }
         const entry = targetKey ? allEntries().find((item) => entryKey(item) === targetKey) : null;
         if (entry) {
             const groupId = groupIdForKind(entry.kind);
-            state.baseGroupFilter = groupId;
-            state.baseSelected = targetKey;
+            baseSession.setUiState({ groupFilter: groupId, selected: targetKey });
             renderGroups();
             renderList();
             renderEditor();
@@ -2460,9 +2218,10 @@ export function createBaseTab({ state, $, api, attachTranslationPair, setFatal }
             return;
         }
         const sizes = new Map((result.files ?? []).map((file) => [file.path, file]));
+        const previewPath = baseUi().previewPath;
         for (const rel of changed) {
             const li = document.createElement("li");
-            li.classList.toggle("selected", rel === state.basePreviewPath);
+            li.classList.toggle("selected", rel === previewPath);
             const pathSpan = document.createElement("span");
             pathSpan.textContent = rel;
             const size = document.createElement("span");
@@ -2471,7 +2230,7 @@ export function createBaseTab({ state, $, api, attachTranslationPair, setFatal }
             size.textContent = info && info.size ? `${info.size} Б` : "";
             li.append(pathSpan, size);
             li.addEventListener("click", () => {
-                state.basePreviewPath = rel;
+                baseSession.setUiState({ previewPath: rel });
                 renderPreview(rel, result);
                 renderFiles(result);
             });
@@ -2495,8 +2254,10 @@ export function createBaseTab({ state, $, api, attachTranslationPair, setFatal }
 
     function updatePendingMeta(pendingMeta) {
         if (!pendingMeta) return;
-        state.baseState.meta = state.baseState.meta ?? { options: {}, meta: {}, pendingMeta: { models: [], textures: [], icons: [] } };
-        state.baseState.meta.pendingMeta = pendingMeta;
+        const current = bstate();
+        if (!current) return;
+        current.meta = current.meta ?? { options: {}, meta: {}, pendingMeta: { models: [], textures: [], icons: [] } };
+        current.meta.pendingMeta = pendingMeta;
     }
 
     async function importAsset(kind, file) {
@@ -2545,13 +2306,14 @@ export function createBaseTab({ state, $, api, attachTranslationPair, setFatal }
             return null;
         }
         if (seq !== validationSeq) return null;
-        state.baseState.issues = payload.issues ?? [];
-        if (payload.modelInfo) bstate().base.modelInfo = payload.modelInfo;
-        const syncedWeaponSprites = syncWeaponSpritesFromModelInfo();
+        const current = bstate();
+        current.issues = payload.issues ?? [];
+        if (payload.modelInfo) current.base.modelInfo = payload.modelInfo;
+        const syncedWeaponSprites = weaponSpriteTracker.sync(current.base);
         if (payload.modelFiles) meta().options.modelFiles = payload.modelFiles;
         if (payload.textureFiles) meta().options.textureFiles = payload.textureFiles;
-        if (payload.modelPlans) bstate().base.modelPlans = payload.modelPlans;
-        renderIssues(state.baseState.issues);
+        if (payload.modelPlans) current.base.modelPlans = payload.modelPlans;
+        renderIssues(current.issues);
         renderFiles(payload);
         // Refresh resolved model names in the editor without rebuilding focused inputs.
         refreshResolvedModelInfo();
@@ -2575,79 +2337,6 @@ export function createBaseTab({ state, $, api, attachTranslationPair, setFatal }
             if (!block) continue;
             const slotName = section.dataset.modelSlot;
             block.textContent = resolved ? modelSlotResolvedText(slotName, resolved) : "";
-        }
-    }
-
-    function modelSignature(model) {
-        return JSON.stringify(model ?? null);
-    }
-
-    /**
-     * Keeps WeaponSprite of weapon items in sync with their 3D model after
-     * validation: updates the field when the model is added/renamed (and
-     * restores it when the model is reverted), never overriding manual edits.
-     */
-    function syncWeaponSpritesFromModelInfo() {
-        const base = bstate()?.base;
-        if (!base) return [];
-        const changed = [];
-        for (const [key, item] of Object.entries(base.physicalItems ?? {})) {
-            if (item?.kind !== "weapon") continue;
-            const pristineItem = base.pristine?.items?.[key];
-            const currentSig = modelSignature(item.model);
-            const pristineSig = modelSignature(pristineItem?.model ?? null);
-            const tracked = weaponSpriteSync.get(key);
-            const scriptValue = item.script?.WeaponSprite;
-            const pristineSprite = pristineItem?.script?.WeaponSprite;
-            const autoValue = tracked?.value
-                ?? (typeof item._weaponSpriteAutoValue === "string" ? item._weaponSpriteAutoValue : undefined);
-            const isUntouched = scriptValue === pristineSprite;
-            const isAuto = autoValue !== undefined && scriptValue === autoValue;
-            if (currentSig === pristineSig) {
-                if (scriptValue !== pristineSprite && ((tracked && scriptValue === tracked.value) || isAuto)) {
-                    if (pristineSprite === undefined) {
-                        if (item.script) delete item.script.WeaponSprite;
-                    } else {
-                        setWeaponSprite(item, pristineSprite);
-                    }
-                    changed.push(key);
-                }
-                if (item._weaponSpriteAutoValue !== undefined) delete item._weaponSpriteAutoValue;
-                weaponSpriteSync.delete(key);
-                continue;
-            }
-            if (tracked && tracked.modelSig === currentSig) continue;
-            const resolved = base.modelInfo?.[key]?.weaponSprite;
-            const desired = typeof resolved === "string" && resolved !== "" ? resolved : undefined;
-            const target = desired ?? pristineSprite;
-            const isTarget = scriptValue === target;
-            if (!isUntouched && !isAuto && !isTarget) continue;
-            if (scriptValue !== target) {
-                if (target === undefined) {
-                    if (item.script) delete item.script.WeaponSprite;
-                } else {
-                    setWeaponSprite(item, target);
-                }
-                changed.push(key);
-            }
-            if (target === undefined || target === pristineSprite) {
-                if (item._weaponSpriteAutoValue !== undefined) delete item._weaponSpriteAutoValue;
-                weaponSpriteSync.delete(key);
-            } else {
-                item._weaponSpriteAutoValue = target;
-                weaponSpriteSync.set(key, { modelSig: currentSig, value: target });
-            }
-        }
-        return changed;
-    }
-
-    function setWeaponSprite(item, value) {
-        item.script = item.script ?? {};
-        item.script.WeaponSprite = value;
-        item.scriptTypes = item.scriptTypes ?? {};
-        item.scriptTypes.WeaponSprite = "identifier";
-        if (!item.scriptOrder?.includes("WeaponSprite")) {
-            item.scriptOrder = [...(item.scriptOrder ?? []), "WeaponSprite"];
         }
     }
 
@@ -2682,27 +2371,28 @@ export function createBaseTab({ state, $, api, attachTranslationPair, setFatal }
                 return;
             }
             const payload = await api("POST", "/api/base/save", { base: bstate().base });
+            const current = bstate();
             if (!payload.ok) {
-                state.baseState.issues = payload.issues ?? state.baseState.issues;
-                renderIssues(state.baseState.issues);
+                current.issues = payload.issues ?? current.issues;
+                renderIssues(current.issues);
                 setStatus(payload.error || "Не удалось сохранить базу.", "error");
                 return;
             }
-            state.baseState.base = payload.base;
+            current.base = payload.base;
             if (payload.meta) Object.assign(meta().meta, payload.meta);
-            state.baseState.issues = payload.issues ?? [];
-            weaponSpriteSync.clear();
+            current.issues = payload.issues ?? [];
+            weaponSpriteTracker.clear();
             updatePendingMeta(payload.pendingMeta);
             if (payload.modelFiles) meta().options.modelFiles = payload.modelFiles;
             if (payload.textureFiles) meta().options.textureFiles = payload.textureFiles;
-            state.baseDirty = false;
-            $("dirtyMark").classList.toggle("hidden", true);
+            baseSession.markDirty(false);
             listCache = null;
             const entries = allEntries();
-            if (!state.baseSelected || !entries.some((entry) => entryKey(entry) === state.baseSelected)) {
-                const group = BASE_GROUPS.find((item) => item.id === state.baseGroupFilter) ?? BASE_GROUPS[0];
+            const ui = baseUi();
+            if (!ui.selected || !entries.some((entry) => entryKey(entry) === ui.selected)) {
+                const group = findGroupById(ui.groupFilter) ?? BASE_GROUPS[0];
                 const first = entries.find((entry) => group.kinds.includes(entry.kind));
-                state.baseSelected = first ? entryKey(first) : null;
+                baseSession.setUiState({ selected: first ? entryKey(first) : null });
             }
             renderGroups();
             renderList();
@@ -2733,7 +2423,7 @@ export function createBaseTab({ state, $, api, attachTranslationPair, setFatal }
                 setStatus(payload.error || "Не удалось загрузить базу.", "error");
                 return;
             }
-            state.baseState = {
+            const loadedState = {
                 base: payload.base,
                 meta: {
                     options: payload.options ?? {},
@@ -2742,26 +2432,28 @@ export function createBaseTab({ state, $, api, attachTranslationPair, setFatal }
                 },
                 issues: payload.issues ?? [],
             };
-            weaponSpriteSync.clear();
+            baseSession.setData(loadedState, { dirty: false });
+            weaponSpriteTracker.clear();
             // Keep pending icons referenced by item icon names in sync.
             syncPendingIcons(payload.pendingMeta);
-            state.baseDirty = false;
             listCache = null;
-            state.baseGroupFilter = state.baseGroupFilter ?? "weapons";
+            const ui = baseUi();
+            const groupFilter = ui.groupFilter ?? "weapons";
             const entries = allEntries();
-            if (!state.baseSelected || !entries.some((entry) => entryKey(entry) === state.baseSelected)) {
-                const group = BASE_GROUPS.find((item) => item.id === state.baseGroupFilter) ?? BASE_GROUPS[0];
+            let selected = ui.selected;
+            if (!selected || !entries.some((entry) => entryKey(entry) === selected)) {
+                const group = findGroupById(groupFilter) ?? BASE_GROUPS[0];
                 const first = entries.find((entry) => group.kinds.includes(entry.kind));
-                state.baseSelected = first ? entryKey(first) : null;
+                selected = first ? entryKey(first) : null;
             }
+            baseSession.setUiState({ groupFilter, selected });
             $("baseRoot").textContent = payload.base.root ?? "";
             $("basePathLabel").textContent = payload.base.root ?? "";
             setStatus(`${entries.length} сущностей · моделей base game: ${(payload.options?.baseModels ?? []).length}`);
-            $("dirtyMark").classList.toggle("hidden", !state.baseDirty);
             renderGroups();
             renderList();
             renderEditor();
-            renderIssues(state.baseState.issues);
+            renderIssues(loadedState.issues);
             renderFiles(null);
             await validateBase(true);
         } catch (error) {
@@ -2797,11 +2489,9 @@ export function createBaseTab({ state, $, api, attachTranslationPair, setFatal }
             $(id).classList.toggle("hidden", !isBase);
         }
         if (isBase) {
-            $("dirtyMark").classList.toggle("hidden", !state.baseDirty);
             $("basePathLabel").classList.toggle("hidden", false);
             loadBase();
         } else {
-            $("dirtyMark").classList.toggle("hidden", !state.dirty);
             $("basePathLabel").classList.toggle("hidden", true);
             if (typeof onShowPacks === "function") onShowPacks();
         }
@@ -2820,7 +2510,7 @@ export function createBaseTab({ state, $, api, attachTranslationPair, setFatal }
         });
         $("baseSearch").addEventListener("input", renderList);
         $("btnBaseClosePreview").addEventListener("click", () => {
-            state.basePreviewPath = null;
+            baseSession.setUiState({ previewPath: null });
             $("baseFilePreview").classList.add("hidden");
         });
         $("statusBadge").addEventListener("click", () => {});
@@ -2832,7 +2522,7 @@ export function createBaseTab({ state, $, api, attachTranslationPair, setFatal }
         loadBase,
         saveBase,
         validateBase,
-        isDirty: () => state.baseDirty === true,
+        isDirty: () => baseSession.isDirty(),
         hasState: () => Boolean(bstate()?.base),
         groups: BASE_GROUPS,
     };

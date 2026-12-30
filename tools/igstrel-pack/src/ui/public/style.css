@@ -676,6 +676,12 @@ code, pre { font-family: var(--mono); }
 
 /* 3D model editor */
 .model-editor-body { display: flex; flex-direction: column; gap: 8px; }
+.model-editor-view { display: flex; flex-direction: column; gap: 8px; }
+.model-slot-body { display: flex; flex-direction: column; gap: 6px; padding: 8px; }
+.model-vector-row { display: flex; flex-direction: column; gap: 4px; }
+.model-vector-label { font-size: 12px; font-weight: 600; color: #374151; }
+.model-vector-inputs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.model-raw-json textarea { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; }
 .model-editor.has-error > summary { color: var(--danger); }
 .model-body { display: flex; flex-direction: column; gap: 8px; }
 .model-row { display: flex; flex-direction: column; gap: 4px; padding: 6px 8px; border-radius: 6px; background: #f9fafb; }
