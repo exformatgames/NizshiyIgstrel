@@ -5,9 +5,18 @@ import {
     createModelEditorVM,
     createWeaponSpriteTracker,
     dedupeModelSlots,
+    isModelSlotFileMode,
     normalizeAttachmentMapPreserveUnknown,
     parseAttachmentObjectJson,
 } from "../src/ui/public/modules/model-editor/vm.js";
+
+test("isModelSlotFileMode keeps new-FBX mode before a file is chosen", () => {
+    assert.equal(isModelSlotFileMode({ file: "" }), true);
+    assert.equal(isModelSlotFileMode({ file: "models/rifle.fbx" }), true);
+    assert.equal(isModelSlotFileMode({ reuse: "" }), false);
+    assert.equal(isModelSlotFileMode({ reuse: "Shotgun" }), false);
+    assert.equal(isModelSlotFileMode(null), false);
+});
 
 test("JSON -> fields -> JSON preserves unknown attachment keys and custom entries", () => {
     const initialJson = JSON.stringify({

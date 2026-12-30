@@ -6,6 +6,7 @@
 
 import {
     createWeaponSpriteTracker,
+    isModelSlotFileMode,
     normalizeAttachmentMapPreserveUnknown as normalizeAttachmentMap,
     normalizeAttachmentSpecPreserveUnknown as normalizeAttachmentSpec,
     readAttachmentVectors,
@@ -1120,6 +1121,10 @@ export function createBaseTab({ state, baseSession, $, api, attachTranslationPai
             const pendingMeta = meta().pendingMeta ?? { models: [], textures: [], icons: [] };
             const modelNames = [...(options.baseModels ?? []), ...(base.data.modelScript ?? []).map((m) => m.name)];
             const pendingModels = (pendingMeta.models ?? []).map((m) => m.token);
+            const modelFiles = [...new Set([
+                ...(options.modelFiles ?? []).map((f) => f.file),
+                ...pendingModels,
+            ])];
             const textureFiles = [...new Set([
                 ...(options.textureFiles ?? []).map((f) => f.file),
                 ...(pendingMeta.textures ?? []).map((t) => t.token),
@@ -1128,7 +1133,7 @@ export function createBaseTab({ state, baseSession, $, api, attachTranslationPai
             const modelTextureHints = {};
             for (const file of options.modelFiles ?? []) modelTextureHints[file.file] = file.textureNames ?? [];
             for (const model of pendingMeta.models ?? []) modelTextureHints[model.token] = model.textureNames ?? [];
-            return { modelNames, pendingModels, textureFiles, pendingTextureTokens, modelTextureHints };
+            return { modelNames, modelFiles, textureFiles, pendingTextureTokens, modelTextureHints };
         };
 
         const resolveSourceDef = (slot) => {
@@ -1462,8 +1467,8 @@ export function createBaseTab({ state, baseSession, $, api, attachTranslationPai
                     resolvedInfo.textContent = "";
                     return;
                 }
-                const { modelNames, pendingModels, textureFiles, pendingTextureTokens, modelTextureHints } = optionsWithPending();
-                const isFile = typeof slot.file === "string" && slot.file !== "";
+                const { modelNames, modelFiles, textureFiles, pendingTextureTokens, modelTextureHints } = optionsWithPending();
+                const isFile = isModelSlotFileMode(slot);
                 modeSelect.value = isFile ? "file" : "reuse";
                 reuseControls.classList.toggle("hidden", isFile);
                 fileControls.classList.toggle("hidden", !isFile);
@@ -1472,7 +1477,7 @@ export function createBaseTab({ state, baseSession, $, api, attachTranslationPai
                 const query = reuseSearch.value.trim().toLowerCase();
                 const shownModels = query === "" ? modelNames : modelNames.filter((name) => name.toLowerCase().includes(query));
                 fill(reuseSelect, shownModels, slot.reuse ?? "", "— выберите модель —");
-                fill(fileSelect, pendingModels, isFile ? slot.file : "", "— загрузите или выберите FBX —");
+                fill(fileSelect, modelFiles, isFile ? slot.file : "", "— загрузите или выберите FBX —");
 
                 const isBaseGame = !isFile && Object.hasOwn(meta().meta?.baseModelDefs ?? {}, slot.reuse ?? "");
                 const isOwnBlock = !isFile && /^IgstrelBase_/.test(slot.reuse ?? "");
@@ -1573,6 +1578,7 @@ export function createBaseTab({ state, baseSession, $, api, attachTranslationPai
                     slot.reuse = "";
                 }
                 markDirty();
+                syncMirrorSibling(slotName);
                 refreshAll();
             });
             reuseSearch.addEventListener("input", refresh);

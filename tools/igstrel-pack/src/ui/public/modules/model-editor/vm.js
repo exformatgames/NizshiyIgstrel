@@ -164,6 +164,14 @@ export function modelSignature(model) {
     return JSON.stringify(model ?? null);
 }
 
+/**
+ * True when a model slot uses a new FBX file source, even before a file is
+ * chosen (`file: ""`). A slot without `file` is a `reuse` slot.
+ */
+export function isModelSlotFileMode(slot) {
+    return isPlainObject(slot) && typeof slot.file === "string";
+}
+
 function canonicalSlotSpec(slot) {
     if (!isPlainObject(slot)) return null;
     const spec = {};
