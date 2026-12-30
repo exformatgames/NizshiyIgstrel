@@ -1,0 +1,20 @@
+/* Nizshiy: Igstrel - 3D models for base items. Edited by igstrel-pack base editor. */
+module NizshiyIgstrel
+{
+    imports
+    {
+        Base
+    }
+
+    model IgstrelBase_IgstrelMk2
+    {
+        mesh = NizshiyIgstrel/igstrel_base_rifle,
+        texture = NizshiyIgstrel/igstrel_rifle_base,
+        scale = 1,
+        attachment world
+        {
+            offset = 0.02 0.13 0,
+            rotate = 180 0 180,
+        }
+    }
+}

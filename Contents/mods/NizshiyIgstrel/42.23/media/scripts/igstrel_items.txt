@@ -152,7 +152,7 @@ module NizshiyIgstrel
         TwoHandWeapon = true,
         UseEndurance = false,
         WeaponReloadType = boltaction,
-        WeaponSprite = AssaultRifle,
+        WeaponSprite = NizshiyIgstrel.IgstrelBase_IgstrelMk2,
         Tags = base:hasmetal;base:firearm,
         SwingSound = M16Shoot,
         InsertAmmoSound = M16InsertAmmo,
@@ -172,6 +172,8 @@ module NizshiyIgstrel
         ShellFallSound = M16CartridgeFall,
         AttachSound = M16Attach,
         DetachSound = M16Detach,
+        StaticModel = IgstrelBase_IgstrelMk2,
+        WorldStaticModel = IgstrelBase_IgstrelMk2,
     }
 
     /**************************** Магазины (плейсхолдеры, WeaponPart) ****************************/
