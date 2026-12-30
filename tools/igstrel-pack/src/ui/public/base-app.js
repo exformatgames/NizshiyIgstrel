@@ -1259,6 +1259,13 @@ export function createBaseTab({ state, $, api, attachTranslationPair, setFatal }
             if (!m || typeof m.file === "string") return null;
             const baseGameDefs = meta().meta?.baseModelDefs ?? {};
             const baseScriptDefs = meta().meta?.baseScriptModelDefs ?? {};
+            // Prefer the block parsed from the current base state: meta snapshots
+            // can lag behind a save until the page is reloaded.
+            const findScriptDef = (name) => {
+                const fresh = (base.data.modelScript ?? []).find((block) => block.name === name);
+                if (fresh) return fresh;
+                return Object.hasOwn(baseScriptDefs, name) ? baseScriptDefs[name] : null;
+            };
             if (Object.hasOwn(baseGameDefs, m.reuse ?? "")) {
                 const [, texture, scale, attachments] = baseGameDefs[m.reuse];
                 return {
@@ -1268,13 +1275,15 @@ export function createBaseTab({ state, $, api, attachTranslationPair, setFatal }
                 };
             }
             const ownBlockName = `IgstrelBase_${entry.scriptName ?? entry.key}`;
-            if (m.reuse === ownBlockName && Object.hasOwn(baseScriptDefs, ownBlockName)) {
-                const ownDef = baseScriptDefs[ownBlockName];
-                return {
-                    texture: ownDef.texture ?? null,
-                    scale: ownDef.scale ?? null,
-                    attachments: normalizeAttachmentMap(ownDef.attachments),
-                };
+            if (m.reuse === ownBlockName) {
+                const ownDef = findScriptDef(ownBlockName);
+                if (ownDef) {
+                    return {
+                        texture: ownDef.texture ?? null,
+                        scale: ownDef.scale ?? null,
+                        attachments: normalizeAttachmentMap(ownDef.attachments),
+                    };
+                }
             }
             return null;
         };
@@ -2556,6 +2565,7 @@ export function createBaseTab({ state, $, api, attachTranslationPair, setFatal }
                 return;
             }
             state.baseState.base = payload.base;
+            if (payload.meta) Object.assign(meta().meta, payload.meta);
             state.baseState.issues = payload.issues ?? [];
             weaponSpriteSync.clear();
             updatePendingMeta(payload.pendingMeta);

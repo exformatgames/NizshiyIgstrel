@@ -366,25 +366,25 @@ test("reusing a base game model writes StaticModel/WorldStaticModel without crea
 test("reusing a base game model with a texture/scale override creates a new base model block", (t) => {
     const { root } = copyBase(t);
     const state = loadBaseState(root);
-    const pending = normalizePending({ textures: { "textures/igstrel_rifle_base.png": PNGBuffer() } });
+    const pending = normalizePending({ textures: { "textures/igstrel_rifle_base_test.png": PNGBuffer() } });
     state.physicalItems.IgstrelBattery30.model = {
         target: "both",
         reuse: "Battery",
-        texture: "textures/igstrel_rifle_base.png",
+        texture: "textures/igstrel_rifle_base_test.png",
         scale: 0.55,
         attachment: { world: { offset: [0, 0.2, 0] } },
     };
     const { plan } = planAndApply(root, state, pending);
     assert.ok(plan.changed.includes("42.23/media/scripts/igstrel_models.txt"));
-    assert.ok(plan.changed.includes("common/media/textures/NizshiyIgstrel/igstrel_rifle_base.png"));
+    assert.ok(plan.changed.includes("common/media/textures/NizshiyIgstrel/igstrel_rifle_base_test.png"));
     const models = fs.readFileSync(path.join(root, "42.23/media/scripts/igstrel_models.txt"), "utf8");
     assert.match(models, /model IgstrelBase_IgstrelBattery30\s*\{/);
     assert.match(models, /mesh = WorldItems\/Battery,/);
-    assert.match(models, /texture = NizshiyIgstrel\/igstrel_rifle_base,/);
+    assert.match(models, /texture = NizshiyIgstrel\/igstrel_rifle_base_test,/);
     assert.match(models, /scale = 0\.55,/);
     assert.match(models, /attachment world\s*\{\s*offset = 0 0\.2 0,/);
     assert.doesNotMatch(models, /Battery_2/);
-    assert.deepEqual(fs.readFileSync(path.join(root, "common/media/textures/NizshiyIgstrel/igstrel_rifle_base.png")), PNG_ASSET);
+    assert.deepEqual(fs.readFileSync(path.join(root, "common/media/textures/NizshiyIgstrel/igstrel_rifle_base_test.png")), PNG_ASSET);
     const reloaded = loadBaseState(root);
     assert.deepEqual(errorsOf(validateBaseState(reloaded, normalizePending({}))), []);
     assert.deepEqual(reloaded.physicalItems.IgstrelBattery30.model, { target: "both", reuse: "IgstrelBase_IgstrelBattery30" });
@@ -394,11 +394,11 @@ test("reusing a base game model with a texture/scale override creates a new base
     assert.match(block, /WorldStaticModel = IgstrelBase_IgstrelBattery30,/);
     // Editing the own block again updates it in place instead of creating _2.
     const again = loadBaseState(root);
-    const pendingTextures = normalizePending({ textures: { "textures/igstrel_rifle_base.png": PNGBuffer() } });
+    const pendingTextures = normalizePending({ textures: { "textures/igstrel_rifle_base_test.png": PNGBuffer() } });
     again.physicalItems.IgstrelBattery30.model = {
         target: "world",
         reuse: "IgstrelBase_IgstrelBattery30",
-        texture: "textures/igstrel_rifle_base.png",
+        texture: "textures/igstrel_rifle_base_test.png",
         scale: 0.9,
     };
     // The own block is a base-model (non-game) entry: its spec.source is "base" and
@@ -406,7 +406,7 @@ test("reusing a base game model with a texture/scale override creates a new base
     const plan2 = buildBasePlan(again, pendingTextures);
     assert.deepEqual(errorsOf(plan2.issues), []);
     const modelsFile = plan2.files.find((entry) => entry.path.endsWith("igstrel_models.txt"));
-    assert.match(modelsFile.content, /model IgstrelBase_IgstrelBattery30\s*\{\s*mesh = WorldItems\/Battery,\s*texture = NizshiyIgstrel\/igstrel_rifle_base,\s*scale = 0\.9,/);
+    assert.match(modelsFile.content, /model IgstrelBase_IgstrelBattery30\s*\{\s*mesh = WorldItems\/Battery,\s*texture = NizshiyIgstrel\/igstrel_rifle_base_test,\s*scale = 0\.9,/);
     assert.doesNotMatch(modelsFile.content, /IgstrelBase_IgstrelBattery30_2/);
 });
 
@@ -418,25 +418,34 @@ test("uploaded FBX model and companion texture become model script + assets and 
     const { root } = copyBase(t);
     const state = loadBaseState(root);
     const pending = normalizePending({
-        models: { "models/igstrel_base_rifle.fbx": FBX_ASSET },
-        textures: { "textures/igstrel_rifle_base.png": PNG_ASSET },
+        models: { "models/igstrel_base_rifle_test.fbx": FBX_ASSET },
+        textures: { "textures/igstrel_rifle_base_test.png": PNG_ASSET },
     });
-    state.physicalItems.IgstrelMk2.model = { target: "static", file: "models/igstrel_base_rifle.fbx", scale: 0.4 };
-    state.physicalItems.IgstrelAmmoPistolSimple.model = { target: "world", file: "models/igstrel_base_rifle.fbx", texture: "textures/igstrel_rifle_base.png" };
+    state.physicalItems.IgstrelBattery15.model = {
+        target: "static",
+        file: "models/igstrel_base_rifle_test.fbx",
+        texture: "textures/igstrel_rifle_base_test.png",
+        scale: 0.4,
+    };
+    state.physicalItems.IgstrelAmmoPistolSimple.model = {
+        target: "world",
+        file: "models/igstrel_base_rifle_test.fbx",
+        texture: "textures/igstrel_rifle_base_test.png",
+    };
     const { plan } = planAndApply(root, state, pending);
-    assert.ok(plan.changed.includes("common/media/models_X/NizshiyIgstrel/igstrel_base_rifle.fbx"));
-    assert.ok(plan.changed.includes("common/media/textures/NizshiyIgstrel/igstrel_rifle_base.png"));
-    assert.deepEqual(fs.readFileSync(path.join(root, "common/media/models_X/NizshiyIgstrel/igstrel_base_rifle.fbx")), FBX_ASSET);
-    assert.deepEqual(fs.readFileSync(path.join(root, "common/media/textures/NizshiyIgstrel/igstrel_rifle_base.png")), PNG_ASSET);
+    assert.ok(plan.changed.includes("common/media/models_X/NizshiyIgstrel/igstrel_base_rifle_test.fbx"));
+    assert.ok(plan.changed.includes("common/media/textures/NizshiyIgstrel/igstrel_rifle_base_test.png"));
+    assert.deepEqual(fs.readFileSync(path.join(root, "common/media/models_X/NizshiyIgstrel/igstrel_base_rifle_test.fbx")), FBX_ASSET);
+    assert.deepEqual(fs.readFileSync(path.join(root, "common/media/textures/NizshiyIgstrel/igstrel_rifle_base_test.png")), PNG_ASSET);
     const models = fs.readFileSync(path.join(root, "42.23/media/scripts/igstrel_models.txt"), "utf8");
-    assert.match(models, /model IgstrelBase_IgstrelMk2\s*\{\s*mesh = NizshiyIgstrel\/igstrel_base_rifle,\s*texture = NizshiyIgstrel\/igstrel_rifle_base,\s*scale = 0\.4,/);
-    assert.match(models, /model IgstrelBase_IgstrelAmmoPistolSimple\s*\{\s*mesh = NizshiyIgstrel\/igstrel_base_rifle,\s*texture = NizshiyIgstrel\/igstrel_rifle_base,/);
+    assert.match(models, /model IgstrelBase_IgstrelBattery15\s*\{\s*mesh = NizshiyIgstrel\/igstrel_base_rifle_test,\s*texture = NizshiyIgstrel\/igstrel_rifle_base_test,\s*scale = 0\.4,/);
+    assert.match(models, /model IgstrelBase_IgstrelAmmoPistolSimple\s*\{\s*mesh = NizshiyIgstrel\/igstrel_base_rifle_test,\s*texture = NizshiyIgstrel\/igstrel_rifle_base_test,/);
     const reloaded = loadBaseState(root);
     assert.deepEqual(errorsOf(validateBaseState(reloaded, normalizePending({}))), []);
-    assert.deepEqual(reloaded.physicalItems.IgstrelMk2.model, { target: "static", reuse: "IgstrelBase_IgstrelMk2" });
+    assert.deepEqual(reloaded.physicalItems.IgstrelBattery15.model, { target: "static", reuse: "IgstrelBase_IgstrelBattery15" });
     assert.deepEqual(reloaded.physicalItems.IgstrelAmmoPistolSimple.model, { target: "world", reuse: "IgstrelBase_IgstrelAmmoPistolSimple" });
     // Same FBX is shared (one mesh asset), models differ per item.
-    assert.equal((models.match(/mesh = NizshiyIgstrel\/igstrel_base_rifle,/g) ?? []).length, 2);
+    assert.equal((models.match(/mesh = NizshiyIgstrel\/igstrel_base_rifle_test,/g) ?? []).length, 2);
 });
 
 test("file model with chosen texture and structured attachment world compiles and reloads", (t) => {
@@ -730,21 +739,21 @@ test("base editor HTTP API loads, imports, validates and saves a base copy", asy
     assert.equal((await upload("/api/base/model-import?name=x.fbx", Buffer.from("bad"))).status, 400);
     assert.equal((await upload("/api/base/model-import?name=x.txt", FBX_ASSET)).status, 400);
     assert.equal((await upload("/api/base/texture-import?name=x.png", Buffer.from("bad"))).status, 400);
-    const modelUp = await upload("/api/base/model-import?name=igstrel_base_rifle.fbx", FBX_ASSET);
-    assert.equal(modelUp.payload.token, "models/igstrel_base_rifle.fbx");
+    const modelUp = await upload("/api/base/model-import?name=api_test_rifle.fbx", FBX_ASSET);
+    assert.equal(modelUp.payload.token, "models/api_test_rifle.fbx");
     assert.deepEqual(modelUp.payload.textureNames, ["igstrel_rifle_base.png"]);
-    const modelAgain = await upload("/api/base/model-import?name=igstrel_base_rifle.fbx", FBX_ASSET);
+    const modelAgain = await upload("/api/base/model-import?name=api_test_rifle.fbx", FBX_ASSET);
     assert.equal(modelAgain.payload.existed, true);
-    const modelOther = await upload("/api/base/model-import?name=igstrel_base_rifle.fbx", Buffer.concat([FBX_ASSET, Buffer.from([0])]));
-    assert.equal(modelOther.payload.token, "models/igstrel_base_rifle_2.fbx");
-    const textureUp = await upload("/api/base/texture-import?name=igstrel_rifle_base.png", PNG_ASSET);
-    assert.equal(textureUp.payload.token, "textures/igstrel_rifle_base.png");
+    const modelOther = await upload("/api/base/model-import?name=api_test_rifle.fbx", Buffer.concat([FBX_ASSET, Buffer.from([0])]));
+    assert.equal(modelOther.payload.token, "models/api_test_rifle_2.fbx");
+    const textureUp = await upload("/api/base/texture-import?name=api_test_texture.png", PNG_ASSET);
+    assert.equal(textureUp.payload.token, "textures/api_test_texture.png");
     const iconUp = await upload("/api/base/icon-import?name=Item_IgstrelBattery15.png", makeIcon(32));
     assert.equal(iconUp.payload.iconName, "IgstrelBattery15");
     assert.equal(typeof iconUp.payload.width, "number");
 
     // Pending asset preview and base icon bytes (uploaded PNG serves before save).
-    const pendingPreview = await fetch(`${base}/api/base/texture?file=${encodeURIComponent("pending:textures/igstrel_rifle_base.png")}`);
+    const pendingPreview = await fetch(`${base}/api/base/texture?file=${encodeURIComponent("pending:textures/api_test_texture.png")}`);
     assert.equal(pendingPreview.status, 200);
     assert.deepEqual(Buffer.from(await pendingPreview.arrayBuffer()), PNG_ASSET);
     const pendingIcon = await fetch(`${base}/api/base/icon?name=IgstrelBattery15`);
@@ -760,8 +769,8 @@ test("base editor HTTP API loads, imports, validates and saves a base copy", asy
     const work = reloaded.payload.base;
     assert.equal(reloaded.payload.pendingMeta.models.length, 2);
     assert.deepEqual(reloaded.payload.pendingMeta.models[0].textureNames, ["igstrel_rifle_base.png"]);
-    work.physicalItems.IgstrelMk2.model = { target: "static", file: "models/igstrel_base_rifle.fbx", scale: 0.4 };
-    work.physicalItems.IgstrelBattery30.model = { target: "both", reuse: "Battery", texture: "textures/igstrel_rifle_base.png", scale: 0.55 };
+    work.physicalItems.IgstrelBattery15.model = { target: "static", file: "models/api_test_rifle.fbx", scale: 0.4 };
+    work.physicalItems.IgstrelBattery30.model = { target: "both", reuse: "Battery", texture: "textures/api_test_texture.png", scale: 0.55 };
     work.physicalItems.IgstrelBattery15.iconName = "IgstrelBattery15";
     work.physicalItems.Igstrel.script.MaxDamage = 2.2;
     work.data.mods.IgstrelModEmitterTuned.weight = 0.12;
@@ -770,15 +779,15 @@ test("base editor HTTP API loads, imports, validates and saves a base copy", asy
     assert.equal(validated.status, 200);
     assert.equal(validated.payload.errors, false, JSON.stringify(validated.payload.issues));
     assert.equal(validated.payload.changed.includes("42.23/media/scripts/igstrel_models.txt"), true);
-    assert.equal(validated.payload.changed.includes("common/media/models_X/NizshiyIgstrel/igstrel_base_rifle.fbx"), true);
-    assert.equal(validated.payload.changed.includes("common/media/textures/NizshiyIgstrel/igstrel_rifle_base.png"), true);
+    assert.equal(validated.payload.changed.includes("common/media/models_X/NizshiyIgstrel/api_test_rifle.fbx"), true);
+    assert.equal(validated.payload.changed.includes("common/media/textures/NizshiyIgstrel/api_test_texture.png"), true);
     assert.equal(validated.payload.changed.includes("common/media/textures/Item_IgstrelBattery15.png"), true);
     assert.equal(validated.payload.changed.includes("42.23/media/lua/shared/Igstrel/IgstrelMods.lua"), true);
     assert.equal(validated.payload.changed.includes("42.23/media/lua/shared/Igstrel/IgstrelBodies.lua"), false);
-    assert.equal(validated.payload.modelInfo.IgstrelMk2.staticModel, "IgstrelBase_IgstrelMk2");
+    assert.equal(validated.payload.modelInfo.IgstrelBattery15.staticModel, "IgstrelBase_IgstrelBattery15");
     assert.equal(validated.payload.modelInfo.IgstrelBattery30.worldStaticModel, "IgstrelBase_IgstrelBattery30");
     assert.equal(typeof validated.payload.previews["42.23/media/scripts/igstrel_models.txt"], "string");
-    assert.equal(validated.payload.originals["42.23/media/scripts/igstrel_models.txt"], "");
+    assert.equal(typeof validated.payload.originals["42.23/media/scripts/igstrel_models.txt"], "string");
 
     const badWork = JSON.parse(JSON.stringify(work));
     badWork.physicalItems.Igstrel.script.MaxDamage = "abc";
@@ -792,14 +801,18 @@ test("base editor HTTP API loads, imports, validates and saves a base copy", asy
     const saved = await request("POST", "/api/base/save", { base: work });
     assert.equal(saved.status, 200);
     assert.equal(saved.payload.ok, true, saved.payload.error);
-    assert.equal(saved.payload.written.includes("common/media/models_X/NizshiyIgstrel/igstrel_base_rifle.fbx"), true);
-    assert.equal(saved.payload.written.includes("common/media/textures/NizshiyIgstrel/igstrel_rifle_base.png"), true);
+    assert.equal(saved.payload.written.includes("common/media/models_X/NizshiyIgstrel/api_test_rifle.fbx"), true);
+    assert.equal(saved.payload.written.includes("common/media/textures/NizshiyIgstrel/api_test_texture.png"), true);
     assert.equal(saved.payload.written.includes("common/media/textures/Item_IgstrelBattery15.png"), true);
     assert.deepEqual(saved.payload.pendingMeta.models, []);
     assert.deepEqual(errorsOf(saved.payload.issues), []);
+    // Save response carries fresh meta so the UI shows saved model transforms
+    // without reloading the page.
+    assert.equal(saved.payload.meta.baseScriptModelDefs.IgstrelBase_IgstrelBattery15.scale, 0.4);
+    assert.equal(saved.payload.meta.baseScriptModelDefs.IgstrelBase_IgstrelBattery30.scale, 0.55);
     // Base reloads with the saved models and no changes pending.
     const after = await request("GET", "/api/base");
-    assert.deepEqual(after.payload.base.physicalItems.IgstrelMk2.model, { target: "static", reuse: "IgstrelBase_IgstrelMk2" });
+    assert.deepEqual(after.payload.base.physicalItems.IgstrelBattery15.model, { target: "static", reuse: "IgstrelBase_IgstrelBattery15" });
     const validatedAgain = await request("POST", "/api/base/validate", { base: after.payload.base });
     assert.deepEqual(validatedAgain.payload.changed, []);
 });

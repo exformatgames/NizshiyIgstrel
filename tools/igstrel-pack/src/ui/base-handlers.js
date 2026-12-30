@@ -456,6 +456,7 @@ export function createBaseHandlers(options = {}) {
                 written: applied.written,
                 removed: plan.removed,
                 base: slimReloaded,
+                meta: { baseScriptModelDefs: baseScriptModelDefs(reloaded) },
                 issues: issues.map((entry) => ({ ...entry, text: entry.message })),
                 pendingMeta: pendingMeta(),
                 modelFiles: listSubdir(dir, BASE_MODEL_DIRS.models, ".fbx", "models"),
