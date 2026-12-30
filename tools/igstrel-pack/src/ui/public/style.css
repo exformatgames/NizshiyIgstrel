@@ -700,6 +700,11 @@ code, pre { font-family: var(--mono); }
 .model-axis input { width: 100%; }
 .model-error { font-size: 12px; color: var(--danger); }
 .model-file-hint { overflow-wrap: anywhere; }
+.model-section-header { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
+.model-section-title { font-size: 13px; font-weight: 700; color: #111827; }
+.model-section-controls { display: flex; flex-direction: column; gap: 6px; }
+.model-attachment-row { display: flex; flex-direction: column; gap: 4px; padding: 4px 0; }
+.model-section-off { opacity: 0.6; }
 
 /* Tabs + base editor */
 .tabs { display: flex; gap: 4px; margin-left: 6px; }

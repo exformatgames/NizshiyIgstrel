@@ -7,8 +7,8 @@
 import {
     normalizeAttachmentMap,
     normalizeAttachmentSpec,
-    readWorldAttachment,
-    updateWorldAttachment,
+    readAttachmentVectors,
+    updateAttachmentVectors,
 } from "./attachment-utils.js";
 
 export function createBaseTab({ state, $, api, attachTranslationPair, setFatal }) {
@@ -1018,12 +1018,25 @@ export function createBaseTab({ state, $, api, attachTranslationPair, setFatal }
         return `${baseName}${counter}`;
     }
 
+    function modelSlotResolvedText(slotName, resolved) {
+        const fieldName = slotName === "static" ? "StaticModel" : "WorldStaticModel";
+        const slotInfo = resolved?.[slotName] ?? null;
+        if (!slotInfo?.blockName) return "";
+        const parts = [`${fieldName} = ${slotInfo.blockName}`];
+        if (slotInfo.createBlock) parts.push("новая модель");
+        if (slotInfo.updatedBlock) parts.push("блок обновлён");
+        if (slotInfo.sharedBlock) parts.push("общий блок");
+        const block = (bstate().base.modelPlans?.blocks ?? []).find((entryBlock) => entryBlock.name === slotInfo.blockName);
+        if (block) parts.push(`mesh ${block.mesh}${block.texture ? `, texture ${block.texture}` : ""}`);
+        if (slotName === "static" && resolved?.weaponSprite) parts.push(`WeaponSprite = ${resolved.weaponSprite}`);
+        return `Итог: ${parts.join(" · ")}`;
+    }
+
     function renderModelBlock(container, entry) {
         if (!["weapon", "mod", "body", "magazine", "battery", "ammo", "station", "carrier"].includes(entry.kind)) return;
         const base = bstate().base;
         const options = meta().options ?? {};
         const path = `${itemPath(entry)}.model`;
-        const resolved = base.modelInfo?.[entry.key] ?? null;
         const group = document.createElement("div");
         group.className = "span2 localized-group model-editor";
         group.dataset.fieldKey = path;
@@ -1032,7 +1045,7 @@ export function createBaseTab({ state, $, api, attachTranslationPair, setFatal }
         caption.textContent = "3D-модель";
         const hint = document.createElement("span");
         hint.className = "field-hint";
-        hint.textContent = " Необязательно. reuse — модель base game или базы; «Другая текстура / scale / attachment» создаёт модель IgstrelBase_<ScriptName> на том же mesh; FBX сохраняется в common/media/models_X/NizshiyIgstrel/. Для FBX и своей модели доступны выбор PNG-текстуры, scale и attachment world (offset/rotate). Для оружия WeaponSprite синхронизируется с моделью автоматически.";
+        hint.textContent = " Необязательно. Модель в руках (StaticModel) и модель на поверхности (WorldStaticModel) настраиваются отдельно: источник (reuse модели base game/базы или новый FBX), текстура, scale и attachment. Поля доступны всегда — переопределение любой модели создаёт блок IgstrelBase_<ScriptName> на том же mesh (для отдельной модели поверхности — IgstrelBase_<ScriptName>_World). FBX сохраняется в common/media/models_X/NizshiyIgstrel/. Для оружия WeaponSprite синхронизируется с моделью в руках.";
         caption.append(hint);
         group.append(caption);
 
@@ -1050,102 +1063,101 @@ export function createBaseTab({ state, $, api, attachTranslationPair, setFatal }
         const errorBox = document.createElement("div");
         errorBox.className = "model-error hidden";
         group.append(errorBox);
-        const resolvedInfo = document.createElement("span");
-        resolvedInfo.className = "field-hint model-resolved";
-        group.append(resolvedInfo);
 
         const showError = (message) => {
             errorBox.textContent = message ?? "";
             errorBox.classList.toggle("hidden", !message);
         };
-        const currentModel = () => (entry.model && typeof entry.model === "object" ? entry.model : null);
 
-        // --- source mode ---
-        const modeRow = document.createElement("div");
-        modeRow.className = "model-row";
-        const modeLabel = document.createElement("span");
-        modeLabel.className = "model-label";
-        modeLabel.textContent = "Источник модели";
-        const modeSelect = document.createElement("select");
-        for (const [value, text] of [["reuse", "Reuse: существующая модель base game или базы"], ["file", "Новый FBX (models_X/NizshiyIgstrel)"]]) {
-            const option = document.createElement("option");
-            option.value = value;
-            option.textContent = text;
-            modeSelect.append(option);
-        }
-        modeRow.append(modeLabel, modeSelect);
-        body.append(modeRow);
+        const cloneSlot = (slot) => (slot && typeof slot === "object" ? JSON.parse(JSON.stringify(slot)) : null);
+        const currentModel = () => (entry.model && typeof entry.model === "object" && !Array.isArray(entry.model) ? entry.model : null);
+        const migrateLegacyModel = () => {
+            const m = currentModel();
+            if (!m || Object.hasOwn(m, "static") || Object.hasOwn(m, "world")) return m;
+            const target = ["static", "world", "both"].includes(m.target) ? m.target : "both";
+            const makeSlot = (overrides = {}) => {
+                const slot = {};
+                for (const key of ["reuse", "file", "texture", "scale", "attachment"]) {
+                    if (overrides[key] !== undefined) slot[key] = overrides[key];
+                    else if (m[key] !== undefined) slot[key] = m[key];
+                }
+                if (slot.attachment) slot.attachment = normalizeAttachmentMap(slot.attachment);
+                return slot;
+            };
+            const worldOverride = typeof m.worldReuse === "string" && m.worldReuse !== ""
+                ? m.worldReuse
+                : (typeof m.reuseWorld === "string" && m.reuseWorld !== "" ? m.reuseWorld : null);
+            const next = { static: null, world: null };
+            if (target === "static" || target === "both") next.static = makeSlot();
+            if (target === "world" || target === "both") {
+                next.world = worldOverride
+                    ? makeSlot({ reuse: worldOverride, file: undefined })
+                    : makeSlot();
+                if (worldOverride) delete next.world.file;
+            }
+            entry.model = next;
+            return next;
+        };
+        migrateLegacyModel();
+        const initialModel = currentModel();
+        let mirror = Boolean(initialModel?.static && initialModel?.world
+            && JSON.stringify(initialModel.static) === JSON.stringify(initialModel.world));
+        if (mirror) initialModel.world = initialModel.static;
 
-        // --- reuse ---
-        const reuseControls = document.createElement("div");
-        reuseControls.className = "model-row";
-        const reuseLabel = document.createElement("span");
-        reuseLabel.className = "model-label";
-        reuseLabel.textContent = "Модель (reuse) — base game или база";
-        const reuseRow = document.createElement("div");
-        reuseRow.className = "row model-file-row";
-        const reuseSelect = document.createElement("select");
-        const reuseSearch = document.createElement("input");
-        reuseSearch.type = "search";
-        reuseSearch.placeholder = "поиск модели…";
-        reuseRow.append(reuseSelect, reuseSearch);
-        const reuseHint = document.createElement("span");
-        reuseHint.className = "field-hint";
-        reuseControls.append(reuseLabel, reuseRow, reuseHint);
-        body.append(reuseControls);
+        const getSlot = (slotName) => {
+            const m = currentModel();
+            const slot = m?.[slotName];
+            return slot && typeof slot === "object" && !Array.isArray(slot) ? slot : null;
+        };
 
-        // --- texture / scale / attachment (also available for a new FBX) ---
-        const overrideBox = document.createElement("div");
-        overrideBox.className = "model-row model-overrides";
-        const overrideLabel = document.createElement("label");
-        overrideLabel.className = "checkbox";
-        const overrideToggle = document.createElement("input");
-        overrideToggle.type = "checkbox";
-        overrideLabel.append(overrideToggle, document.createTextNode(" Другая текстура / scale / attachment (новая модель на основе mesh этой)"));
-        const overrideHint = document.createElement("span");
-        overrideHint.className = "field-hint";
+        const optionsWithPending = () => {
+            const pendingMeta = meta().pendingMeta ?? { models: [], textures: [], icons: [] };
+            const modelNames = [...(options.baseModels ?? []), ...(base.data.modelScript ?? []).map((m) => m.name)];
+            const pendingModels = (pendingMeta.models ?? []).map((m) => m.token);
+            const textureFiles = [...new Set([
+                ...(options.textureFiles ?? []).map((f) => f.file),
+                ...(pendingMeta.textures ?? []).map((t) => t.token),
+            ])];
+            const pendingTextureTokens = new Set((pendingMeta.textures ?? []).map((t) => t.token));
+            const modelTextureHints = {};
+            for (const file of options.modelFiles ?? []) modelTextureHints[file.file] = file.textureNames ?? [];
+            for (const model of pendingMeta.models ?? []) modelTextureHints[model.token] = model.textureNames ?? [];
+            return { modelNames, pendingModels, textureFiles, pendingTextureTokens, modelTextureHints };
+        };
 
-        // Texture chooser (visible for file models and enabled overrides).
-        const textureGroup = document.createElement("div");
-        textureGroup.className = "model-sub";
-        const textureLabel = document.createElement("span");
-        textureLabel.className = "model-label";
-        textureLabel.textContent = "Текстура (PNG)";
-        const textureRow = document.createElement("div");
-        textureRow.className = "row model-texture-row";
-        const textureSelect = document.createElement("select");
-        const uploadTextureButton = document.createElement("button");
-        uploadTextureButton.type = "button";
-        uploadTextureButton.textContent = "Загрузить PNG…";
-        const uploadTextureInput = document.createElement("input");
-        uploadTextureInput.type = "file";
-        uploadTextureInput.accept = ".png,image/png";
-        uploadTextureInput.className = "hidden";
-        textureRow.append(textureSelect, uploadTextureButton, uploadTextureInput);
-        const texturePreview = document.createElement("img");
-        texturePreview.className = "texture-preview hidden";
-        texturePreview.alt = "";
-        const textureHint = document.createElement("span");
-        textureHint.className = "field-hint";
-        textureHint.textContent = "Пусто — текстура из FBX/исходной модели (если доступна) или материалы FBX; выбранный PNG сохраняется в common/media/textures/NizshiyIgstrel/.";
-        textureGroup.append(textureLabel, textureRow, texturePreview, textureHint);
+        const resolveSourceDef = (slot) => {
+            if (!slot || typeof slot.file === "string") return null;
+            const name = slot.reuse;
+            if (typeof name !== "string" || name === "") return null;
+            const baseGameDefs = meta().meta?.baseModelDefs ?? {};
+            if (Object.hasOwn(baseGameDefs, name)) {
+                const [, texture, scale, attachments] = baseGameDefs[name];
+                return {
+                    texture: texture || null,
+                    scale: scale || null,
+                    attachments: normalizeAttachmentMap(attachments),
+                };
+            }
+            const fresh = (base.data.modelScript ?? []).find((block) => block.name === name);
+            const scriptDef = fresh ?? meta().meta?.baseScriptModelDefs?.[name] ?? null;
+            if (scriptDef) {
+                return {
+                    texture: scriptDef.texture ?? null,
+                    scale: scriptDef.scale ?? null,
+                    attachments: normalizeAttachmentMap(scriptDef.attachments),
+                };
+            }
+            return null;
+        };
 
-        // Scale.
-        const scaleGroup = document.createElement("div");
-        scaleGroup.className = "model-sub";
-        const scaleLabel = document.createElement("span");
-        scaleLabel.className = "model-label";
-        scaleLabel.textContent = "Масштаб (scale)";
-        const scaleInput = numberInput(undefined, { min: 0.0001, step: 0.01 });
-        scaleInput.placeholder = "например 0.4 (пусто — как в исходной модели)";
-        scaleGroup.append(scaleLabel, scaleInput);
+        const effectiveAttachmentsFor = (slot) => {
+            const merged = { ...(resolveSourceDef(slot)?.attachments ?? {}) };
+            if (slot?.attachment && typeof slot.attachment === "object" && !Array.isArray(slot.attachment)) {
+                Object.assign(merged, normalizeAttachmentMap(slot.attachment));
+            }
+            return merged;
+        };
 
-        // Structured attachment world (offset/rotate) + raw JSON for the rest.
-        const attachmentGroup = document.createElement("div");
-        attachmentGroup.className = "model-sub";
-        const attachmentLabel = document.createElement("span");
-        attachmentLabel.className = "model-label";
-        attachmentLabel.textContent = "attachment world (положение модели в мире)";
         const makeAxisRow = (captionText, inputs) => {
             const wrap = document.createElement("div");
             wrap.className = "model-vec";
@@ -1165,175 +1177,204 @@ export function createBaseTab({ state, $, api, attachTranslationPair, setFatal }
             wrap.append(caption, row);
             return wrap;
         };
-        const worldOffsetInputs = [0, 1, 2].map(() => numberInput(undefined, { step: 0.01 }));
-        const worldRotateInputs = [0, 1, 2].map(() => numberInput(undefined, { step: 0.01 }));
-        const worldOffsetRow = makeAxisRow("offset (offset = X Y Z)", worldOffsetInputs);
-        const worldRotateRow = makeAxisRow("rotate (rotate = X Y Z)", worldRotateInputs);
-        const attWorldHint = document.createElement("span");
-        attWorldHint.className = "field-hint";
-        attWorldHint.textContent = "Заполните все три координаты для offset/rotate; пустые поля не пишутся. Для M16/другого оружия на земле часто нужен rotate 180 0 180.";
-        const attInput = document.createElement("textarea");
-        attInput.rows = 2;
-        attInput.spellcheck = false;
-        attInput.placeholder = 'Дополнительно: attachment JSON, например {"world":{"offset":[0,0.1,0],"rotate":[180,0,180]}}';
-        const attJsonLabel = document.createElement("span");
-        attJsonLabel.className = "field-hint";
-        attJsonLabel.textContent = "attachment JSON (все крепления; синхронизируется с полями world)";
-        attachmentGroup.append(
-            attachmentLabel,
-            worldOffsetRow,
-            worldRotateRow,
-            attWorldHint,
-            attJsonLabel,
-            attInput,
-        );
 
-        overrideBox.append(overrideLabel, overrideHint, textureGroup, scaleGroup, attachmentGroup);
-        body.append(overrideBox);
-
-        // --- file (new FBX) ---
-        const fileControls = document.createElement("div");
-        fileControls.className = "model-row";
-        const fileLabel = document.createElement("span");
-        fileLabel.className = "model-label";
-        fileLabel.textContent = "FBX-файл";
-        const fileRow = document.createElement("div");
-        fileRow.className = "row model-file-row";
-        const fileSelect = document.createElement("select");
-        const uploadModelButton = document.createElement("button");
-        uploadModelButton.type = "button";
-        uploadModelButton.textContent = "Загрузить FBX…";
-        const uploadModelInput = document.createElement("input");
-        uploadModelInput.type = "file";
-        uploadModelInput.accept = ".fbx";
-        uploadModelInput.className = "hidden";
-        fileRow.append(fileSelect, uploadModelButton, uploadModelInput);
-        const fileHint = document.createElement("span");
-        fileHint.className = "field-hint model-file-hint";
-        fileControls.append(fileLabel, fileRow, fileHint);
-        body.append(fileControls);
-
-        // --- target ---
-        const targetRow = document.createElement("div");
-        targetRow.className = "model-row";
-        const targetLabel = document.createElement("span");
-        targetLabel.className = "model-label";
-        targetLabel.textContent = "Привязка модели";
-        const targetLine = document.createElement("div");
-        targetLine.className = "row";
-        const targetSelect = document.createElement("select");
-        for (const [value, text] of [["static", "StaticModel"], ["world", "WorldStaticModel"]]) {
-            const option = document.createElement("option");
-            option.value = value;
-            option.textContent = text;
-            targetSelect.append(option);
-        }
-        const bothLabel = document.createElement("label");
-        bothLabel.className = "checkbox";
-        const bothInput = document.createElement("input");
-        bothInput.type = "checkbox";
-        bothLabel.append(bothInput, document.createTextNode(" использовать для обоих (StaticModel + WorldStaticModel)"));
-        targetLine.append(targetSelect, bothLabel);
-        targetRow.append(targetLabel, targetLine);
-        body.append(targetRow);
-
-        const optionsWithPending = () => {
-            const pendingMeta = meta().pendingMeta ?? { models: [], textures: [], icons: [] };
-            const modelNames = [...(options.baseModels ?? []), ...(base.data.modelScript ?? []).map((m) => m.name)];
-            const pendingModels = (pendingMeta.models ?? []).map((m) => m.token);
-            const textureFiles = [...new Set([
-                ...(options.textureFiles ?? []).map((f) => f.file),
-                ...(pendingMeta.textures ?? []).map((t) => t.token),
-            ])];
-            const pendingTextureTokens = new Set((pendingMeta.textures ?? []).map((t) => t.token));
-            const modelTextureHints = {};
-            for (const file of options.modelFiles ?? []) modelTextureHints[file.file] = file.textureNames ?? [];
-            for (const model of pendingMeta.models ?? []) modelTextureHints[model.token] = model.textureNames ?? [];
-            return { modelNames, pendingModels, textureFiles, pendingTextureTokens, modelTextureHints };
+        const sections = {};
+        const refreshAll = () => {
+            const enabled = entry.model !== null && entry.model !== undefined;
+            enableInput.checked = enabled;
+            body.classList.toggle("hidden", !enabled);
+            if (!enabled) showError(null);
+            sections.static?.refresh();
+            sections.world?.refresh();
         };
-
-        let sourceDef = null;
-        let overrideEditing = null;
-
-        const resolveSourceDef = (m) => {
-            if (!m || typeof m.file === "string") return null;
-            const baseGameDefs = meta().meta?.baseModelDefs ?? {};
-            const baseScriptDefs = meta().meta?.baseScriptModelDefs ?? {};
-            // Prefer the block parsed from the current base state: meta snapshots
-            // can lag behind a save until the page is reloaded.
-            const findScriptDef = (name) => {
-                const fresh = (base.data.modelScript ?? []).find((block) => block.name === name);
-                if (fresh) return fresh;
-                return Object.hasOwn(baseScriptDefs, name) ? baseScriptDefs[name] : null;
-            };
-            if (Object.hasOwn(baseGameDefs, m.reuse ?? "")) {
-                const [, texture, scale, attachments] = baseGameDefs[m.reuse];
-                return {
-                    texture: texture || null,
-                    scale: scale || null,
-                    attachments: normalizeAttachmentMap(attachments),
-                };
-            }
-            const ownBlockName = `IgstrelBase_${entry.scriptName ?? entry.key}`;
-            if (m.reuse === ownBlockName) {
-                const ownDef = findScriptDef(ownBlockName);
-                if (ownDef) {
-                    return {
-                        texture: ownDef.texture ?? null,
-                        scale: ownDef.scale ?? null,
-                        attachments: normalizeAttachmentMap(ownDef.attachments),
-                    };
-                }
-            }
-            return null;
-        };
-
-        const effectiveAttachments = () => {
+        const syncMirrorSibling = (fromSlotName) => {
+            if (!mirror) return;
             const m = currentModel();
-            const merged = { ...(sourceDef?.attachments ?? {}) };
-            if (m?.attachment && typeof m.attachment === "object" && !Array.isArray(m.attachment)) {
-                Object.assign(merged, normalizeAttachmentMap(m.attachment));
-            }
-            return merged;
+            if (!m) return;
+            const otherName = fromSlotName === "static" ? "world" : "static";
+            if (!getSlot(otherName)) return;
+            m[otherName] = m[fromSlotName];
+            sections[otherName]?.syncValues();
         };
 
-        const setWorldInputs = (attachment) => {
-            const values = readWorldAttachment(attachment);
-            for (let i = 0; i < 3; i += 1) {
-                worldOffsetInputs[i].value = values.offset[i] === null ? "" : String(values.offset[i]);
-                worldRotateInputs[i].value = values.rotate[i] === null ? "" : String(values.rotate[i]);
-            }
-            for (const input of [...worldOffsetInputs, ...worldRotateInputs]) input.classList.remove("invalid");
-        };
+        function createSlotSection(slotName) {
+            const isHeld = slotName === "static";
+            const otherName = isHeld ? "world" : "static";
+            const fieldName = isHeld ? "StaticModel" : "WorldStaticModel";
+            const sectionEl = document.createElement("div");
+            sectionEl.className = "model-section model-row";
+            sectionEl.dataset.modelSlot = slotName;
 
-        const syncAttachmentTextarea = () => {
-            const merged = effectiveAttachments();
-            attInput.value = Object.keys(merged).length > 0 ? JSON.stringify(merged) : "";
-            attInput.classList.remove("invalid");
-        };
+            const header = document.createElement("div");
+            header.className = "model-section-header";
+            const title = document.createElement("span");
+            title.className = "model-section-title";
+            title.textContent = isHeld ? "В руках — StaticModel" : "На поверхности — WorldStaticModel";
+            const enableLabel = document.createElement("label");
+            enableLabel.className = "checkbox";
+            const slotEnable = document.createElement("input");
+            slotEnable.type = "checkbox";
+            enableLabel.append(slotEnable, document.createTextNode(" использовать"));
+            header.append(title, enableLabel);
 
-        const refresh = () => {
-            const m = currentModel();
-            body.classList.toggle("hidden", m === null);
-            enableInput.checked = m !== null;
-            if (m === null) {
-                sourceDef = null;
-                resolvedInfo.textContent = "";
-                return;
+            let mirrorLabel = null;
+            let mirrorInput = null;
+            if (!isHeld) {
+                mirrorLabel = document.createElement("label");
+                mirrorLabel.className = "checkbox";
+                mirrorInput = document.createElement("input");
+                mirrorInput.type = "checkbox";
+                mirrorLabel.append(mirrorInput, document.createTextNode(" та же модель и трансформация, что в руках"));
+                header.append(mirrorLabel);
             }
-            const { modelNames, pendingModels, textureFiles, pendingTextureTokens, modelTextureHints } = optionsWithPending();
-            const isFile = typeof m.file === "string";
-            modeSelect.value = isFile ? "file" : "reuse";
-            fileControls.classList.toggle("hidden", !isFile);
-            reuseControls.classList.toggle("hidden", isFile);
-            const baseGameDefs = meta().meta?.baseModelDefs ?? {};
-            const isBaseGame = !isFile && Object.hasOwn(baseGameDefs, m.reuse ?? "");
-            const ownBlockName = `IgstrelBase_${entry.scriptName ?? entry.key}`;
-            const isOwnBlock = !isFile && m.reuse === ownBlockName;
-            sourceDef = resolveSourceDef(m);
-            overrideBox.classList.toggle("hidden", !isFile && !m.reuse);
-            overrideLabel.classList.toggle("hidden", isFile);
-            overrideToggle.disabled = !isFile && !isBaseGame && !isOwnBlock;
+
+            const sectionHint = document.createElement("span");
+            sectionHint.className = "field-hint";
+            sectionHint.textContent = isHeld
+                ? "Модель, которую персонаж держит в руках (StaticModel). Положение хвата задают attachment Bip01_Prop1 / Bip01_Prop2; scale и текстура — ниже."
+                : "Модель предмета в мире / на поверхности (WorldStaticModel). Положение на земле задаёт attachment world; scale и текстура — ниже.";
+            const controls = document.createElement("div");
+            controls.className = "model-section-controls";
+
+            // --- source mode ---
+            const modeRow = document.createElement("div");
+            modeRow.className = "model-row";
+            const modeLabel = document.createElement("span");
+            modeLabel.className = "model-label";
+            modeLabel.textContent = "Источник модели";
+            const modeSelect = document.createElement("select");
+            for (const [value, text] of [["reuse", "Reuse: существующая модель base game или базы"], ["file", "Новый FBX (models_X/NizshiyIgstrel)"]]) {
+                const option = document.createElement("option");
+                option.value = value;
+                option.textContent = text;
+                modeSelect.append(option);
+            }
+            modeRow.append(modeLabel, modeSelect);
+            controls.append(modeRow);
+
+            // --- reuse ---
+            const reuseControls = document.createElement("div");
+            reuseControls.className = "model-row";
+            const reuseLabel = document.createElement("span");
+            reuseLabel.className = "model-label";
+            reuseLabel.textContent = "Модель (reuse) — base game или база";
+            const reuseRow = document.createElement("div");
+            reuseRow.className = "row model-file-row";
+            const reuseSelect = document.createElement("select");
+            const reuseSearch = document.createElement("input");
+            reuseSearch.type = "search";
+            reuseSearch.placeholder = "поиск модели…";
+            reuseRow.append(reuseSelect, reuseSearch);
+            const reuseHint = document.createElement("span");
+            reuseHint.className = "field-hint";
+            reuseControls.append(reuseLabel, reuseRow, reuseHint);
+            controls.append(reuseControls);
+
+            // --- file (new FBX) ---
+            const fileControls = document.createElement("div");
+            fileControls.className = "model-row";
+            const fileLabel = document.createElement("span");
+            fileLabel.className = "model-label";
+            fileLabel.textContent = "FBX-файл";
+            const fileRow = document.createElement("div");
+            fileRow.className = "row model-file-row";
+            const fileSelect = document.createElement("select");
+            const uploadModelButton = document.createElement("button");
+            uploadModelButton.type = "button";
+            uploadModelButton.textContent = "Загрузить FBX…";
+            const uploadModelInput = document.createElement("input");
+            uploadModelInput.type = "file";
+            uploadModelInput.accept = ".fbx";
+            uploadModelInput.className = "hidden";
+            fileRow.append(fileSelect, uploadModelButton, uploadModelInput);
+            const fileHint = document.createElement("span");
+            fileHint.className = "field-hint model-file-hint";
+            fileControls.append(fileLabel, fileRow, fileHint);
+            controls.append(fileControls);
+
+            // --- texture / scale / attachments (always editable) ---
+            const textureGroup = document.createElement("div");
+            textureGroup.className = "model-sub";
+            const textureLabel = document.createElement("span");
+            textureLabel.className = "model-label";
+            textureLabel.textContent = "Текстура (PNG)";
+            const textureRow = document.createElement("div");
+            textureRow.className = "row model-texture-row";
+            const textureSelect = document.createElement("select");
+            const uploadTextureButton = document.createElement("button");
+            uploadTextureButton.type = "button";
+            uploadTextureButton.textContent = "Загрузить PNG…";
+            const uploadTextureInput = document.createElement("input");
+            uploadTextureInput.type = "file";
+            uploadTextureInput.accept = ".png,image/png";
+            uploadTextureInput.className = "hidden";
+            textureRow.append(textureSelect, uploadTextureButton, uploadTextureInput);
+            const texturePreview = document.createElement("img");
+            texturePreview.className = "texture-preview hidden";
+            texturePreview.alt = "";
+            const textureHint = document.createElement("span");
+            textureHint.className = "field-hint";
+            textureGroup.append(textureLabel, textureRow, texturePreview, textureHint);
+            controls.append(textureGroup);
+
+            const scaleGroup = document.createElement("div");
+            scaleGroup.className = "model-sub";
+            const scaleLabel = document.createElement("span");
+            scaleLabel.className = "model-label";
+            scaleLabel.textContent = "Масштаб (scale)";
+            const scaleInput = numberInput(undefined, { min: 0.0001, step: 0.01 });
+            scaleGroup.append(scaleLabel, scaleInput);
+            controls.append(scaleGroup);
+
+            const attachmentGroup = document.createElement("div");
+            attachmentGroup.className = "model-sub";
+            const attachmentLabel = document.createElement("span");
+            attachmentLabel.className = "model-label";
+            attachmentLabel.textContent = isHeld
+                ? "Крепления в руках (attachment Bip01_Prop1 / Bip01_Prop2)"
+                : "Положение на поверхности (attachment world)";
+            attachmentGroup.append(attachmentLabel);
+            const attachmentDefs = isHeld
+                ? [
+                    { name: "Bip01_Prop1", label: "attachment Bip01_Prop1 (основная рука)" },
+                    { name: "Bip01_Prop2", label: "attachment Bip01_Prop2 (вторая рука)" },
+                ]
+                : [{ name: "world", label: "attachment world (земля / поверхность)" }];
+            for (const def of attachmentDefs) {
+                def.offsetInputs = [0, 1, 2].map(() => numberInput(undefined, { step: 0.01 }));
+                def.rotateInputs = [0, 1, 2].map(() => numberInput(undefined, { step: 0.01 }));
+                const row = document.createElement("div");
+                row.className = "model-attachment-row";
+                const label = document.createElement("span");
+                label.className = "model-label";
+                label.textContent = def.label;
+                const offsetRow = makeAxisRow("offset = X Y Z (пусто — как в исходной модели)", def.offsetInputs);
+                const rotateRow = makeAxisRow("rotate = X Y Z (пусто — как в исходной модели)", def.rotateInputs);
+                row.append(label, offsetRow, rotateRow);
+                attachmentGroup.append(row);
+            }
+            const attHint = document.createElement("span");
+            attHint.className = "field-hint";
+            attHint.textContent = isHeld
+                ? "Заполните все три координаты для offset/rotate; пустые поля не переопределяют значения исходной модели."
+                : "Заполните все три координаты для offset/rotate; пустые поля не переопределяют значения исходной модели. Для оружия на земле часто нужен rotate 180 0 180.";
+            const attJsonLabel = document.createElement("span");
+            attJsonLabel.className = "field-hint";
+            attJsonLabel.textContent = "attachment JSON (все крепления выбранной модели; синхронизируется с полями выше)";
+            const attInput = document.createElement("textarea");
+            attInput.rows = 2;
+            attInput.spellcheck = false;
+            attInput.placeholder = isHeld
+                ? 'Например {"Bip01_Prop1":{"offset":[0,0,0],"rotate":[0,0,0]}}'
+                : 'Например {"world":{"offset":[0,0.1,0],"rotate":[180,0,180]}}';
+            attachmentGroup.append(attHint, attJsonLabel, attInput);
+            controls.append(attachmentGroup);
+
+            const resolvedInfo = document.createElement("span");
+            resolvedInfo.className = "field-hint model-resolved";
+            sectionEl.append(header, sectionHint, controls, resolvedInfo);
+
+            let sourceDef = null;
             const fill = (select, values, selected, emptyText) => {
                 select.innerHTML = "";
                 const empty = document.createElement("option");
@@ -1354,284 +1395,343 @@ export function createBaseTab({ state, $, api, attachTranslationPair, setFatal }
                 }
                 select.value = selected ?? "";
             };
-            // Reuse search filtering
-            const query = reuseSearch.value.trim().toLowerCase();
-            const shownModels = query === "" ? modelNames : modelNames.filter((name) => name.toLowerCase().includes(query));
-            fill(reuseSelect, shownModels, m.reuse ?? "", "— выберите модель —");
-            fill(fileSelect, pendingModels, isFile ? m.file : "", "— загрузите или выберите FBX —");
 
-            const hasOverrides = m.texture !== undefined || m.scale !== undefined || m.attachment !== undefined;
-            const editingOverride = isFile
-                ? true
-                : (overrideEditing === null ? (hasOverrides || isOwnBlock) : overrideEditing);
-            overrideToggle.checked = editingOverride;
-            overrideHint.textContent = isFile
-                ? "Новый FBX: имя модели IgstrelBase_<ScriptName>, mesh NizshiyIgstrel/<имя файла>. Текстура, scale и attachment world задаются ниже."
-                : isBaseGame
-                    ? "Модель base game. Без переопределений используется как есть; с переопределениями создаётся IgstrelBase_<ScriptName> с тем же mesh."
-                    : isOwnBlock
-                        ? "Собственная модель предмета IgstrelBase_<ScriptName>: переопределения меняют её блок в igstrel_models.txt."
-                        : "Модель базы или чужая модель: используется как есть; переопределения доступны только для моделей base game и собственной модели предмета.";
-            const showOverrideInputs = isFile || editingOverride;
-            const overridesEnabled = showOverrideInputs;
-            textureGroup.classList.toggle("hidden", !showOverrideInputs);
-            scaleGroup.classList.toggle("hidden", !showOverrideInputs);
-            attachmentGroup.classList.toggle("hidden", !showOverrideInputs);
-            fill(textureSelect, textureFiles, m.texture ?? "", isFile
-                ? "— автоматически (PNG из FBX или материалы FBX) —"
-                : "— без переопределения (как в исходной модели) —");
-            textureSelect.disabled = !overridesEnabled;
-            scaleInput.disabled = !overridesEnabled;
-            attInput.disabled = !overridesEnabled;
-            for (const input of [...worldOffsetInputs, ...worldRotateInputs]) input.disabled = !overridesEnabled;
-            scaleInput.value = m.scale !== undefined ? String(m.scale)
-                : (sourceDef?.scale ? String(sourceDef.scale) : "");
-            const mergedAttachments = effectiveAttachments();
-            attInput.value = Object.keys(mergedAttachments).length > 0 ? JSON.stringify(mergedAttachments) : "";
-            attInput.classList.remove("invalid");
-            setWorldInputs(mergedAttachments);
-            if (!isFile && isOwnBlock && m.texture === undefined && sourceDef?.texture) {
-                const base = String(sourceDef.texture).split("/").pop();
-                const matched = textureFiles.find((file) => file.split("/").pop().replace(/\.png$/i, "") === base.replace(/\.png$/i, ""));
-                textureSelect.value = matched ?? "";
+            const updateResolved = () => {
+                const slot = getSlot(slotName);
+                if (!slot) {
+                    resolvedInfo.textContent = "";
+                    return;
+                }
+                resolvedInfo.textContent = modelSlotResolvedText(slotName, bstate().base.modelInfo?.[entry.key] ?? null);
+            };
+
+            const syncAttachmentInputs = (slot) => {
+                const merged = effectiveAttachmentsFor(slot);
+                for (const def of attachmentDefs) {
+                    const vectors = readAttachmentVectors(merged, def.name);
+                    for (let i = 0; i < 3; i += 1) {
+                        def.offsetInputs[i].value = vectors.offset[i] === null ? "" : String(vectors.offset[i]);
+                        def.rotateInputs[i].value = vectors.rotate[i] === null ? "" : String(vectors.rotate[i]);
+                    }
+                    for (const input of [...def.offsetInputs, ...def.rotateInputs]) input.classList.remove("invalid");
+                }
+            };
+            const syncAttachmentTextarea = (slot) => {
+                const merged = slot ? effectiveAttachmentsFor(slot) : {};
+                attInput.value = Object.keys(merged).length > 0 ? JSON.stringify(merged) : "";
+                attInput.classList.remove("invalid");
+            };
+            const syncValues = () => {
+                const slot = getSlot(slotName);
+                if (!slot) return;
+                scaleInput.value = slot.scale !== undefined && slot.scale !== null ? String(slot.scale) : "";
+                syncAttachmentInputs(slot);
+                syncAttachmentTextarea(slot);
+                updateResolved();
+            };
+
+            const refresh = () => {
+                const slot = getSlot(slotName);
+                slotEnable.checked = slot !== null;
+                sectionEl.classList.toggle("model-section-off", slot === null);
+                controls.classList.toggle("hidden", slot === null);
+                if (mirrorLabel) {
+                    const both = Boolean(getSlot("static") && getSlot("world"));
+                    mirrorLabel.classList.toggle("hidden", !both);
+                    mirrorInput.checked = Boolean(mirror && both);
+                }
+                if (!slot) {
+                    resolvedInfo.textContent = "";
+                    return;
+                }
+                const { modelNames, pendingModels, textureFiles, pendingTextureTokens, modelTextureHints } = optionsWithPending();
+                const isFile = typeof slot.file === "string" && slot.file !== "";
+                modeSelect.value = isFile ? "file" : "reuse";
+                reuseControls.classList.toggle("hidden", isFile);
+                fileControls.classList.toggle("hidden", !isFile);
+                sourceDef = resolveSourceDef(slot);
+
+                const query = reuseSearch.value.trim().toLowerCase();
+                const shownModels = query === "" ? modelNames : modelNames.filter((name) => name.toLowerCase().includes(query));
+                fill(reuseSelect, shownModels, slot.reuse ?? "", "— выберите модель —");
+                fill(fileSelect, pendingModels, isFile ? slot.file : "", "— загрузите или выберите FBX —");
+
+                const isBaseGame = !isFile && Object.hasOwn(meta().meta?.baseModelDefs ?? {}, slot.reuse ?? "");
+                const isOwnBlock = !isFile && /^IgstrelBase_/.test(slot.reuse ?? "");
+                reuseHint.textContent = isFile || !slot.reuse
+                    ? ""
+                    : isBaseGame
+                        ? "Модель base game. Текстура / scale / attachment ниже доступны всегда: при изменении создаётся IgstrelBase_<ScriptName> на том же mesh."
+                        : isOwnBlock
+                            ? "Собственная модель предмета. Текстура / scale / attachment ниже доступны всегда: изменения применяются к блоку этого предмета (или создают новый при конфликте)."
+                            : "Модель базы. Текстура / scale / attachment ниже доступны всегда: при изменении создаётся/обновляется блок этого предмета на том же mesh.";
+
+                const sourceTexture = sourceDef?.texture ?? null;
+                const emptyTextureText = isFile
+                    ? "— автоматически (PNG из FBX или материалы FBX) —"
+                    : (sourceTexture ? `— как в исходной модели (${sourceTexture}) —` : "— как в исходной модели —");
+                fill(textureSelect, textureFiles, slot.texture ?? "", emptyTextureText);
+                textureSelect.disabled = false;
+                scaleInput.disabled = false;
+                attInput.disabled = false;
+                scaleInput.value = slot.scale !== undefined && slot.scale !== null ? String(slot.scale) : "";
+                scaleInput.placeholder = sourceDef?.scale != null
+                    ? `как в исходной модели: ${sourceDef.scale}`
+                    : "например 0.4 (пусто — как в исходной модели)";
+                scaleInput.classList.remove("invalid");
+                textureHint.textContent = `Пусто — текстура из исходной модели${sourceTexture ? ` (${sourceTexture})` : ""} или материалы FBX; выбранный PNG сохраняется в common/media/textures/NizshiyIgstrel/.`;
+
+                const shownTexture = slot.texture ?? "";
+                const showPreview = Boolean(shownTexture);
+                texturePreview.classList.toggle("hidden", !showPreview);
+                if (showPreview) {
+                    const previewFile = pendingTextureTokens.has(shownTexture) ? `pending:${shownTexture}` : shownTexture;
+                    texturePreview.onerror = () => { texturePreview.classList.add("hidden"); };
+                    texturePreview.src = `/api/base/texture?file=${encodeURIComponent(previewFile)}&t=${Date.now()}`;
+                } else {
+                    texturePreview.removeAttribute("src");
+                }
+
+                syncAttachmentInputs(slot);
+                syncAttachmentTextarea(slot);
+
+                if (isFile) {
+                    const names = modelTextureHints[slot.file] ?? [];
+                    fileHint.textContent = names.length > 0
+                        ? `FBX ссылается на текстуру: ${names.join(", ")}. Выберите/загрузите PNG в «Текстура (PNG)» или оставьте пусто — подходящий загруженный PNG подключится автоматически.`
+                        : "FBX не содержит ссылки на PNG: можно оставить текстуру пустой (материалы FBX) или выбрать/загрузить PNG в «Текстура (PNG)».";
+                } else {
+                    fileHint.textContent = "";
+                }
+                updateResolved();
+            };
+
+            // --- events ---
+            slotEnable.addEventListener("change", () => {
+                showError(null);
+                const m = currentModel();
+                if (!m) return;
+                if (slotEnable.checked) {
+                    const other = getSlot(otherName);
+                    if (other) {
+                        m[slotName] = other;
+                        mirror = true;
+                    } else {
+                        m[slotName] = { reuse: "" };
+                    }
+                } else {
+                    m[slotName] = null;
+                    if (!m.static && !m.world) {
+                        entry.model = null;
+                        mirror = false;
+                    }
+                }
+                markDirty();
+                refreshAll();
+            });
+            if (mirrorInput) {
+                mirrorInput.addEventListener("change", () => {
+                    const m = currentModel();
+                    if (!m) return;
+                    mirror = mirrorInput.checked;
+                    if (mirror) {
+                        if (m.static) m.world = m.static;
+                    } else if (m.static && m.world && m.static === m.world) {
+                        m.world = cloneSlot(m.world);
+                    }
+                    markDirty();
+                    refreshAll();
+                });
             }
-            const shownTexture = textureSelect.value;
-            const showPreview = showOverrideInputs && Boolean(shownTexture);
-            texturePreview.classList.toggle("hidden", !showPreview);
-            if (showPreview) {
-                const previewFile = pendingTextureTokens.has(shownTexture) ? `pending:${shownTexture}` : shownTexture;
-                texturePreview.onerror = () => { texturePreview.classList.add("hidden"); };
-                texturePreview.src = `/api/base/texture?file=${encodeURIComponent(previewFile)}&t=${Date.now()}`;
-            } else {
-                texturePreview.removeAttribute("src");
-            }
-            const targets = m.target ?? "both";
-            bothInput.checked = targets === "both";
-            targetSelect.value = targets === "world" ? "world" : "static";
-            targetSelect.disabled = bothInput.checked;
-            if (isFile) {
-                const names = modelTextureHints[m.file] ?? [];
-                fileHint.textContent = names.length > 0
-                    ? `FBX ссылается на текстуру: ${names.join(", ")}. Выберите/загрузите PNG в «Текстура (PNG)» или оставьте пусто — подходящий загруженный PNG подключится автоматически.`
-                    : "FBX не содержит ссылки на PNG: можно оставить текстуру пустой (материалы FBX) или выбрать/загрузить PNG в «Текстура (PNG)».";
-            } else {
-                fileHint.textContent = "";
-            }
-            if (resolved) {
-                const parts = [];
-                if (resolved.createBlock) parts.push(`новая модель ${resolved.blockName}`);
-                if (resolved.staticModel) parts.push(`StaticModel = ${resolved.staticModel}`);
-                if (resolved.worldStaticModel) parts.push(`WorldStaticModel = ${resolved.worldStaticModel}`);
-                if (resolved.weaponSprite) parts.push(`WeaponSprite = ${resolved.weaponSprite}`);
-                resolvedInfo.textContent = parts.length > 0 ? `Итог: ${parts.join(" · ")}` : "";
-            } else {
-                resolvedInfo.textContent = "";
-            }
-            if (resolved?.createBlock) {
-                const block = (base.modelPlans?.blocks ?? []).find((b) => b.name === resolved.blockName);
-                if (block) {
-                    resolvedInfo.textContent += ` (mesh ${block.mesh}${block.texture ? `, texture ${block.texture}` : ""})`;
+            modeSelect.addEventListener("change", () => {
+                const slot = getSlot(slotName);
+                if (!slot) return;
+                showError(null);
+                if (modeSelect.value === "file") {
+                    delete slot.reuse; delete slot.texture; delete slot.scale; delete slot.attachment;
+                    slot.file = "";
+                } else {
+                    delete slot.file; delete slot.texture; delete slot.scale; delete slot.attachment;
+                    slot.reuse = "";
+                }
+                markDirty();
+                refreshAll();
+            });
+            reuseSearch.addEventListener("input", refresh);
+            reuseSelect.addEventListener("change", () => {
+                const slot = getSlot(slotName);
+                if (!slot) return;
+                slot.reuse = reuseSelect.value;
+                delete slot.texture; delete slot.scale; delete slot.attachment;
+                markDirty();
+                refreshAll();
+            });
+            textureSelect.addEventListener("change", () => {
+                const slot = getSlot(slotName);
+                if (!slot) return;
+                if (textureSelect.value === "") delete slot.texture;
+                else slot.texture = textureSelect.value;
+                markDirty();
+                refreshAll();
+            });
+            scaleInput.addEventListener("input", () => {
+                const slot = getSlot(slotName);
+                if (!slot) return;
+                const value = readNumber(scaleInput);
+                scaleInput.classList.remove("invalid");
+                if (value === null) {
+                    delete slot.scale;
+                    markDirty();
+                    syncMirrorSibling(slotName);
+                    return;
+                }
+                if (Number.isNaN(value) || value <= 0) {
+                    scaleInput.classList.add("invalid");
+                    return;
+                }
+                slot.scale = value;
+                markDirty();
+                syncMirrorSibling(slotName);
+            });
+            const toPatchVector = (inputs) => {
+                const values = inputs.map(readNumber);
+                if (values.every((value) => value === null)) return null;
+                return values;
+            };
+            for (const def of attachmentDefs) {
+                const onAttachmentInput = () => {
+                    const slot = getSlot(slotName);
+                    if (!slot) return;
+                    const offset = toPatchVector(def.offsetInputs);
+                    const rotate = toPatchVector(def.rotateInputs);
+                    const baseAttachments = normalizeAttachmentMap(slot.attachment ?? {});
+                    if (!baseAttachments[def.name] && sourceDef?.attachments?.[def.name]) {
+                        baseAttachments[def.name] = normalizeAttachmentSpec(sourceDef.attachments[def.name]);
+                    }
+                    const result = updateAttachmentVectors(baseAttachments, def.name, { offset, rotate });
+                    if (!result.ok) {
+                        const markPartial = (inputs) => {
+                            const nums = inputs.map(readNumber);
+                            const any = nums.some((value) => value !== null);
+                            const allNumbers = nums.every((value) => value !== null && !Number.isNaN(value));
+                            for (const input of inputs) input.classList.toggle("invalid", any && !allNumbers);
+                        };
+                        markPartial(def.offsetInputs);
+                        markPartial(def.rotateInputs);
+                        showError(result.error);
+                        return;
+                    }
+                    for (const input of [...def.offsetInputs, ...def.rotateInputs]) input.classList.remove("invalid");
+                    showError(null);
+                    if (result.attachment === undefined) delete slot.attachment;
+                    else slot.attachment = result.attachment;
+                    syncAttachmentTextarea(slot);
+                    markDirty();
+                    syncMirrorSibling(slotName);
+                };
+                for (const input of [...def.offsetInputs, ...def.rotateInputs]) {
+                    input.addEventListener("input", onAttachmentInput);
                 }
             }
-        };
+            attInput.addEventListener("input", () => {
+                const slot = getSlot(slotName);
+                if (!slot) return;
+                const raw = attInput.value.trim();
+                if (raw === "") {
+                    delete slot.attachment;
+                    attInput.classList.remove("invalid");
+                    showError(null);
+                    syncAttachmentInputs(slot);
+                    markDirty();
+                    syncMirrorSibling(slotName);
+                    return;
+                }
+                try {
+                    const parsed = JSON.parse(raw);
+                    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("нужен объект { имя: { ... } }");
+                    slot.attachment = parsed;
+                    attInput.classList.remove("invalid");
+                    showError(null);
+                    syncAttachmentInputs(slot);
+                    markDirty();
+                    syncMirrorSibling(slotName);
+                } catch (error) {
+                    attInput.classList.add("invalid");
+                    showError(`attachment: некорректный JSON (${error.message})`);
+                }
+            });
+            fileSelect.addEventListener("change", () => {
+                const slot = getSlot(slotName);
+                if (!slot) return;
+                slot.file = fileSelect.value;
+                markDirty();
+                refreshAll();
+            });
+            uploadModelButton.addEventListener("click", () => { uploadModelInput.value = ""; uploadModelInput.click(); });
+            uploadModelInput.addEventListener("change", async () => {
+                const file = uploadModelInput.files?.[0];
+                if (!file) return;
+                showError(null);
+                uploadModelButton.disabled = true;
+                uploadModelButton.textContent = "Загрузка…";
+                try {
+                    const result = await importAsset("model", file);
+                    updatePendingMeta(result.pending);
+                    const slot = getSlot(slotName);
+                    if (slot) slot.file = result.token;
+                    markDirty();
+                    refreshAll();
+                } catch (error) {
+                    showError(`Не удалось загрузить FBX: ${error.message}`);
+                } finally {
+                    uploadModelButton.disabled = false;
+                    uploadModelButton.textContent = "Загрузить FBX…";
+                }
+            });
+            uploadTextureButton.addEventListener("click", () => { uploadTextureInput.value = ""; uploadTextureInput.click(); });
+            uploadTextureInput.addEventListener("change", async () => {
+                const file = uploadTextureInput.files?.[0];
+                if (!file) return;
+                showError(null);
+                uploadTextureButton.disabled = true;
+                uploadTextureButton.textContent = "Загрузка…";
+                try {
+                    const result = await importAsset("texture", file);
+                    updatePendingMeta(result.pending);
+                    const slot = getSlot(slotName);
+                    if (slot) slot.texture = result.token;
+                    markDirty();
+                    refreshAll();
+                } catch (error) {
+                    showError(`Не удалось загрузить PNG: ${error.message}`);
+                } finally {
+                    uploadTextureButton.disabled = false;
+                    uploadTextureButton.textContent = "Загрузить PNG…";
+                }
+            });
+
+            return { element: sectionEl, refresh, syncValues };
+        }
+
+        sections.static = createSlotSection("static");
+        sections.world = createSlotSection("world");
+        body.append(sections.static.element, sections.world.element);
 
         enableInput.addEventListener("change", () => {
             showError(null);
             if (enableInput.checked) {
-                entry.model = { target: "both", reuse: "" };
-                overrideEditing = null;
-                markDirty();
-                refresh();
+                const shared = { reuse: "" };
+                entry.model = { static: shared, world: shared };
+                mirror = true;
             } else {
                 entry.model = null;
-                markDirty();
-                refresh();
-            }
-        });
-        modeSelect.addEventListener("change", () => {
-            const m = currentModel();
-            if (!m) return;
-            showError(null);
-            overrideEditing = null;
-            if (modeSelect.value === "file") {
-                delete m.reuse; delete m.texture; delete m.scale; delete m.attachment;
-                m.file = "";
-            } else {
-                delete m.file; delete m.texture; delete m.scale; delete m.attachment;
-                m.reuse = "";
+                mirror = false;
             }
             markDirty();
-            refresh();
-        });
-        reuseSearch.addEventListener("input", refresh);
-        reuseSelect.addEventListener("change", () => {
-            const m = currentModel();
-            if (!m) return;
-            if (reuseSelect.value === "" && m.reuse) return;
-            m.reuse = reuseSelect.value;
-            overrideEditing = null;
-            delete m.texture; delete m.scale; delete m.attachment;
-            markDirty();
-            refresh();
-        });
-        overrideToggle.addEventListener("change", () => {
-            const m = currentModel();
-            if (!m) return;
-            overrideEditing = overrideToggle.checked;
-            if (!overrideToggle.checked) {
-                delete m.texture; delete m.scale; delete m.attachment;
-                showError(null);
-                attInput.classList.remove("invalid");
-            }
-            markDirty();
-            refresh();
-        });
-        textureSelect.addEventListener("change", () => {
-            const m = currentModel();
-            if (!m) return;
-            if (textureSelect.value === "") delete m.texture;
-            else m.texture = textureSelect.value;
-            markDirty();
-            refresh();
-        });
-        scaleInput.addEventListener("input", () => {
-            const m = currentModel();
-            if (!m) return;
-            const value = readNumber(scaleInput);
-            if (value === null) {
-                delete m.scale;
-                markDirty();
-            } else if (value > 0) {
-                m.scale = value;
-                markDirty();
-            }
-        });
-        attInput.addEventListener("input", () => {
-            const m = currentModel();
-            if (!m) return;
-            const raw = attInput.value.trim();
-            if (raw === "") {
-                delete m.attachment;
-                attInput.classList.remove("invalid");
-                showError(null);
-                setWorldInputs(effectiveAttachments());
-                markDirty();
-                return;
-            }
-            try {
-                const parsed = JSON.parse(raw);
-                if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("нужен объект { имя: { ... } }");
-                m.attachment = parsed;
-                attInput.classList.remove("invalid");
-                showError(null);
-                setWorldInputs(effectiveAttachments());
-                markDirty();
-            } catch (error) {
-                attInput.classList.add("invalid");
-                showError(`attachment: некорректный JSON (${error.message})`);
-            }
-        });
-        const onWorldInput = () => {
-            const m = currentModel();
-            if (!m) return;
-            const offset = worldOffsetInputs.map(readNumber);
-            const rotate = worldRotateInputs.map(readNumber);
-            const base = normalizeAttachmentMap(m.attachment ?? {});
-            if (!base.world && sourceDef?.attachments?.world) {
-                base.world = normalizeAttachmentSpec(sourceDef.attachments.world);
-            }
-            const result = updateWorldAttachment(base, { offset, rotate });
-            if (!result.ok) {
-                const markPartial = (inputs) => {
-                    const nums = inputs.map(readNumber);
-                    const any = nums.some((value) => value !== null);
-                    const allNumbers = nums.every((value) => value !== null && !Number.isNaN(value));
-                    for (const input of inputs) input.classList.toggle("invalid", any && !allNumbers);
-                };
-                markPartial(worldOffsetInputs);
-                markPartial(worldRotateInputs);
-                showError(result.error);
-                return;
-            }
-            for (const input of [...worldOffsetInputs, ...worldRotateInputs]) input.classList.remove("invalid");
-            showError(null);
-            if (result.attachment === undefined) delete m.attachment;
-            else m.attachment = result.attachment;
-            syncAttachmentTextarea();
-            markDirty();
-        };
-        for (const input of [...worldOffsetInputs, ...worldRotateInputs]) {
-            input.addEventListener("input", onWorldInput);
-        }
-        fileSelect.addEventListener("change", () => {
-            const m = currentModel();
-            if (!m) return;
-            m.file = fileSelect.value;
-            markDirty();
-            refresh();
-        });
-        uploadModelButton.addEventListener("click", () => { uploadModelInput.value = ""; uploadModelInput.click(); });
-        uploadModelInput.addEventListener("change", async () => {
-            const file = uploadModelInput.files?.[0];
-            if (!file) return;
-            showError(null);
-            uploadModelButton.disabled = true;
-            uploadModelButton.textContent = "Загрузка…";
-            try {
-                const result = await importAsset("model", file);
-                updatePendingMeta(result.pending);
-                const m = currentModel();
-                if (m) m.file = result.token;
-                else entry.model = { target: "both", file: result.token };
-                markDirty();
-                refresh();
-            } catch (error) {
-                showError(`Не удалось загрузить FBX: ${error.message}`);
-            } finally {
-                uploadModelButton.disabled = false;
-                uploadModelButton.textContent = "Загрузить FBX…";
-            }
-        });
-        uploadTextureButton.addEventListener("click", () => { uploadTextureInput.value = ""; uploadTextureInput.click(); });
-        uploadTextureInput.addEventListener("change", async () => {
-            const file = uploadTextureInput.files?.[0];
-            if (!file) return;
-            showError(null);
-            uploadTextureButton.disabled = true;
-            uploadTextureButton.textContent = "Загрузка…";
-            try {
-                const result = await importAsset("texture", file);
-                updatePendingMeta(result.pending);
-                const m = currentModel();
-                if (m) {
-                    if (!m.file && !m.reuse) m.reuse = "";
-                    overrideEditing = true;
-                    m.texture = result.token;
-                }
-                markDirty();
-                refresh();
-            } catch (error) {
-                showError(`Не удалось загрузить PNG: ${error.message}`);
-            } finally {
-                uploadTextureButton.disabled = false;
-                uploadTextureButton.textContent = "Загрузить PNG…";
-            }
-        });
-        targetSelect.addEventListener("change", () => {
-            const m = currentModel();
-            if (!m || bothInput.checked) return;
-            m.target = targetSelect.value;
-            markDirty();
-        });
-        bothInput.addEventListener("change", () => {
-            const m = currentModel();
-            if (!m) return;
-            m.target = bothInput.checked ? "both" : targetSelect.value;
-            targetSelect.disabled = bothInput.checked;
-            markDirty();
+            refreshAll();
         });
 
-        refresh();
+        refreshAll();
         container.append(group);
     }
 
@@ -2440,18 +2540,13 @@ export function createBaseTab({ state, $, api, attachTranslationPair, setFatal }
         const entry = currentEntry();
         if (!entry) return;
         const resolved = bstate().base.modelInfo?.[entry.key] ?? null;
-        const block = document.querySelector("#baseForm .model-editor .model-resolved");
-        if (!block) return;
-        if (!resolved) {
-            block.textContent = "";
-            return;
+        const sections = document.querySelectorAll("#baseForm .model-editor [data-model-slot]");
+        for (const section of sections) {
+            const block = section.querySelector(".model-resolved");
+            if (!block) continue;
+            const slotName = section.dataset.modelSlot;
+            block.textContent = resolved ? modelSlotResolvedText(slotName, resolved) : "";
         }
-        const parts = [];
-        if (resolved.createBlock) parts.push(`новая модель ${resolved.blockName}`);
-        if (resolved.staticModel) parts.push(`StaticModel = ${resolved.staticModel}`);
-        if (resolved.worldStaticModel) parts.push(`WorldStaticModel = ${resolved.worldStaticModel}`);
-        if (resolved.weaponSprite) parts.push(`WeaponSprite = ${resolved.weaponSprite}`);
-        block.textContent = parts.length > 0 ? `Итог: ${parts.join(" · ")}` : "";
     }
 
     function modelSignature(model) {

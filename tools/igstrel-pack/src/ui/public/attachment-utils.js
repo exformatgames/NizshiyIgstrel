@@ -59,47 +59,61 @@ export function readAttachmentVector(attachment, name, key) {
     return value ?? [null, null, null];
 }
 
-/** Returns the displayed world attachment vectors, each length 3 (numbers or null). */
-export function readWorldAttachment(attachment) {
+/** Returns the displayed vectors of one attachment, each length 3 (numbers or null). */
+export function readAttachmentVectors(attachment, name) {
     return {
-        offset: readAttachmentVector(attachment, "world", "offset"),
-        rotate: readAttachmentVector(attachment, "world", "rotate"),
+        offset: readAttachmentVector(attachment, name, "offset"),
+        rotate: readAttachmentVector(attachment, name, "rotate"),
     };
 }
 
+/** Reads offset/rotate of `attachment world` (ground placement). */
+export function readWorldAttachment(attachment) {
+    return readAttachmentVectors(attachment, "world");
+}
+
 /**
- * Applies structured `attachment world` vectors to an attachment map.
+ * Applies structured offset/rotate vectors to one attachment entry
+ * (e.g. `world`, `Bip01_Prop1`, `Bip01_Prop2`).
  * `patch.offset` / `patch.rotate`: [x, y, z] numbers, or null/undefined to remove
  * (undefined keeps the current value). Partial vectors with null/NaN are rejected.
- * Other attachments and extra world fields (scale/bone) are preserved.
+ * Other attachments and extra fields of the edited attachment (scale/bone) are preserved.
  */
-export function updateWorldAttachment(current, patch = {}) {
+export function updateAttachmentVectors(current, name, patch = {}) {
     const base = isPlainObject(current) ? current : {};
-    const world = normalizeAttachmentSpec(base.world ?? {});
+    if (typeof name !== "string" || name === "") {
+        return { ok: false, error: "Не указано имя attachment." };
+    }
+    const target = normalizeAttachmentSpec(base[name] ?? {});
     for (const key of ["offset", "rotate"]) {
         if (!(key in patch)) continue;
         const value = patch[key];
         if (value === null || value === undefined) {
-            delete world[key];
+            delete target[key];
             continue;
         }
         if (!Array.isArray(value) || value.length !== 3 || !value.every(isFiniteNumber)) {
             return {
                 ok: false,
-                error: `attachment world · ${key}: укажите все три координаты числами или оставьте поля пустыми.`,
+                error: `attachment ${name} · ${key}: укажите все три координаты числами или оставьте поля пустыми.`,
             };
         }
-        world[key] = value.slice();
+        target[key] = value.slice();
     }
     const next = {};
-    for (const [name, spec] of Object.entries(base)) {
-        if (name === "world") continue;
+    for (const [entryName, spec] of Object.entries(base)) {
+        if (entryName === name) continue;
         const clean = normalizeAttachmentSpec(spec);
-        if (Object.keys(clean).length > 0) next[name] = clean;
+        if (Object.keys(clean).length > 0) next[entryName] = clean;
     }
-    if (Object.keys(world).length > 0) next.world = world;
+    if (Object.keys(target).length > 0) next[name] = target;
     return {
         ok: true,
         attachment: Object.keys(next).length > 0 ? next : undefined,
     };
+}
+
+/** Applies structured vectors to the `world` attachment (ground placement). */
+export function updateWorldAttachment(current, patch = {}) {
+    return updateAttachmentVectors(current, "world", patch);
 }

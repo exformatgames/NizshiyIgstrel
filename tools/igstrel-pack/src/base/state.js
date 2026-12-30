@@ -154,16 +154,14 @@ function listIcons(root) {
 
 function itemModelFromScript(block) {
     const staticModel = block?.entries.get("StaticModel")?.value.value ?? null;
-    const world = block?.entries.get("WorldStaticModel")?.value.value ?? null;
-    if (!staticModel && !world) return null;
-    if (staticModel && world && staticModel === world) return { target: "both", reuse: staticModel };
-    if (staticModel && world) {
-        // Preserve both fields as-is; validation warns about differing names and
-        // the editor shows target=both with the StaticModel name.
-        return { target: "both", reuse: staticModel, worldReuse: world };
-    }
-    if (staticModel) return { target: "static", reuse: staticModel };
-    return { target: "world", reuse: world };
+    const worldModel = block?.entries.get("WorldStaticModel")?.value.value ?? null;
+    if (!staticModel && !worldModel) return null;
+    // StaticModel = model held in hands; WorldStaticModel = model lying in the world.
+    // Each slot keeps its own model reference so different names are preserved.
+    return {
+        static: staticModel ? { reuse: staticModel } : null,
+        world: worldModel ? { reuse: worldModel } : null,
+    };
 }
 
 /**
@@ -420,7 +418,7 @@ function stripPhysicalItems(physicalItems) {
             name: { ...item.name },
             iconName: item.iconName,
             script: { ...item.script },
-            model: item.model ? { ...item.model } : null,
+            model: item.model ? cloneJson(item.model) : null,
             scriptName: item.scriptName,
         };
     }

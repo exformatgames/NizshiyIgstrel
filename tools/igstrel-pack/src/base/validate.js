@@ -682,13 +682,65 @@ function isStringListLike(value) {
 
 /* ------------------------------ item models ------------------------------ */
 
+const MODEL_SLOT_FIELDS = new Set(["reuse", "file", "texture", "scale", "attachment"]);
+const LEGACY_MODEL_FIELDS = new Set(["target", "reuse", "texture", "scale", "attachment", "file", "reuseWorld", "worldReuse"]);
+
+/**
+ * Normalizes the item model state into two independent slots:
+ *   { static: slot|null, world: slot|null }
+ * where slot = { reuse?|file?, texture?, scale?, attachment? }.
+ * Legacy flat objects `{ target: "static"|"world"|"both", reuse, ... }` are
+ * still accepted for backward compatibility with older saved sessions.
+ */
+function normalizeItemModelInput(rawModel, basePath, add) {
+    const hasSlots = Object.hasOwn(rawModel, "static") || Object.hasOwn(rawModel, "world");
+    if (hasSlots) {
+        for (const key of Object.keys(rawModel)) {
+            if (key !== "static" && key !== "world") {
+                add("error", "unknown_field", `${basePath}.${key}`, `Неизвестное поле модели "${key}".`);
+            }
+        }
+        return { static: rawModel.static ?? null, world: rawModel.world ?? null };
+    }
+    for (const key of Object.keys(rawModel)) {
+        if (!LEGACY_MODEL_FIELDS.has(key)) {
+            add("error", "unknown_field", `${basePath}.${key}`, `Неизвестное поле модели "${key}".`);
+        }
+    }
+    let target = rawModel.target ?? "both";
+    if (!["static", "world", "both"].includes(target)) {
+        add("error", "invalid_value", `${basePath}.target`, "target должен быть static, world или both.");
+        target = "both";
+    }
+    const baseSlot = {};
+    for (const key of ["reuse", "file", "texture", "scale", "attachment"]) {
+        if (rawModel[key] !== undefined) baseSlot[key] = rawModel[key];
+    }
+    const worldOverride = typeof rawModel.worldReuse === "string" && rawModel.worldReuse !== ""
+        ? rawModel.worldReuse
+        : (typeof rawModel.reuseWorld === "string" && rawModel.reuseWorld !== "" ? rawModel.reuseWorld : null);
+    const slots = { static: null, world: null };
+    if (target === "static" || target === "both") slots.static = { ...baseSlot };
+    if (target === "world" || target === "both") {
+        slots.world = { ...baseSlot };
+        if (worldOverride) {
+            delete slots.world.file;
+            slots.world.reuse = worldOverride;
+        }
+    }
+    return slots;
+}
+
 /**
  * Validates a model object of a physical item:
  *   null/undefined — no model;
- *   { target?: "static"|"world"|"both", reuse: "<ModelName>",
- *     texture?: "textures/<file>.png"|"<file>.png", scale?: number, attachment?: {...} }
+ *   { static: slot|null, world: slot|null } where
+ *     slot = { reuse?: "<ModelName>", file?: "models/<file>.fbx",
+ *              texture?: "textures/<file>.png"|"<file>.png", scale?: number, attachment?: {...} }
+ * static = StaticModel (held in hands), world = WorldStaticModel (lying on the ground).
  * reuse can be a base-game model or a model block already present in the base
- * model script; extra blocks (new names) are collected in `definedModels`.
+ * model script; overrides are allowed for any reused model and produce a block
+ * with the same mesh and changed texture/scale/attachments.
  */
 export function validateBaseItemModel(state, pending, item, basePath, scriptPlan = null) {
     const issues = [];
@@ -703,47 +755,59 @@ export function validateBaseItemModel(state, pending, item, basePath, scriptPlan
         add("error", "invalid_type", basePath, "Модель должна быть объектом или null.");
         return { spec: null, issues };
     }
-    const allowed = new Set(["target", "reuse", "texture", "scale", "attachment", "file", "reuseWorld"]);
-    for (const key of Object.keys(rawModel)) {
-        if (!allowed.has(key)) {
-            add("error", "unknown_field", `${basePath}.${key}`, `Неизвестное поле модели "${key}".`);
+    const slots = normalizeItemModelInput(rawModel, basePath, add);
+    const spec = { static: null, world: null };
+    for (const slotName of ["static", "world"]) {
+        const rawSlot = slots[slotName];
+        if (rawSlot === null || rawSlot === undefined) continue;
+        spec[slotName] = validateModelSlot(
+            state, pending, item, slotName, rawSlot, `${basePath}.${slotName}`, add, issues, scriptPlan,
+        );
+    }
+    if (!spec.static && !spec.world && !issues.some((entry) => entry.severity === "error")) {
+        add("error", "invalid_value", basePath, "Укажите модель (reuse) или загрузите FBX (file) хотя бы для одного слота.");
+    }
+    return { spec, issues };
+}
+
+function validateModelSlot(state, pending, item, slotName, rawSlot, slotPath, add, issues, scriptPlan) {
+    if (!isPlainObject(rawSlot)) {
+        add("error", "invalid_type", slotPath, "Слот модели должен быть объектом или null.");
+        return null;
+    }
+    for (const key of Object.keys(rawSlot)) {
+        if (!MODEL_SLOT_FIELDS.has(key)) {
+            add("error", "unknown_field", `${slotPath}.${key}`, `Неизвестное поле модели "${key}".`);
         }
     }
-    let target = rawModel.target ?? "both";
-    if (!["static", "world", "both"].includes(target)) {
-        add("error", "invalid_value", `${basePath}.target`, "target должен быть static, world или both.");
-        target = "both";
-    }
-    const hasFile = typeof rawModel.file === "string" && rawModel.file !== "";
-    const hasReuse = typeof rawModel.reuse === "string" && rawModel.reuse !== "";
+    const hasFile = typeof rawSlot.file === "string" && rawSlot.file !== "";
+    const hasReuse = typeof rawSlot.reuse === "string" && rawSlot.reuse !== "";
     if (hasFile && hasReuse) {
-        add("error", "invalid_value", basePath, "Нельзя указывать одновременно file и reuse.");
-        return { spec: null, issues };
+        add("error", "invalid_value", slotPath, "Нельзя указывать одновременно file и reuse.");
+        return null;
     }
     if (!hasFile && !hasReuse) {
-        add("error", "invalid_value", `${basePath}.reuse`, "Укажите модель (reuse) или загрузите FBX (file).");
-        return { spec: null, issues };
+        add("error", "invalid_value", `${slotPath}.reuse`, "Укажите модель (reuse) или загрузите FBX (file).");
+        return null;
     }
 
     /* --- texture override (pending upload or existing base texture) --- */
     let texture = null;
-    if (rawModel.texture !== undefined && rawModel.texture !== null && rawModel.texture !== "") {
-        if (typeof rawModel.texture !== "string") {
-            add("error", "invalid_value", `${basePath}.texture`, "Текстура должна быть строкой с именем PNG.");
+    if (rawSlot.texture !== undefined && rawSlot.texture !== null && rawSlot.texture !== "") {
+        if (typeof rawSlot.texture !== "string") {
+            add("error", "invalid_value", `${slotPath}.texture`, "Текстура должна быть строкой с именем PNG.");
         } else {
-            const clean = rawModel.texture.replace(/^\/+/, "");
+            const clean = rawSlot.texture.replace(/^\/+/, "");
             if (clean.includes("..") || path.isAbsolute(clean) || clean.includes("\\")) {
-                add("error", "invalid_model_texture_path", `${basePath}.texture`, "Недопустимый путь к текстуре.");
+                add("error", "invalid_model_texture_path", `${slotPath}.texture`, "Недопустимый путь к текстуре.");
             } else {
                 const candidates = clean.includes("/") ? [clean, `textures/${clean}`] : [`textures/${clean}`];
                 let data = null;
-                let found = null;
                 let token = null;
                 for (const candidate of candidates) {
                     const info = resolveBaseTexture(state, pending, candidate);
                     if (info !== null) {
                         data = info.data;
-                        found = candidate;
                         token = info.pending ? candidate : null;
                         break;
                     }
@@ -754,16 +818,15 @@ export function validateBaseItemModel(state, pending, item, basePath, scriptPlan
                     for (const [pendingToken, payload] of Object.entries(pending.textures ?? {})) {
                         if (pendingToken.split("/").pop() === baseName || pendingToken.split("/").pop() === baseName.replace(/\.png$/i, "")) {
                             data = Buffer.from(payload.data ?? payload);
-                            found = `textures/${baseName}`;
                             token = pendingToken;
                             break;
                         }
                     }
                 }
                 if (data === null) {
-                    add("error", "model_texture_missing", `${basePath}.texture`, `Файл текстуры не найден: ${clean}.`);
+                    add("error", "model_texture_missing", `${slotPath}.texture`, `Файл текстуры не найден: ${clean}.`);
                 } else if (!inspectPng(data).ok) {
-                    add("error", "model_texture_not_png", `${basePath}.texture`, `Файл ${clean} не является корректным PNG.`);
+                    add("error", "model_texture_not_png", `${slotPath}.texture`, `Файл ${clean} не является корректным PNG.`);
                 } else {
                     texture = { file: `textures/${clean.split("/").pop()}`, data, token };
                 }
@@ -771,23 +834,23 @@ export function validateBaseItemModel(state, pending, item, basePath, scriptPlan
         }
     }
     let scale;
-    if (rawModel.scale !== undefined && rawModel.scale !== null && rawModel.scale !== "") {
-        if (!finiteNumber(rawModel.scale) || rawModel.scale <= 0) {
-            add("error", "invalid_value", `${basePath}.scale`, "scale должен быть положительным числом.");
+    if (rawSlot.scale !== undefined && rawSlot.scale !== null && rawSlot.scale !== "") {
+        if (!finiteNumber(rawSlot.scale) || rawSlot.scale <= 0) {
+            add("error", "invalid_value", `${slotPath}.scale`, "scale должен быть положительным числом.");
         } else {
-            scale = rawModel.scale;
+            scale = rawSlot.scale;
         }
     }
     let attachment;
-    if (rawModel.attachment !== undefined && rawModel.attachment !== null) {
-        attachment = validateAttachment(rawModel.attachment, `${basePath}.attachment`, add);
+    if (rawSlot.attachment !== undefined && rawSlot.attachment !== null) {
+        attachment = validateAttachment(rawSlot.attachment, `${slotPath}.attachment`, add);
     }
 
     if (hasFile) {
-        const cleanFile = rawModel.file.replace(/^\/+/, "");
+        const cleanFile = rawSlot.file.replace(/^\/+/, "");
         if (cleanFile.includes("..") || path.isAbsolute(cleanFile) || cleanFile.includes("\\") || !/\.fbx$/i.test(cleanFile)) {
-            add("error", "invalid_model_path", `${basePath}.file`, "FBX должен быть файлом .fbx без \"..\" и обратных слэшей.");
-            return { spec: null, issues };
+            add("error", "invalid_model_path", `${slotPath}.file`, "FBX должен быть файлом .fbx без \"..\" и обратных слэшей.");
+            return null;
         }
         const fileName = cleanFile.split("/").pop();
         const token = `models/${fileName}`;
@@ -813,12 +876,12 @@ export function validateBaseItemModel(state, pending, item, basePath, scriptPlan
             }
         }
         if (data === null) {
-            add("error", "model_file_missing", `${basePath}.file`, `Файл модели не найден: ${fileName}.`);
+            add("error", "model_file_missing", `${slotPath}.file`, `Файл модели не найден: ${fileName}.`);
         } else if (!isBinaryFbx(data)) {
-            add("error", "model_not_fbx", `${basePath}.file`, `Файл ${fileName} не является бинарным FBX.`);
+            add("error", "model_not_fbx", `${slotPath}.file`, `Файл ${fileName} не является бинарным FBX.`);
         }
         if (issues.some((entry) => entry.severity === "error")) {
-            return { spec: null, issues };
+            return null;
         }
         // Companion texture from the FBX itself (if referenced and uploaded/available).
         let textureFile = texture?.file ?? null;
@@ -840,42 +903,39 @@ export function validateBaseItemModel(state, pending, item, basePath, scriptPlan
             }
         }
         return {
-            spec: {
-                target,
-                name: modelNameForItem(item.scriptName),
-                model: null,
-                file: foundToken,
-                fileBase: fileName.replace(/\.fbx$/i, ""),
-                textureFile,
-                textureToken,
-                scale,
-                attachment,
-                source: "file",
-            },
-            issues,
+            target: slotName,
+            name: modelNameForItem(item.scriptName),
+            model: null,
+            file: foundToken,
+            fileBase: fileName.replace(/\.fbx$/i, ""),
+            textureFile,
+            textureToken,
+            scale,
+            attachment,
+            source: "file",
         };
     }
 
     /* --- reuse existing model (base game or base model script) --- */
-    const modelName = rawModel.reuse;
+    const modelName = rawSlot.reuse;
     if (!MODEL_NAME_PATTERN.test(modelName)) {
-        add("error", "invalid_value", `${basePath}.reuse`, "Имя модели должно состоять из A-Za-z0-9_.");
-        return { spec: null, issues };
+        add("error", "invalid_value", `${slotPath}.reuse`, "Имя модели должно состоять из A-Za-z0-9_.");
+        return null;
     }
     const known = knownBaseModelNames(state, scriptPlan);
     if (!known.has(modelName)) {
-        add("error", "unknown_reuse_model", `${basePath}.reuse`,
+        add("error", "unknown_reuse_model", `${slotPath}.reuse`,
             `Модель "${modelName}" не найдена ни среди моделей base game, ни среди моделей базы.`);
-        return { spec: null, issues };
+        return null;
     }
     const gameDef = BASE_GAME_MODEL_DEFS[modelName];
     const hasOverrides = texture !== null || scale !== undefined || attachment !== undefined;
     const effectiveDef = gameDef ? gameDefFromTuple(gameDef) : baseModelDefFromBlocks(scriptPlan, modelName, state);
     if (hasOverrides && !effectiveDef) {
-        add("error", "invalid_value", `${basePath}.reuse`, `Не удалось найти определение модели "${modelName}" для переопределения.`);
+        add("error", "invalid_value", `${slotPath}.reuse`, `Не удалось найти определение модели "${modelName}" для переопределения.`);
     }
     if (issues.some((entry) => entry.severity === "error")) {
-        return { spec: null, issues };
+        return null;
     }
     let block = null;
     if (hasOverrides) {
@@ -890,17 +950,14 @@ export function validateBaseItemModel(state, pending, item, basePath, scriptPlan
         };
     }
     return {
-        spec: {
-            target,
-            name: modelName,
-            model: block,
-            textureFile: texture?.file ?? null,
-            textureToken: texture?.token ?? null,
-            scale,
-            attachment,
-            source: gameDef ? "basegame" : "base",
-        },
-        issues,
+        target: slotName,
+        name: modelName,
+        model: block,
+        textureFile: texture?.file ?? null,
+        textureToken: texture?.token ?? null,
+        scale,
+        attachment,
+        source: gameDef ? "basegame" : "base",
     };
 }
 
@@ -1129,8 +1186,8 @@ export function planScripts(state) {
         const plan = modelAssignments.get(key) ?? null;
         const desired = plan
             ? {
-                StaticModel: plan.target === "static" || plan.target === "both" ? plan.blockName : null,
-                WorldStaticModel: plan.target === "world" || plan.target === "both" ? plan.blockName : null,
+                StaticModel: plan.static?.blockName ?? null,
+                WorldStaticModel: plan.world?.blockName ?? null,
             }
             : {
                 StaticModel: block.entries.has("StaticModel") ? null : undefined,
@@ -1219,20 +1276,21 @@ function formatScriptValueFor(value, typeHint) {
  */
 /**
  * Resolves effective StaticModel/WorldStaticModel names for the UI without
- * modifying the state: { info: { itemKey: { staticModel, worldStaticModel,
- * blockName, createBlock } } }.
+ * modifying the state:
+ *   { info: { itemKey: { staticModel, worldStaticModel, static: {blockName,
+ *     createBlock}|null, world: {...}|null, blockName, createBlock } } }.
  */
 export function resolveStaticModels(state) {
     const scriptPlan = planScripts(state);
     const info = {};
     for (const plan of scriptPlan.modelPlans.items ?? []) {
-        const staticModel = plan.target === "static" || plan.target === "both" ? plan.blockName : null;
-        const worldStaticModel = plan.target === "world" || plan.target === "both" ? plan.blockName : null;
         const entry = {
-            staticModel,
-            worldStaticModel,
-            blockName: plan.blockName,
-            createBlock: plan.createBlock,
+            staticModel: plan.static?.blockName ?? null,
+            worldStaticModel: plan.world?.blockName ?? null,
+            static: plan.static ?? null,
+            world: plan.world ?? null,
+            blockName: plan.static?.blockName ?? plan.world?.blockName ?? null,
+            createBlock: Boolean(plan.static?.createBlock || plan.world?.createBlock),
         };
         if (state.physicalItems?.[plan.key]?.kind === "weapon") {
             entry.weaponSprite = weaponSpriteForModelPlan(state, plan);
@@ -1243,20 +1301,65 @@ export function resolveStaticModels(state) {
 }
 
 /**
- * WeaponSprite value for an item's model block: base mod blocks are referenced
- * through the mod's module (`NizshiyIgstrel.<ModelName>`), while directly reused
- * base-game models keep their bare name (as in vanilla item scripts).
+ * WeaponSprite value for an item's held model block: base mod blocks are
+ * referenced through the mod's module (`NizshiyIgstrel.<ModelName>`), while
+ * directly reused base-game models keep their bare name (as in vanilla scripts).
  */
 function weaponSpriteForModelPlan(state, plan) {
-    const blockName = plan?.blockName;
+    const slot = plan?.static ?? plan?.world ?? null;
+    const blockName = slot?.blockName;
     if (typeof blockName !== "string" || blockName === "") return null;
     const existingBaseNames = new Set((state.data.modelScript ?? []).map((entry) => entry.name));
-    const isBaseGameModel = !plan.createBlock
+    const isBaseGameModel = !slot.createBlock
         && !existingBaseNames.has(blockName)
         && Object.hasOwn(BASE_GAME_MODEL_DEFS, blockName);
     if (isBaseGameModel) return blockName;
     const moduleName = state.moduleName ?? "NizshiyIgstrel";
     return `${moduleName}.${blockName}`;
+}
+
+function isDirectModelSpec(slotSpec) {
+    return Boolean(slotSpec) && slotSpec.source !== "file" && !slotSpec.model;
+}
+
+function escapeRegExp(value) {
+    return String(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/** True for blocks generated by the editor for this item: IgstrelBase_X, _World, _2… */
+function isOwnedModelBlockName(name, itemPreferred) {
+    if (name === itemPreferred) return true;
+    return new RegExp(`^${escapeRegExp(itemPreferred)}_(?:World(?:_\\d+)?|\\d+)$`).test(name);
+}
+
+function buildSlotBlock(slotSpec) {
+    const nsModels = BASE_MODEL_DIRS.models.split("/").pop();
+    const nsTextures = BASE_MODEL_DIRS.textures.split("/").pop();
+    let desired;
+    if (slotSpec.source === "file") {
+        const textureFile = slotSpec.textureFile
+            ? `${nsTextures}/${String(slotSpec.textureFile).split("/").pop().replace(/\.png$/i, "")}`
+            : null;
+        desired = {
+            mesh: `${nsModels}/${slotSpec.fileBase}`,
+            texture: textureFile,
+            textureOverride: null,
+            scale: slotSpec.scale ?? null,
+            attachments: slotSpec.attachment ?? {},
+        };
+    } else {
+        const model = slotSpec.model;
+        if (!model?.mesh) return null;
+        desired = {
+            mesh: model.mesh,
+            texture: model.textureOverride ? null : (model.texture ?? null),
+            textureOverride: model.textureOverride ?? null,
+            scale: model.scale ?? null,
+            attachments: model.attachments ?? {},
+        };
+    }
+    const norm = normalizeBlock(desired, slotSpec);
+    return { desired, norm, signature: JSON.stringify(norm) };
 }
 
 export function planModels(state, originalScriptText = null) {
@@ -1266,104 +1369,114 @@ export function planModels(state, originalScriptText = null) {
     const existingEntries = state.data.modelScript ?? [];
     const existingNames = new Set(existingEntries.map((entry) => entry.name));
     const usedNames = new Set([...existingNames, ...KNOWN_MODEL_NAMES]);
+
+    // Count direct references to existing blocks across all items/slots. An
+    // existing own block that another slot/item still uses unchanged is never
+    // edited in place; an override creates a separate block instead.
+    const directRefs = new Map();
+    for (const item of Object.values(state.physicalItems ?? {})) {
+        const spec = item?._modelSpec;
+        if (!spec) continue;
+        for (const slotName of ["static", "world"]) {
+            const slotSpec = spec[slotName];
+            if (!isDirectModelSpec(slotSpec)) continue;
+            directRefs.set(slotSpec.name, (directRefs.get(slotSpec.name) ?? 0) + 1);
+        }
+    }
+
     for (const [key, item] of Object.entries(state.physicalItems ?? {})) {
         const spec = item?._modelSpec;
         if (!spec) continue;
-        // Direct reuse: base-game model without overrides, or an existing base
-        // model block referenced unchanged.
-        if (!spec.model) {
-            if (spec.source === "file") {
-                // Uploaded FBX becomes a new base model block named after the item.
-                const matchingExisting = existingEntries.find((entry) => entry.name === spec.name
-                    && entry.mesh === `${BASE_MODEL_DIRS.models.split("/").pop()}/${spec.fileBase}`);
-                if (!matchingExisting) {
-                    const preferred = spec.name;
-                    let blockName = preferred;
-                    let suffix = 2;
-                    while (usedNames.has(blockName)) {
-                        blockName = `${preferred}_${suffix}`;
-                        suffix += 1;
-                    }
-                    usedNames.add(blockName);
-                    blocks.push({
-                        name: blockName,
-                        mesh: `${BASE_MODEL_DIRS.models.split("/").pop()}/${spec.fileBase}`,
-                        texture: spec.textureFile
-                            ? `${BASE_MODEL_DIRS.textures.split("/").pop()}/${spec.textureFile.split("/").pop().replace(/\.png$/i, "")}`
-                            : null,
-                        scale: spec.scale ?? null,
-                        attachments: spec.attachment ?? {},
-                        textureToken: spec.textureToken ?? null,
-                        meshToken: spec.file ?? null,
-                        isNew: true,
-                        source: "file",
-                    });
-                    items.push({ key, scriptName: item.scriptName, target: spec.target, blockName, createBlock: true });
-                    continue;
-                }
-                items.push({
-                    key,
-                    scriptName: item.scriptName,
-                    target: spec.target,
-                    blockName: matchingExisting.name,
+        const itemResult = { key, scriptName: item.scriptName, static: null, world: null };
+        const itemPreferred = modelNameForItem(item.scriptName);
+        const siblingBySignature = new Map();
+        for (const slotName of ["static", "world"]) {
+            const slotSpec = spec[slotName];
+            if (!slotSpec) continue;
+            // Direct reuse: base-game model without overrides, or an existing
+            // base model block referenced unchanged.
+            if (isDirectModelSpec(slotSpec)) {
+                itemResult[slotName] = {
+                    blockName: slotSpec.name,
                     createBlock: false,
-                });
+                    updatedBlock: false,
+                };
                 continue;
             }
-            items.push({
-                key,
-                scriptName: item.scriptName,
-                target: spec.target,
-                blockName: spec.name,
-                createBlock: false,
-            });
-            continue;
-        }
-        const base = spec.source === "basegame"
-            ? gameDefFromTuple(BASE_GAME_MODEL_DEFS[spec.name])
-            : baseModelDefFromBlocks({ blocks: existingEntries.map((entry) => ({ ...entry })) }, spec.name, state);
-        const desired = {
-            mesh: spec.model.mesh ?? base?.mesh ?? null,
-            texture: spec.model.textureOverride ? null : (spec.model.texture ?? null),
-            textureOverride: spec.model.textureOverride ?? null,
-            scale: spec.model.scale ?? null,
-            attachments: spec.model.attachments ?? {},
-        };
-        if (!desired.mesh) continue;
-        const norm = normalizeBlock(desired, spec);
-        // Match an existing block with the identical effective definition.
-        const matchingExisting = existingEntries.find((entry) => blockMatches(entry, norm));
-        if (matchingExisting) {
-            items.push({ key, scriptName: item.scriptName, target: spec.target, blockName: matchingExisting.name, createBlock: false });
-            continue;
-        }
-        const itemPreferred = spec.source === "file" ? spec.name : modelNameForItem(item.scriptName);
-        // An already saved model of this very item (IgstrelBase_<ScriptName>) can be
-        // edited in place: overwrite its block instead of creating a suffixed copy.
-        const ownBlock = spec.source === "base" && spec.name === itemPreferred ? existingEntries.find((entry) => entry.name === itemPreferred && entry.mesh === desired.mesh) : null;
-        const preferred = ownBlock ? ownBlock.name : itemPreferred;
-        let blockName = preferred;
-        let suffix = 2;
-        if (!ownBlock) {
-            while (usedNames.has(blockName)) {
-                blockName = `${preferred}_${suffix}`;
-                suffix += 1;
+            const built = buildSlotBlock(slotSpec);
+            if (!built) continue;
+            // Both slots of the same item may share one planned/updated block.
+            const sibling = siblingBySignature.get(built.signature);
+            if (sibling) {
+                itemResult[slotName] = {
+                    blockName: sibling.blockName,
+                    createBlock: false,
+                    updatedBlock: sibling.updatedBlock,
+                    sharedBlock: true,
+                };
+                continue;
             }
+            // Match an existing block with the identical effective definition.
+            const matchingExisting = existingEntries.find((entry) => blockMatches(entry, built.norm));
+            if (matchingExisting) {
+                const outcome = {
+                    blockName: matchingExisting.name,
+                    createBlock: false,
+                    updatedBlock: false,
+                };
+                itemResult[slotName] = outcome;
+                siblingBySignature.set(built.signature, outcome);
+                continue;
+            }
+            // An already saved model of this very item (IgstrelBase_<ScriptName>
+            // or its _World variant) can be edited in place when no slot directly
+            // references it unchanged.
+            const ownedExisting = existingEntries.find((entry) => (
+                isOwnedModelBlockName(entry.name, itemPreferred)
+                && entry.mesh === built.desired.mesh
+                && (directRefs.get(entry.name) ?? 0) === 0
+                && !blocks.some((blockEntry) => blockEntry.name === entry.name)
+            )) ?? null;
+            const ownBlock = ownedExisting
+                && (slotSpec.source === "base" || slotSpec.source === "file")
+                ? ownedExisting
+                : null;
+            let preferred = itemPreferred;
+            if (ownBlock) {
+                preferred = ownBlock.name;
+            } else if (slotName === "world" && spec.static) {
+                preferred = `${itemPreferred}_World`;
+            }
+            let blockName = preferred;
+            let suffix = 2;
+            if (!ownBlock) {
+                while (usedNames.has(blockName) || blocks.some((blockEntry) => blockEntry.name === blockName)) {
+                    blockName = `${preferred}_${suffix}`;
+                    suffix += 1;
+                }
+                usedNames.add(blockName);
+            }
+            const outcome = {
+                blockName,
+                createBlock: !ownBlock,
+                updatedBlock: Boolean(ownBlock),
+            };
+            itemResult[slotName] = outcome;
+            siblingBySignature.set(built.signature, outcome);
+            blocks.push({
+                name: blockName,
+                mesh: built.desired.mesh,
+                texture: built.norm.texture,
+                textureOverride: built.desired.textureOverride,
+                textureToken: slotSpec.textureToken ?? null,
+                scale: built.norm.scale,
+                attachments: built.norm.attachments,
+                meshToken: slotSpec.file ?? null,
+                isNew: !ownBlock,
+                source: slotSpec.source,
+            });
         }
-        usedNames.add(blockName);
-        blocks.push({
-            name: blockName,
-            mesh: desired.mesh,
-            texture: norm.texture,
-            textureOverride: desired.textureOverride,
-            textureToken: spec.textureToken ?? null,
-            scale: desired.scale,
-            attachments: desired.attachments,
-            meshToken: spec.file ?? null,
-            isNew: true,
-            source: spec.source,
-        });
-        items.push({ key, scriptName: item.scriptName, target: spec.target, blockName, createBlock: true });
+        if (itemResult.static || itemResult.world) items.push(itemResult);
     }
     return { blocks, items };
 }
@@ -1371,19 +1484,24 @@ export function planModels(state, originalScriptText = null) {
 /** Effective block definition with its texture resolved to `<Namespace>/<base>`. */
 function normalizeBlock(block, spec) {
     const ns = BASE_MODEL_DIRS.textures.split("/").pop();
-    const textureRef = (file) => {
+    const modTextureRef = (file) => {
         if (!file) return null;
         const base = String(file).split("/").pop().replace(/\.png$/i, "");
         return `${ns}/${base}`;
     };
+    const sourceTextureRef = (file) => {
+        if (!file) return null;
+        const raw = String(file).replace(/\\/g, "/").replace(/^\/+/, "").replace(/\.png$/i, "");
+        return raw.includes("/") ? raw : `${ns}/${raw}`;
+    };
     let texture = null;
     if (block.textureOverride) {
-        texture = textureRef(block.textureOverride);
+        texture = modTextureRef(block.textureOverride);
     } else if (spec.textureToken) {
         // Texture uploaded in the UI session: always writes under the base namespace.
-        texture = textureRef(spec.textureFile ?? spec.textureToken);
+        texture = modTextureRef(spec.textureFile ?? spec.textureToken);
     } else if (block.texture) {
-        texture = textureRef(block.texture);
+        texture = sourceTextureRef(block.texture);
     }
     return {
         mesh: block.mesh,
@@ -1407,7 +1525,11 @@ export function renderPlannedModelScript(state, modelPlans, scriptPlan = null) {
     void scriptPlan;
     const existingEntries = state.data.modelScript ?? [];
     const plannedByName = new Map(modelPlans.blocks.map((entry) => [entry.name, entry]));
-    const referenced = new Set((modelPlans.items ?? []).map((item) => item.blockName));
+    const referenced = new Set();
+    for (const item of modelPlans.items ?? []) {
+        if (item.static?.blockName) referenced.add(item.static.blockName);
+        if (item.world?.blockName) referenced.add(item.world.blockName);
+    }
     const allBlocks = [];
     for (const entry of existingEntries) {
         if (!referenced.has(entry.name)) continue;

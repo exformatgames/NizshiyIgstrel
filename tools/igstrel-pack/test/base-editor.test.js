@@ -352,8 +352,14 @@ test("reusing a base game model writes StaticModel/WorldStaticModel without crea
     assert.ok(plan.changed.includes("42.23/media/scripts/igstrel_items.txt"));
     assert.equal(fs.existsSync(path.join(root, "42.23/media/scripts/igstrel_models.txt")), false);
     const reloaded = loadBaseState(root);
-    assert.deepEqual(reloaded.physicalItems.IgstrelModEmitterTuned.model, { target: "world", reuse: "Shotgun" });
-    assert.deepEqual(reloaded.physicalItems.IgstrelMk2.model, { target: "static", reuse: "Pocketwatch" });
+    assert.deepEqual(reloaded.physicalItems.IgstrelModEmitterTuned.model, {
+        static: null,
+        world: { reuse: "Shotgun" },
+    });
+    assert.deepEqual(reloaded.physicalItems.IgstrelMk2.model, {
+        static: { reuse: "Pocketwatch" },
+        world: null,
+    });
     const script = reloaded.fileTexts["42.23/media/scripts/igstrel_items.txt"];
     const modBlock = /item IgstrelModEmitterTuned\s*\{([\s\S]*?)\n    \}/.exec(script)[1];
     assert.doesNotMatch(modBlock, /(^|\n)\s*StaticModel =/);
@@ -387,7 +393,10 @@ test("reusing a base game model with a texture/scale override creates a new base
     assert.deepEqual(fs.readFileSync(path.join(root, "common/media/textures/NizshiyIgstrel/igstrel_rifle_base_test.png")), PNG_ASSET);
     const reloaded = loadBaseState(root);
     assert.deepEqual(errorsOf(validateBaseState(reloaded, normalizePending({}))), []);
-    assert.deepEqual(reloaded.physicalItems.IgstrelBattery30.model, { target: "both", reuse: "IgstrelBase_IgstrelBattery30" });
+    assert.deepEqual(reloaded.physicalItems.IgstrelBattery30.model, {
+        static: { reuse: "IgstrelBase_IgstrelBattery30" },
+        world: { reuse: "IgstrelBase_IgstrelBattery30" },
+    });
     const script = reloaded.fileTexts["42.23/media/scripts/igstrel_items.txt"];
     const block = /item IgstrelBattery30\s*\{([\s\S]*?)\n    \}/.exec(script)[1];
     assert.match(block, /StaticModel = IgstrelBase_IgstrelBattery30,/);
@@ -442,8 +451,14 @@ test("uploaded FBX model and companion texture become model script + assets and 
     assert.match(models, /model IgstrelBase_IgstrelAmmoPistolSimple\s*\{\s*mesh = NizshiyIgstrel\/igstrel_base_rifle_test,\s*texture = NizshiyIgstrel\/igstrel_rifle_base_test,/);
     const reloaded = loadBaseState(root);
     assert.deepEqual(errorsOf(validateBaseState(reloaded, normalizePending({}))), []);
-    assert.deepEqual(reloaded.physicalItems.IgstrelBattery15.model, { target: "static", reuse: "IgstrelBase_IgstrelBattery15" });
-    assert.deepEqual(reloaded.physicalItems.IgstrelAmmoPistolSimple.model, { target: "world", reuse: "IgstrelBase_IgstrelAmmoPistolSimple" });
+    assert.deepEqual(reloaded.physicalItems.IgstrelBattery15.model, {
+        static: { reuse: "IgstrelBase_IgstrelBattery15" },
+        world: null,
+    });
+    assert.deepEqual(reloaded.physicalItems.IgstrelAmmoPistolSimple.model, {
+        static: null,
+        world: { reuse: "IgstrelBase_IgstrelAmmoPistolSimple" },
+    });
     // Same FBX is shared (one mesh asset), models differ per item.
     assert.equal((models.match(/mesh = NizshiyIgstrel\/igstrel_base_rifle_test,/g) ?? []).length, 2);
 });
@@ -471,8 +486,8 @@ test("file model with chosen texture and structured attachment world compiles an
     const reloaded = loadBaseState(root);
     assert.deepEqual(errorsOf(validateBaseState(reloaded, normalizePending({}))), []);
     assert.deepEqual(reloaded.physicalItems.IgstrelBattery15.model, {
-        target: "both",
-        reuse: "IgstrelBase_IgstrelBattery15",
+        static: { reuse: "IgstrelBase_IgstrelBattery15" },
+        world: { reuse: "IgstrelBase_IgstrelBattery15" },
     });
     const own = reloaded.data.modelScript.find((entry) => entry.name === "IgstrelBase_IgstrelBattery15");
     assert.equal(own.texture, "NizshiyIgstrel/igstrel_editor_world_test");
@@ -518,6 +533,12 @@ function scriptItemBlock(script, itemName) {
     return match[1];
 }
 
+function modelBlock(script, modelName) {
+    const match = new RegExp(`model ${modelName}\\s*\\{([\\s\\S]*?)\\n    \\}`).exec(script);
+    assert.ok(match, `model ${modelName} block not found`);
+    return match[1];
+}
+
 test("adding and renaming a 3D model of a weapon synchronizes WeaponSprite", (t) => {
     const { root } = copyBase(t);
     const state = loadBaseState(root);
@@ -531,7 +552,10 @@ test("adding and renaming a 3D model of a weapon synchronizes WeaponSprite", (t)
     };
     planAndApply(root, state, pending);
     let reloaded = loadBaseState(root);
-    assert.deepEqual(reloaded.physicalItems.Igstrel.model, { target: "both", reuse: "IgstrelBase_Igstrel" });
+    assert.deepEqual(reloaded.physicalItems.Igstrel.model, {
+        static: { reuse: "IgstrelBase_Igstrel" },
+        world: { reuse: "IgstrelBase_Igstrel" },
+    });
     let script = reloaded.fileTexts["42.23/media/scripts/igstrel_items.txt"];
     assert.match(scriptItemBlock(script, "Igstrel"), /WeaponSprite = NizshiyIgstrel\.IgstrelBase_Igstrel,/);
     assert.deepEqual(errorsOf(validateBaseState(reloaded, normalizePending({}))), []);
@@ -597,9 +621,18 @@ test("ammo models are separate per caliber x type and can reuse another item's m
     const { plan } = planAndApply(root, state);
     assert.ok(plan.changed.includes("42.23/media/scripts/igstrel_items.txt"));
     const reloaded = loadBaseState(root);
-    assert.deepEqual(reloaded.physicalItems.IgstrelAmmoPistolSimple.model, { target: "both", reuse: "Shotgun" });
-    assert.deepEqual(reloaded.physicalItems.IgstrelAmmoRifleASimple.model, { target: "world", reuse: "Shotgun" });
-    assert.deepEqual(reloaded.physicalItems.IgstrelAmmoPistolExplosive.model, { target: "both", reuse: "Pocketwatch" });
+    assert.deepEqual(reloaded.physicalItems.IgstrelAmmoPistolSimple.model, {
+        static: { reuse: "Shotgun" },
+        world: { reuse: "Shotgun" },
+    });
+    assert.deepEqual(reloaded.physicalItems.IgstrelAmmoRifleASimple.model, {
+        static: null,
+        world: { reuse: "Shotgun" },
+    });
+    assert.deepEqual(reloaded.physicalItems.IgstrelAmmoPistolExplosive.model, {
+        static: { reuse: "Pocketwatch" },
+        world: { reuse: "Pocketwatch" },
+    });
     assert.equal(reloaded.physicalItems.IgstrelAmmoRifleAExplosive.model, null);
     // No new blocks needed: all reuse base game models.
     assert.equal(fs.existsSync(path.join(root, "42.23/media/scripts/igstrel_models.txt")), false);
@@ -706,7 +739,10 @@ test("removing a model clears StaticModel/WorldStaticModel and removes an orphan
     let result = planAndApply(root, state, pending);
     assert.ok(result.plan.changed.includes("42.23/media/scripts/igstrel_models.txt"));
     state = loadBaseState(root);
-    assert.deepEqual(state.physicalItems.IgstrelBattery15.model, { target: "both", reuse: "IgstrelBase_IgstrelBattery15" });
+    assert.deepEqual(state.physicalItems.IgstrelBattery15.model, {
+        static: { reuse: "IgstrelBase_IgstrelBattery15" },
+        world: { reuse: "IgstrelBase_IgstrelBattery15" },
+    });
     // Remove both models and save: script fields go away.
     state.physicalItems.IgstrelMk2.model = null;
     state.physicalItems.IgstrelBattery15.model = null;
@@ -719,6 +755,163 @@ test("removing a model clears StaticModel/WorldStaticModel and removes an orphan
     // Orphaned model script is removed (no blocks remain).
     assert.deepEqual(result.plan.removed, ["42.23/media/scripts/igstrel_models.txt"]);
     assert.equal(fs.existsSync(path.join(root, "42.23/media/scripts/igstrel_models.txt")), false);
+});
+
+test("held and world models use separate blocks with independent transforms and reload distinctly", (t) => {
+    const { root } = copyBase(t);
+    const state = loadBaseState(root);
+    const pending = normalizePending({
+        textures: {
+            "textures/hold_tex.png": PNG_ASSET,
+            "textures/world_tex.png": PNG_ASSET,
+        },
+    });
+    state.physicalItems.IgstrelBattery15.model = {
+        static: {
+            reuse: "Battery",
+            texture: "textures/hold_tex.png",
+            scale: 0.25,
+            attachment: {
+                Bip01_Prop1: { offset: [0.01, 0.02, 0.03], rotate: [0, 90, 0] },
+            },
+        },
+        world: {
+            reuse: "Battery",
+            texture: "textures/world_tex.png",
+            scale: 0.5,
+            attachment: {
+                world: { offset: [0, 0.1, 0], rotate: [180, 0, 180] },
+            },
+        },
+    };
+    const { plan } = planAndApply(root, state, pending);
+    const modelsScript = "42.23/media/scripts/igstrel_models.txt";
+    const itemsScript = "42.23/media/scripts/igstrel_items.txt";
+    assert.ok(plan.changed.includes(modelsScript));
+    assert.ok(plan.changed.includes("common/media/textures/NizshiyIgstrel/hold_tex.png"));
+    assert.ok(plan.changed.includes("common/media/textures/NizshiyIgstrel/world_tex.png"));
+    const models = fs.readFileSync(path.join(root, modelsScript), "utf8");
+    const held = modelBlock(models, "IgstrelBase_IgstrelBattery15");
+    assert.match(held, /mesh = WorldItems\/Battery,/);
+    assert.match(held, /texture = NizshiyIgstrel\/hold_tex,/);
+    assert.match(held, /scale = 0\.25,/);
+    assert.match(held, /attachment Bip01_Prop1\s*\{[\s\S]*?offset = 0\.01 0\.02 0\.03,[\s\S]*?rotate = 0 90 0,/);
+    assert.doesNotMatch(held, /attachment world/);
+    const world = modelBlock(models, "IgstrelBase_IgstrelBattery15_World");
+    assert.match(world, /mesh = WorldItems\/Battery,/);
+    assert.match(world, /texture = NizshiyIgstrel\/world_tex,/);
+    assert.match(world, /scale = 0\.5,/);
+    assert.match(world, /attachment world\s*\{[\s\S]*?offset = 0 0\.1 0,[\s\S]*?rotate = 180 0 180,/);
+    assert.doesNotMatch(world, /Bip01_Prop1/);
+    const script = fs.readFileSync(path.join(root, itemsScript), "utf8");
+    const itemBlock = scriptItemBlock(script, "IgstrelBattery15");
+    assert.match(itemBlock, /StaticModel = IgstrelBase_IgstrelBattery15,/);
+    assert.match(itemBlock, /WorldStaticModel = IgstrelBase_IgstrelBattery15_World,/);
+
+    const reloaded = loadBaseState(root);
+    assert.deepEqual(errorsOf(validateBaseState(reloaded, normalizePending({}))), []);
+    assert.deepEqual(reloaded.physicalItems.IgstrelBattery15.model, {
+        static: { reuse: "IgstrelBase_IgstrelBattery15" },
+        world: { reuse: "IgstrelBase_IgstrelBattery15_World" },
+    });
+    const info = reloaded.modelInfo.IgstrelBattery15;
+    assert.equal(info.staticModel, "IgstrelBase_IgstrelBattery15");
+    assert.equal(info.worldStaticModel, "IgstrelBase_IgstrelBattery15_World");
+    assert.equal(info.static.blockName, "IgstrelBase_IgstrelBattery15");
+    assert.equal(info.world.blockName, "IgstrelBase_IgstrelBattery15_World");
+    assert.equal(info.static.createBlock, false);
+    assert.equal(info.world.createBlock, false);
+    const parsed = reloaded.data.modelScript.find((entry) => entry.name === "IgstrelBase_IgstrelBattery15_World");
+    assert.deepEqual(parsed.attachments, { world: { offset: [0, 0.1, 0], rotate: [180, 0, 180] } });
+
+    // Editing only the world slot updates its own block in place and keeps the
+    // held block (and the item script) unchanged.
+    reloaded.physicalItems.IgstrelBattery15.model = {
+        static: { reuse: "IgstrelBase_IgstrelBattery15" },
+        world: { reuse: "IgstrelBase_IgstrelBattery15_World", scale: 0.75 },
+    };
+    const plan2 = buildBasePlan(reloaded, normalizePending({}));
+    assert.deepEqual(errorsOf(plan2.issues), []);
+    assert.ok(plan2.changed.includes(modelsScript));
+    assert.equal(plan2.changed.includes(itemsScript), false);
+    const modelsAfter = plan2.files.find((entry) => entry.path === modelsScript).content;
+    assert.match(modelBlock(modelsAfter, "IgstrelBase_IgstrelBattery15"), /scale = 0\.25,/);
+    assert.match(modelBlock(modelsAfter, "IgstrelBase_IgstrelBattery15_World"), /scale = 0\.75,/);
+    assert.doesNotMatch(modelsAfter, /IgstrelBase_IgstrelBattery15_World_2/);
+    assert.doesNotMatch(modelsAfter, /IgstrelBase_IgstrelBattery15_2/);
+});
+
+test("overrides on any reused model are allowed and get the item's own block", (t) => {
+    const { root } = copyBase(t);
+    const state = loadBaseState(root);
+    const sourceBefore = state.data.modelScript.find((entry) => entry.name === "IgstrelBase_IgstrelMk2");
+    assert.ok(sourceBefore, "expected the base mod model block to exist");
+    state.physicalItems.IgstrelBattery15.model = {
+        static: {
+            reuse: "IgstrelBase_IgstrelMk2",
+            scale: 0.9,
+            attachment: { Bip01_Prop2: { offset: [0, 0.01, 0], rotate: [0, 0, 45] } },
+        },
+        world: null,
+    };
+    planAndApply(root, state);
+    const reloaded = loadBaseState(root);
+    assert.deepEqual(errorsOf(validateBaseState(reloaded, normalizePending({}))), []);
+    assert.deepEqual(reloaded.physicalItems.IgstrelBattery15.model, {
+        static: { reuse: "IgstrelBase_IgstrelBattery15" },
+        world: null,
+    });
+    // The shared source block stays intact for its original item.
+    const sourceAfter = reloaded.data.modelScript.find((entry) => entry.name === "IgstrelBase_IgstrelMk2");
+    assert.deepEqual(
+        {
+            mesh: sourceAfter.mesh,
+            texture: sourceAfter.texture,
+            scale: sourceAfter.scale,
+            attachments: sourceAfter.attachments,
+        },
+        {
+            mesh: sourceBefore.mesh,
+            texture: sourceBefore.texture,
+            scale: sourceBefore.scale,
+            attachments: sourceBefore.attachments,
+        },
+    );
+    const own = reloaded.data.modelScript.find((entry) => entry.name === "IgstrelBase_IgstrelBattery15");
+    assert.equal(own.mesh, sourceBefore.mesh);
+    assert.equal(own.texture, sourceBefore.texture);
+    assert.equal(own.scale, 0.9);
+    assert.deepEqual(own.attachments.Bip01_Prop2, {
+        offset: [0, 0.01, 0],
+        rotate: [0, 0, 45],
+    });
+});
+
+test("world-only custom model keeps the base block name and slot validation paths are explicit", (t) => {
+    const { root } = copyBase(t);
+    const state = loadBaseState(root);
+    state.physicalItems.IgstrelBattery30.model = {
+        static: null,
+        world: { reuse: "Battery", scale: 0.6 },
+    };
+    planAndApply(root, state);
+    const modelsScript = "42.23/media/scripts/igstrel_models.txt";
+    const models = fs.readFileSync(path.join(root, modelsScript), "utf8");
+    assert.match(modelBlock(models, "IgstrelBase_IgstrelBattery30"), /scale = 0\.6,/);
+    let reloaded = loadBaseState(root);
+    assert.deepEqual(reloaded.physicalItems.IgstrelBattery30.model, {
+        static: null,
+        world: { reuse: "IgstrelBase_IgstrelBattery30" },
+    });
+
+    reloaded.physicalItems.IgstrelBattery15.model = { static: { reuse: "NoSuchModelXYZ" }, world: null };
+    const issues = validateBaseState(reloaded, normalizePending({}));
+    assert.equal(issues.some((issue) => issue.code === "unknown_reuse_model"
+        && issue.path === "items.IgstrelBattery15.model.static.reuse"), true);
+    reloaded.physicalItems.IgstrelBattery15.model = { static: null, world: null };
+    const emptyIssues = validateBaseState(reloaded, normalizePending({}));
+    assert.equal(emptyIssues.some((issue) => issue.code === "invalid_value"
+        && issue.path === "items.IgstrelBattery15.model"), true);
 });
 
 /* ------------------------------ HTTP API ------------------------------ */
@@ -812,7 +1005,10 @@ test("base editor HTTP API loads, imports, validates and saves a base copy", asy
     assert.equal(saved.payload.meta.baseScriptModelDefs.IgstrelBase_IgstrelBattery30.scale, 0.55);
     // Base reloads with the saved models and no changes pending.
     const after = await request("GET", "/api/base");
-    assert.deepEqual(after.payload.base.physicalItems.IgstrelBattery15.model, { target: "static", reuse: "IgstrelBase_IgstrelBattery15" });
+    assert.deepEqual(after.payload.base.physicalItems.IgstrelBattery15.model, {
+        static: { reuse: "IgstrelBase_IgstrelBattery15" },
+        world: null,
+    });
     const validatedAgain = await request("POST", "/api/base/validate", { base: after.payload.base });
     assert.deepEqual(validatedAgain.payload.changed, []);
 });
