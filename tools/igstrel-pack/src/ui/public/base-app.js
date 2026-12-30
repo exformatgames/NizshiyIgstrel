@@ -39,6 +39,8 @@ export function createBaseTab({ state, $, api, attachTranslationPair, setFatal }
     let listCache = null;
     const openHelpPopovers = new Set();
     let helpOutsideClickBound = false;
+    // Tracks auto-synced WeaponSprite values per item key (current model signature -> sprite).
+    const weaponSpriteSync = new Map();
 
     function closeAllHelpPopovers(except = null) {
         for (const closeFn of [...openHelpPopovers]) {
@@ -1030,7 +1032,7 @@ export function createBaseTab({ state, $, api, attachTranslationPair, setFatal }
         caption.textContent = "3D-модель";
         const hint = document.createElement("span");
         hint.className = "field-hint";
-        hint.textContent = " Необязательно. reuse — модель base game или базы; «Другая текстура / scale / attachment» создаёт модель IgstrelBase_<ScriptName> на том же mesh; FBX сохраняется в common/media/models_X/NizshiyIgstrel/. Для FBX и своей модели доступны выбор PNG-текстуры, scale и attachment world (offset/rotate).";
+        hint.textContent = " Необязательно. reuse — модель base game или базы; «Другая текстура / scale / attachment» создаёт модель IgstrelBase_<ScriptName> на том же mesh; FBX сохраняется в common/media/models_X/NizshiyIgstrel/. Для FBX и своей модели доступны выбор PNG-текстуры, scale и attachment world (offset/rotate). Для оружия WeaponSprite синхронизируется с моделью автоматически.";
         caption.append(hint);
         group.append(caption);
 
@@ -1411,6 +1413,7 @@ export function createBaseTab({ state, $, api, attachTranslationPair, setFatal }
                 if (resolved.createBlock) parts.push(`новая модель ${resolved.blockName}`);
                 if (resolved.staticModel) parts.push(`StaticModel = ${resolved.staticModel}`);
                 if (resolved.worldStaticModel) parts.push(`WorldStaticModel = ${resolved.worldStaticModel}`);
+                if (resolved.weaponSprite) parts.push(`WeaponSprite = ${resolved.weaponSprite}`);
                 resolvedInfo.textContent = parts.length > 0 ? `Итог: ${parts.join(" · ")}` : "";
             } else {
                 resolvedInfo.textContent = "";
@@ -2406,6 +2409,7 @@ export function createBaseTab({ state, $, api, attachTranslationPair, setFatal }
         if (seq !== validationSeq) return null;
         state.baseState.issues = payload.issues ?? [];
         if (payload.modelInfo) bstate().base.modelInfo = payload.modelInfo;
+        const syncedWeaponSprites = syncWeaponSpritesFromModelInfo();
         if (payload.modelFiles) meta().options.modelFiles = payload.modelFiles;
         if (payload.textureFiles) meta().options.textureFiles = payload.textureFiles;
         if (payload.modelPlans) bstate().base.modelPlans = payload.modelPlans;
@@ -2413,6 +2417,7 @@ export function createBaseTab({ state, $, api, attachTranslationPair, setFatal }
         renderFiles(payload);
         // Refresh resolved model names in the editor without rebuilding focused inputs.
         refreshResolvedModelInfo();
+        refreshWeaponSpriteInputs(syncedWeaponSprites);
         if (showStatus) {
             setStatus(payload.errors
                 ? `Ошибок: ${payload.summary?.errors ?? 0} — сохранение недоступно до исправления.`
@@ -2436,7 +2441,93 @@ export function createBaseTab({ state, $, api, attachTranslationPair, setFatal }
         if (resolved.createBlock) parts.push(`новая модель ${resolved.blockName}`);
         if (resolved.staticModel) parts.push(`StaticModel = ${resolved.staticModel}`);
         if (resolved.worldStaticModel) parts.push(`WorldStaticModel = ${resolved.worldStaticModel}`);
+        if (resolved.weaponSprite) parts.push(`WeaponSprite = ${resolved.weaponSprite}`);
         block.textContent = parts.length > 0 ? `Итог: ${parts.join(" · ")}` : "";
+    }
+
+    function modelSignature(model) {
+        return JSON.stringify(model ?? null);
+    }
+
+    /**
+     * Keeps WeaponSprite of weapon items in sync with their 3D model after
+     * validation: updates the field when the model is added/renamed (and
+     * restores it when the model is reverted), never overriding manual edits.
+     */
+    function syncWeaponSpritesFromModelInfo() {
+        const base = bstate()?.base;
+        if (!base) return [];
+        const changed = [];
+        for (const [key, item] of Object.entries(base.physicalItems ?? {})) {
+            if (item?.kind !== "weapon") continue;
+            const pristineItem = base.pristine?.items?.[key];
+            const currentSig = modelSignature(item.model);
+            const pristineSig = modelSignature(pristineItem?.model ?? null);
+            const tracked = weaponSpriteSync.get(key);
+            const scriptValue = item.script?.WeaponSprite;
+            const pristineSprite = pristineItem?.script?.WeaponSprite;
+            const autoValue = tracked?.value
+                ?? (typeof item._weaponSpriteAutoValue === "string" ? item._weaponSpriteAutoValue : undefined);
+            const isUntouched = scriptValue === pristineSprite;
+            const isAuto = autoValue !== undefined && scriptValue === autoValue;
+            if (currentSig === pristineSig) {
+                if (scriptValue !== pristineSprite && ((tracked && scriptValue === tracked.value) || isAuto)) {
+                    if (pristineSprite === undefined) {
+                        if (item.script) delete item.script.WeaponSprite;
+                    } else {
+                        setWeaponSprite(item, pristineSprite);
+                    }
+                    changed.push(key);
+                }
+                if (item._weaponSpriteAutoValue !== undefined) delete item._weaponSpriteAutoValue;
+                weaponSpriteSync.delete(key);
+                continue;
+            }
+            if (tracked && tracked.modelSig === currentSig) continue;
+            const resolved = base.modelInfo?.[key]?.weaponSprite;
+            const desired = typeof resolved === "string" && resolved !== "" ? resolved : undefined;
+            const target = desired ?? pristineSprite;
+            const isTarget = scriptValue === target;
+            if (!isUntouched && !isAuto && !isTarget) continue;
+            if (scriptValue !== target) {
+                if (target === undefined) {
+                    if (item.script) delete item.script.WeaponSprite;
+                } else {
+                    setWeaponSprite(item, target);
+                }
+                changed.push(key);
+            }
+            if (target === undefined || target === pristineSprite) {
+                if (item._weaponSpriteAutoValue !== undefined) delete item._weaponSpriteAutoValue;
+                weaponSpriteSync.delete(key);
+            } else {
+                item._weaponSpriteAutoValue = target;
+                weaponSpriteSync.set(key, { modelSig: currentSig, value: target });
+            }
+        }
+        return changed;
+    }
+
+    function setWeaponSprite(item, value) {
+        item.script = item.script ?? {};
+        item.script.WeaponSprite = value;
+        item.scriptTypes = item.scriptTypes ?? {};
+        item.scriptTypes.WeaponSprite = "identifier";
+        if (!item.scriptOrder?.includes("WeaponSprite")) {
+            item.scriptOrder = [...(item.scriptOrder ?? []), "WeaponSprite"];
+        }
+    }
+
+    function refreshWeaponSpriteInputs(keys) {
+        const entry = currentEntry();
+        if (!entry || entry.kind !== "weapon" || !keys.includes(entry.key)) return;
+        const fieldPath = `${itemPath(entry)}.script.WeaponSprite`;
+        const group = [...document.querySelectorAll("#baseForm [data-field-key]")]
+            .find((node) => node.dataset.fieldKey === fieldPath);
+        const input = group?.querySelector("input, textarea, select");
+        if (!input) return;
+        const value = entry.script?.WeaponSprite;
+        input.value = value === undefined || value === null ? "" : String(value);
     }
 
     function scheduleValidation() {
@@ -2466,6 +2557,7 @@ export function createBaseTab({ state, $, api, attachTranslationPair, setFatal }
             }
             state.baseState.base = payload.base;
             state.baseState.issues = payload.issues ?? [];
+            weaponSpriteSync.clear();
             updatePendingMeta(payload.pendingMeta);
             if (payload.modelFiles) meta().options.modelFiles = payload.modelFiles;
             if (payload.textureFiles) meta().options.textureFiles = payload.textureFiles;
@@ -2516,6 +2608,7 @@ export function createBaseTab({ state, $, api, attachTranslationPair, setFatal }
                 },
                 issues: payload.issues ?? [],
             };
+            weaponSpriteSync.clear();
             // Keep pending icons referenced by item icon names in sync.
             syncPendingIcons(payload.pendingMeta);
             state.baseDirty = false;

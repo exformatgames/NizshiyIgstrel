@@ -260,8 +260,8 @@ export const WEAPON_FIELD_INFO = Object.freeze({
         examples: "Igstrel, IgstrelMk2",
     }),
     WeaponSprite: textInfo({
-        what: "Спрайт/анимация оружия в руках (WeaponSprite из ванильных скриптов).",
-        examples: "Handgun03, AssaultRifle",
+        what: "Спрайт/анимация оружия в руках. При добавлении или смене 3D-модели оружия обновляется автоматически: модель базы — NizshiyIgstrel.<ModelName>, модель base game — её имя.",
+        examples: "Handgun03, NizshiyIgstrel.IgstrelBase_IgstrelMk2",
     }),
     DisplayCategory: textInfo({
         what: "Категория в инвентаре/луте.",

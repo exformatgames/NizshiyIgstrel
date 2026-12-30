@@ -503,6 +503,81 @@ test("model validation rejects bad reuse, bad attachment, missing uploads and ba
     }
 });
 
+function scriptItemBlock(script, itemName) {
+    const match = new RegExp(`item ${itemName}\\s*\\{([\\s\\S]*?)\\n    \\}`).exec(script);
+    assert.ok(match, `item ${itemName} block not found`);
+    return match[1];
+}
+
+test("adding and renaming a 3D model of a weapon synchronizes WeaponSprite", (t) => {
+    const { root } = copyBase(t);
+    const state = loadBaseState(root);
+    const pending = normalizePending({ textures: { "textures/weapon_sync_test.png": PNG_ASSET } });
+    // Igstrel had no model: a reuse-override creates IgstrelBase_Igstrel.
+    state.physicalItems.Igstrel.model = {
+        target: "both",
+        reuse: "Battery",
+        texture: "textures/weapon_sync_test.png",
+        scale: 0.5,
+    };
+    planAndApply(root, state, pending);
+    let reloaded = loadBaseState(root);
+    assert.deepEqual(reloaded.physicalItems.Igstrel.model, { target: "both", reuse: "IgstrelBase_Igstrel" });
+    let script = reloaded.fileTexts["42.23/media/scripts/igstrel_items.txt"];
+    assert.match(scriptItemBlock(script, "Igstrel"), /WeaponSprite = NizshiyIgstrel\.IgstrelBase_Igstrel,/);
+    assert.deepEqual(errorsOf(validateBaseState(reloaded, normalizePending({}))), []);
+    assert.deepEqual(buildBasePlan(reloaded, normalizePending({})).changed, []);
+
+    // Renaming the model to a base-game model updates WeaponSprite to that bare name.
+    reloaded.physicalItems.Igstrel.model = { target: "static", reuse: "Pocketwatch" };
+    planAndApply(root, reloaded, normalizePending({}));
+    reloaded = loadBaseState(root);
+    assert.equal(reloaded.physicalItems.Igstrel.script.WeaponSprite, "Pocketwatch");
+    script = reloaded.fileTexts["42.23/media/scripts/igstrel_items.txt"];
+    assert.match(scriptItemBlock(script, "Igstrel"), /WeaponSprite = Pocketwatch,/);
+    assert.deepEqual(errorsOf(validateBaseState(reloaded, normalizePending({}))), []);
+});
+
+test("manual WeaponSprite edits are preserved when the weapon model is unchanged", (t) => {
+    const { root } = copyBase(t);
+    const state = loadBaseState(root);
+    state.physicalItems.IgstrelMk2.script.WeaponSprite = "CustomSprite";
+    planAndApply(root, state, normalizePending({}));
+    const reloaded = loadBaseState(root);
+    assert.equal(reloaded.physicalItems.IgstrelMk2.script.WeaponSprite, "CustomSprite");
+    // An explicit manual value is kept even when the model changes in the same edit.
+    reloaded.physicalItems.IgstrelMk2.script.WeaponSprite = "AnotherCustomSprite";
+    reloaded.physicalItems.IgstrelMk2.model = { target: "both", reuse: "Shotgun" };
+    const plan = buildBasePlan(reloaded, normalizePending({}));
+    const script = plan.files.find((entry) => entry.path.endsWith("igstrel_items.txt"))?.content
+        ?? reloaded.fileTexts["42.23/media/scripts/igstrel_items.txt"];
+    assert.match(scriptItemBlock(script, "IgstrelMk2"), /WeaponSprite = AnotherCustomSprite,/);
+});
+
+test("removing a model reverts an auto-synced WeaponSprite to the pristine value", (t) => {
+    const { root } = copyBase(t);
+    const state = loadBaseState(root);
+    const pending = normalizePending({ textures: { "textures/weapon_sync_test.png": PNG_ASSET } });
+    state.physicalItems.Igstrel.model = {
+        target: "both",
+        reuse: "Battery",
+        texture: "textures/weapon_sync_test.png",
+        scale: 0.5,
+    };
+    const addedPlan = buildBasePlan(state, pending);
+    const addedScript = addedPlan.files.find((entry) => entry.path.endsWith("igstrel_items.txt"))?.content ?? "";
+    assert.match(scriptItemBlock(addedScript, "Igstrel"), /WeaponSprite = NizshiyIgstrel\.IgstrelBase_Igstrel,/);
+    // Emulate the UI: the model is removed and the auto-synced value is tracked in-session.
+    const item = state.physicalItems.Igstrel;
+    item.script.WeaponSprite = "NizshiyIgstrel.IgstrelBase_Igstrel";
+    item._weaponSpriteAutoValue = "NizshiyIgstrel.IgstrelBase_Igstrel";
+    item.model = null;
+    const removedPlan = buildBasePlan(state, pending);
+    // Reverting the model restores the original WeaponSprite, so the item script
+    // matches the pristine file and is not scheduled for writing.
+    assert.equal(removedPlan.files.some((entry) => entry.path.endsWith("igstrel_items.txt")), false);
+});
+
 test("ammo models are separate per caliber x type and can reuse another item's model", (t) => {
     const { root } = copyBase(t);
     const state = loadBaseState(root);

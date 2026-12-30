@@ -1142,6 +1142,36 @@ export function planScripts(state) {
             if (value === existing) continue;
             modelEdits.push({ item: item.scriptName, key: field, rawValue: value });
         }
+        // WeaponSprite follows the weapon's 3D model when the model is added or
+        // renamed (base blocks are module-qualified, base-game reuses stay bare).
+        // Reverting the model (or removing it in the same session) restores the
+        // pristine sprite, but only if the user hasn't edited WeaponSprite.
+        if (item.kind === "weapon") {
+            const pristineItem = pristineItems[key];
+            const modelChanged = !valuesEqual(item.model ?? null, pristineItem?.model ?? null);
+            const desiredSprite = modelChanged
+                ? weaponSpriteForModelPlan(state, plan)
+                : (pristineItem?.script?.WeaponSprite ?? null);
+            const stateSprite = item.script?.WeaponSprite;
+            const pristineSprite = pristineItem?.script?.WeaponSprite;
+            const autoSprite = item._weaponSpriteAutoValue;
+            const untouched = valuesEqual(stateSprite, pristineSprite);
+            const alreadyDesired = valuesEqual(stateSprite, desiredSprite);
+            const autoMatched = typeof autoSprite === "string" && valuesEqual(stateSprite, autoSprite);
+            // Nothing to derive when the model didn't change and no auto value is tracked.
+            if ((modelChanged || autoMatched) && (untouched || alreadyDesired || autoMatched)) {
+                const existing = block.entries.get("WeaponSprite")?.value.value ?? null;
+                if (!valuesEqual(existing, desiredSprite)) {
+                    modelEdits.push({
+                        item: item.scriptName,
+                        key: "WeaponSprite",
+                        rawValue: desiredSprite === null
+                            ? null
+                            : formatScriptValueFor(desiredSprite, "identifier"),
+                    });
+                }
+            }
+        }
     }
     text = applyItemScriptEdits(text, modelEdits);
     return {
@@ -1198,14 +1228,35 @@ export function resolveStaticModels(state) {
     for (const plan of scriptPlan.modelPlans.items ?? []) {
         const staticModel = plan.target === "static" || plan.target === "both" ? plan.blockName : null;
         const worldStaticModel = plan.target === "world" || plan.target === "both" ? plan.blockName : null;
-        info[plan.key] = {
+        const entry = {
             staticModel,
             worldStaticModel,
             blockName: plan.blockName,
             createBlock: plan.createBlock,
         };
+        if (state.physicalItems?.[plan.key]?.kind === "weapon") {
+            entry.weaponSprite = weaponSpriteForModelPlan(state, plan);
+        }
+        info[plan.key] = entry;
     }
     return { info, blocks: scriptPlan.modelPlans.blocks, scriptPlan };
+}
+
+/**
+ * WeaponSprite value for an item's model block: base mod blocks are referenced
+ * through the mod's module (`NizshiyIgstrel.<ModelName>`), while directly reused
+ * base-game models keep their bare name (as in vanilla item scripts).
+ */
+function weaponSpriteForModelPlan(state, plan) {
+    const blockName = plan?.blockName;
+    if (typeof blockName !== "string" || blockName === "") return null;
+    const existingBaseNames = new Set((state.data.modelScript ?? []).map((entry) => entry.name));
+    const isBaseGameModel = !plan.createBlock
+        && !existingBaseNames.has(blockName)
+        && Object.hasOwn(BASE_GAME_MODEL_DEFS, blockName);
+    if (isBaseGameModel) return blockName;
+    const moduleName = state.moduleName ?? "NizshiyIgstrel";
+    return `${moduleName}.${blockName}`;
 }
 
 export function planModels(state, originalScriptText = null) {
