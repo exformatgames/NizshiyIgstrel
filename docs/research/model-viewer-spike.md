@@ -93,3 +93,18 @@ node src/preview/prototype/server.js [--port 4740] [--host 127.0.0.1] [--game <P
 4. У FBX переключатель `pzAxes` (Y↔Z): ствол `igstrel_base_rifle_v0_8.fbx` должен смотреть вдоль +Y, как у `M16_Rifle.x`.
 5. Ориентация и масштаб `IgstrelMk2`: длина ~0.55 (=0.3998 − (−0.146) по Y при scale 0.01), совпадает с `M16_Rifle.x` × 1.035.
 
+## 7. Этап 1–2: серверный API и персонаж
+
+Серверные модули (этап 1):
+- `src/preview/game-dir.js` — `resolveGameDir({ explicit, env, platform, registryQuery, steamRoots })` ищет `ProjectZomboid/media` по `--game`, `IGSTREL_PZ_MEDIA`, записям реестра Windows (Steam App 108600 и `SteamPath`/`InstallPath` + `libraryfolders.vdf`) и стандартным путям Steam; возвращает `{ found, mediaDir, source, reason }`. `scanGameAssets()` отдаёт доступность тел (`MaleBody`, `FemaleBody`) и поз v1.
+- `src/preview/model-source.js` — `createModelSource({ gameMediaDir, baseDir, packDir })` с источниками `game` (`.x`), `base`/`pack` (FBX 7.x), `reuse` (база → игра), `isInside`/`resolveInsidePath`, кэш по `mtimeMs`+размеру и резолвом текстур (явный `texture = ...` без `.png`, `Material .x`, FBX-ссылка, запасной поиск в `textures/`).
+- `src/ui/preview-handlers.js` — `GET /api/preview/status`, `GET /api/model3d?source=game|base|pack&id=...`, `GET /api/model3d/texture?source=...&path=...` (только `.png` из каталога `textures` источника и `resolveInsidePath`), `GET /api/character3d?sex=M|F&pose=<name>[&characterScale=1.5]`. Ошибки: 400 (неверный source/id/путь/пол/поза), 404 (`game_not_found`, `model_not_found`, `pose_not_found`, `texture_not_found`), 422 (ошибка разбора/несовпадение скелета).
+- CLI: `igstrel-pack ui <pack.json> --game <ProjectZomboid/media|ProjectZomboid>` (проброшено в `runUi` → `createUiServer` → `preview-handlers`).
+
+Персонаж и позы (этап 2):
+- `src/preview/character-model.js` — `createCharacterSource({ gameMediaDir })`, `resolveCharacter({ sex, pose, characterScale })`.
+- Кватернион PZ `(w, x, y, z)` переводится в row-vector матрицу (эталон `Dummy01` из `Bob_IdleAimRifle.x`: `q=(0.707107,0.707107,0,0)` → `Rx(-90°)`). Локальная матрица кадра анимации = `S * R * T`: строки `R` умножаются на `S` (по строкам), `T` — в последнюю строку. Первый кадр `AnimationSet` совпадает с `FrameTransformMatrix` файла позы (проверено на всех 45 узлах `Bob_IdleAimRifle.x`, расхождение <2e-6).
+- Мировая матрица кости: `W_child = L_child * W_parent`. Скиннинг: `v' = Σ w_i * (v * (matrixOffset_i * W_bone_i))`; нормали преобразуются линейной частью той же матрицы и нормализуются. Проверено на `Bob_Idle`: bbox деформированного меша `[-0.166..0.162, -0.002..0.981, -0.067..0.117]` (как у исходной сетки), кисти остаются у костей `Bip01_R_Hand`/`Bip01_L_Hand`.
+- Attachment'ы персонажа берутся из `models_characters.txt`: `MaleBody.Bip01_Prop2.offset = -0.0032 0 0` (у `FemaleBody` — нули); `propWorld = attachmentMatrixRow(att) * W_bone(PropX)`. Для `Bob_IdleAimRifle` у `MaleBody`: `Prop1` ≈ `(-0.070, 0.741, -0.119)` (правая рука), `Prop2` ≈ `(-0.036, 0.722, -0.292)` (левая рука). Возвращаются также `attachmentMatrix`, `boneWorld`, `matrix`, `translation` для обоих Prop'ов.
+- Запасная текстура тела: если `.x` ссылается на отсутствующий в `media/textures` файл (например, `FootballPants2.png` у `FemaleBody`), берётся `textures/Body/<Model>01.png` / `02.png` (`MaleBody02a.png`, `FemaleBody01.png`). Для `FemaleBody` в v1 используется `FemaleBody01.png`; фактический выбор скина персонажа в UI/этапе 3 можно уточнить.
+

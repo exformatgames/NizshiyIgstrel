@@ -13,6 +13,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { resolveBaseDir } from "../base/state.js";
+import { createCharacterSource, CharacterSourceError } from "../preview/character-model.js";
 import { resolveGameDir, scanGameAssets } from "../preview/game-dir.js";
 import {
     createModelSource,
@@ -51,6 +52,55 @@ function textureUrl(texture) {
     if (!texture) return null;
     const params = new URLSearchParams({ source: texture.source, path: texture.path });
     return `/api/model3d/texture?${params.toString()}`;
+}
+
+function toJsonCharacter(character) {
+    const texture = character.texture
+        ? {
+            source: character.texture.source,
+            path: character.texture.path,
+            name: character.texture.name,
+            url: textureUrl(character.texture),
+        }
+        : null;
+    const bones = {};
+    for (const [name, entry] of Object.entries(character.bones ?? {})) {
+        bones[name] = {
+            name: entry.name,
+            attachment: entry.attachment,
+            attachmentFound: entry.attachmentFound,
+            boneWorld: entry.boneWorld,
+            attachmentMatrix: entry.attachmentMatrix,
+            matrix: entry.matrix,
+            translation: entry.translation,
+        };
+    }
+    return {
+        ok: true,
+        sex: character.sex,
+        model: character.model,
+        pose: character.pose,
+        characterScale: character.characterScale,
+        animation: character.animation,
+        frames: character.frames,
+        attachments: character.attachments,
+        bones,
+        meshes: character.meshes.map((mesh) => ({
+            name: mesh.name,
+            positions: Array.from(mesh.positions),
+            normals: Array.from(mesh.normals),
+            uvs: mesh.uvs ? Array.from(mesh.uvs) : null,
+            indices: Array.from(mesh.indices),
+            bounds: mesh.bounds,
+            groups: mesh.groups,
+            texture: mesh.texture ?? null,
+        })),
+        bounds: character.bounds,
+        vertexCount: character.vertexCount,
+        triangleCount: character.triangleCount,
+        texture,
+        warnings: character.warnings,
+    };
 }
 
 function toJsonModel(model) {
@@ -120,6 +170,8 @@ export function createPreviewHandlers(options = {}) {
     let cachedBaseDir;
     let sourceKey = null;
     let modelSource = null;
+    let characterSource = null;
+    let characterSourceKey = null;
 
     function gameStatus() {
         if (cachedGameStatus === null) {
@@ -162,6 +214,16 @@ export function createPreviewHandlers(options = {}) {
             modelSource = createModelSource({ gameMediaDir, baseDir, packDir });
         }
         return { source: modelSource, gameMediaDir, baseDir, packDir };
+    }
+
+    function currentCharacterSource() {
+        const game = gameStatus();
+        const gameMediaDir = game.found ? game.mediaDir : null;
+        if (characterSource === null || gameMediaDir !== characterSourceKey) {
+            characterSourceKey = gameMediaDir;
+            characterSource = createCharacterSource({ gameMediaDir });
+        }
+        return characterSource;
     }
 
     function handleStatus(res) {
@@ -268,11 +330,47 @@ export function createPreviewHandlers(options = {}) {
         return true;
     }
 
+    function handleCharacter(res, url) {
+        const sex = url.searchParams.get("sex") ?? "M";
+        const pose = url.searchParams.get("pose") ?? "Bob_Idle";
+        const scaleText = url.searchParams.get("characterScale");
+        let characterScale = 1.5;
+        if (scaleText !== null && scaleText !== "") {
+            const parsed = Number(scaleText);
+            if (!Number.isFinite(parsed) || parsed <= 0) {
+                sendJson(res, 400, {
+                    ok: false,
+                    error: "characterScale должен быть положительным числом.",
+                    code: "invalid_character_scale",
+                });
+                return true;
+            }
+            characterScale = parsed;
+        }
+        const source = currentCharacterSource();
+        try {
+            const character = source.resolveCharacter({ sex, pose, characterScale });
+            sendJson(res, 200, toJsonCharacter(character));
+        } catch (error) {
+            if (error instanceof CharacterSourceError) {
+                sendJson(res, error.status, { ok: false, error: error.message, code: error.code });
+            } else {
+                sendJson(res, 422, {
+                    ok: false,
+                    error: `Не удалось загрузить персонажа: ${error?.message ?? String(error)}`,
+                    code: "character_parse_error",
+                });
+            }
+        }
+        return true;
+    }
+
     function handle(req, res, url, pathname) {
         if (req.method !== "GET") return false;
         if (pathname === "/api/preview/status") return handleStatus(res);
         if (pathname === "/api/model3d") return handleModel(res, url);
         if (pathname === "/api/model3d/texture") return handleTexture(res, url);
+        if (pathname === "/api/character3d") return handleCharacter(res, url);
         return false;
     }
 

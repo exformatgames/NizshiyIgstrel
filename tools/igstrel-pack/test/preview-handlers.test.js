@@ -326,6 +326,86 @@ test("GET /api/model3d/texture works for installed game textures (skip without P
     assert.deepEqual(Array.from(bytes.slice(0, 4)), [0x89, 0x50, 0x4e, 0x47]);
 });
 
+test("GET /api/character3d validates query parameters and handles missing game", async (t) => {
+    const { packDir, packFile } = makePackWithModel(t, { file: "models/rifle.fbx", texture: "textures/custom.png" });
+    const missingGame = path.join(packDir, "no-game", "ProjectZomboid", "media");
+    const { request } = await withServer(t, packFile, { gameDir: missingGame });
+
+    const badSex = await request("/api/character3d?sex=X&pose=Bob_Idle");
+    assert.equal(badSex.status, 400);
+    assert.equal(badSex.payload.code, "invalid_sex");
+    const badPose = await request("/api/character3d?sex=M&pose=..%2Fevil");
+    assert.equal(badPose.status, 400);
+    assert.equal(badPose.payload.code, "invalid_pose");
+    const badScale = await request("/api/character3d?sex=M&pose=Bob_Idle&characterScale=-1");
+    assert.equal(badScale.status, 400);
+    assert.equal(badScale.payload.code, "invalid_character_scale");
+    const missing = await request("/api/character3d?sex=M&pose=Bob_Idle");
+    assert.equal(missing.status, 404);
+    assert.equal(missing.payload.code, "game_not_found");
+});
+
+test("GET /api/character3d returns skinned MaleBody/FemaleBody in Bob poses and texture (skip without PZ)", { skip: !pzMedia ? "Project Zomboid не найден" : false }, async (t) => {
+    const { packFile } = makePackWithModel(t, { file: "models/rifle.fbx", texture: "textures/custom.png" });
+    const { base, request } = await withServer(t, packFile, { gameDir: pzMedia });
+
+    const maleResponse = await request("/api/character3d?sex=M&pose=Bob_IdleAimRifle");
+    assert.equal(maleResponse.status, 200);
+    const male = maleResponse.payload;
+    assert.equal(male.ok, true);
+    assert.equal(male.sex, "M");
+    assert.equal(male.model, "MaleBody");
+    assert.equal(male.pose, "Bob_IdleAimRifle");
+    assert.equal(male.characterScale, 1.5);
+    assert.equal(male.animation, "Bob_IdleAimRifle");
+    assert.equal(male.vertexCount, 916 * 3);
+    assert.equal(male.triangleCount, 916);
+    assert.equal(male.meshes.length, 1);
+    const mesh = male.meshes[0];
+    assert.equal(mesh.positions.length, mesh.normals.length);
+    assert.equal(mesh.uvs.length, (mesh.positions.length / 3) * 2);
+    assert.equal(mesh.indices.length, 916 * 3);
+    assert.ok(Math.abs(male.bounds.min[1] - -0.004) < 0.02);
+    assert.ok(Math.abs(male.bounds.max[1] - 0.95) < 0.02);
+    assert.equal(male.texture.path, "textures/Body/MaleBody02a.png");
+    assert.equal(male.texture.name, "MaleBody02a.png");
+    assert.equal(male.texture.url,
+        "/api/model3d/texture?source=game&path=textures%2FBody%2FMaleBody02a.png");
+    assert.equal(male.attachments.Bip01_Prop2.offset[0], -0.0032);
+    assert.equal(male.bones.Bip01_Prop1.attachmentFound, true);
+    assert.equal(male.bones.Bip01_Prop2.attachmentFound, true);
+    assert.ok(Math.abs(male.bones.Bip01_Prop2.attachment.offset[0] - -0.0032) < 1e-9);
+    for (const name of ["Bip01_Prop1", "Bip01_Prop2"]) {
+        assert.ok(male.bones[name].matrix.every(Number.isFinite), name);
+        assert.ok(male.bones[name].translation.every(Number.isFinite), name);
+        assert.equal(male.bones[name].matrix.length, 16);
+    }
+    assert.deepEqual(male.warnings, []);
+
+    const texture = await fetch(`${base}${male.texture.url}`);
+    assert.equal(texture.status, 200);
+    assert.equal(texture.headers.get("content-type"), "image/png");
+    const bytes = new Uint8Array(await texture.arrayBuffer());
+    assert.deepEqual(Array.from(bytes.slice(0, 4)), [0x89, 0x50, 0x4e, 0x47]);
+
+    const femaleResponse = await request("/api/character3d?sex=F&pose=Bob_IdleAimHandgun&characterScale=2");
+    assert.equal(femaleResponse.status, 200);
+    const female = femaleResponse.payload;
+    assert.equal(female.model, "FemaleBody");
+    assert.equal(female.characterScale, 2);
+    assert.equal(female.vertexCount, 984 * 3);
+    assert.equal(female.triangleCount, 984);
+    assert.equal(female.bones.Bip01_Prop2.attachment.offset[0], 0);
+    assert.equal(female.texture.name, "FemaleBody01.png");
+    assert.ok(female.bones.Bip01_Prop1.translation.every(Number.isFinite));
+    assert.ok(female.bones.Bip01_Prop2.translation.every(Number.isFinite));
+    assert.deepEqual(female.warnings, []);
+
+    const poseMissing = await request("/api/character3d?sex=M&pose=NoSuchPose");
+    assert.equal(poseMissing.status, 404);
+    assert.equal(poseMissing.payload.code, "pose_not_found");
+});
+
 test("CLI help documents the --game option", () => {
     const result = spawnSync(process.execPath, [path.join(packageRoot, "src", "cli", "index.js"), "--help"], {
         encoding: "utf8",
