@@ -614,10 +614,16 @@ export function parseFbx(buffer, options = {}) {
     const modelMaterials = new Map();
     const materialTextures = new Map();
     const videoByTexture = new Map();
+    const skinnedGeometries = new Set();
     for (const conn of connections) {
         const child = objects.get(conn.child);
         const parent = objects.get(conn.parent);
         if (!child) continue;
+        if (child.kind === "Deformer" && parent?.kind === "Geometry") {
+            // Skin-деформер на геометрии: FBX с ригом/скиннингом — показываем меш
+            // в статической (bind) позе без скелета, с предупреждением в диагностике.
+            skinnedGeometries.add(parent.id);
+        }
         if (child.kind === "Model" && parent?.kind === "Model") {
             modelParent.set(child.id, parent.id);
         } else if (child.kind === "Geometry" && parent?.kind === "Model") {
@@ -722,6 +728,10 @@ export function parseFbx(buffer, options = {}) {
                 warnings.push(`Геометрия «${geometryObject.name || modelObject.name}» пропущена: ${built.reason}.`);
                 continue;
             }
+            if (skinnedGeometries.has(geometryId)) {
+                const skinnedWarning = `Геометрия «${geometryObject.name || modelObject.name}» — скиннированный FBX: показана в bind-позе без скелета (нужен статический FBX).`;
+                if (!warnings.includes(skinnedWarning)) warnings.push(skinnedWarning);
+            }
             const groups = built.groups.map((group) => {
                 const material = modelMaterialsResolved[group.materialSlot] ?? null;
                 return {
@@ -763,6 +773,10 @@ export function parseFbx(buffer, options = {}) {
                 warnings.push(`Геометрия «${object.name}» пропущена: ${built.reason}.`);
             }
             continue;
+        }
+        if (skinnedGeometries.has(object.id)) {
+            const skinnedWarning = `Геометрия «${object.name || "Mesh"}» — скиннированный FBX: показана в bind-позе без скелета (нужен статический FBX).`;
+            if (!warnings.includes(skinnedWarning)) warnings.push(skinnedWarning);
         }
         meshes.push({
             name: object.name || "Mesh",

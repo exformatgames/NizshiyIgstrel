@@ -94,6 +94,132 @@ test("parseFbx pzAxes swaps Y/Z to match Project Zomboid model coordinates", () 
     }
 });
 
+/**
+ * Минимальный бинарный FBX 7.4 для теста: один Geometry (4 вершины, 2 треугольника)
+ * с опциональным Deformer, привязанным к геометрии. Формат узлов — как у FBX 7.4.
+ */
+function buildTinyBinaryFbx({ withDeformer = false } = {}) {
+    const enc = (text) => Buffer.from(text, "latin1");
+    const prop = (type, build) => {
+        const body = build();
+        return Buffer.concat([enc(type), body]);
+    };
+    const propI32 = (value) => prop("I", () => { const b = Buffer.alloc(4); b.writeInt32LE(value); return b; });
+    const propI64 = (value) => prop("L", () => { const b = Buffer.alloc(8); b.writeBigInt64LE(BigInt(value)); return b; });
+    const propStr = (text) => prop("S", () => { const bytes = Buffer.from(text, "utf8"); const len = Buffer.alloc(4); len.writeUInt32LE(bytes.length); return Buffer.concat([len, bytes]); });
+    const propF32Array = (values) => prop("f", () => {
+        const data = Buffer.alloc(values.length * 4);
+        values.forEach((value, index) => data.writeFloatLE(value, index * 4));
+        const head = Buffer.alloc(12);
+        head.writeUInt32LE(values.length, 0);
+        head.writeUInt32LE(0, 4);
+        head.writeUInt32LE(data.length, 8);
+        return Buffer.concat([head, data]);
+    });
+    const propI32Array = (values) => prop("i", () => {
+        const data = Buffer.alloc(values.length * 4);
+        values.forEach((value, index) => data.writeInt32LE(value, index * 4));
+        const head = Buffer.alloc(12);
+        head.writeUInt32LE(values.length, 0);
+        head.writeUInt32LE(0, 4);
+        head.writeUInt32LE(data.length, 8);
+        return Buffer.concat([head, data]);
+    });
+    // endOffset в FBX — абсолютный (от начала файла), поэтому узлы собираются с учётом базы.
+    const buildNode = (spec, baseOffset) => {
+        const propsBuf = Buffer.concat(spec.properties ?? []);
+        const nameBytes = enc(spec.name);
+        const headerAndProps = 13 + nameBytes.length + propsBuf.length;
+        let cursor = baseOffset + headerAndProps;
+        const childBuffers = [];
+        for (const child of spec.children ?? []) {
+            const buffer = buildNode(child, cursor);
+            childBuffers.push(buffer);
+            cursor += buffer.length;
+        }
+        const terminator = childBuffers.length > 0 ? Buffer.alloc(13) : Buffer.alloc(0);
+        const endOffset = cursor + terminator.length;
+        const header = Buffer.alloc(13);
+        header.writeUInt32LE(endOffset, 0);
+        header.writeUInt32LE((spec.properties ?? []).length, 4);
+        header.writeUInt32LE(propsBuf.length, 8);
+        header.writeUInt8(nameBytes.length, 12);
+        return Buffer.concat([header, nameBytes, propsBuf, ...childBuffers, terminator]);
+    };
+
+    const vertices = [0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0];
+    // Два квада (4 угла каждый): FBX закрывает полигон отрицательным ~index.
+    const pvi = [0, 1, 2, -4, 0, 2, 3, -4];
+    const normals = [0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1];
+    const uv = [0, 0, 1, 0, 1, 1, 0, 1];
+    const objectsChildren = [
+        {
+            name: "Geometry",
+            properties: [propI64(100), propStr("Tiny\u0000\u0001Geometry"), propStr("Mesh")],
+            children: [
+                { name: "Vertices", properties: [propF32Array(vertices)] },
+                { name: "PolygonVertexIndex", properties: [propI32Array(pvi)] },
+                {
+                    name: "LayerElementNormal",
+                    properties: [propI32(0)],
+                    children: [
+                        { name: "MappingInformationType", properties: [propStr("ByVertice")] },
+                        { name: "ReferenceInformationType", properties: [propStr("Direct")] },
+                        { name: "Normals", properties: [propF32Array(normals)] },
+                    ],
+                },
+                {
+                    name: "LayerElementUV",
+                    properties: [propI32(0)],
+                    children: [
+                        { name: "MappingInformationType", properties: [propStr("ByVertice")] },
+                        { name: "ReferenceInformationType", properties: [propStr("Direct")] },
+                        { name: "UV", properties: [propF32Array(uv)] },
+                    ],
+                },
+            ],
+        },
+        {
+            name: "Model",
+            properties: [propI64(200), propStr("Tiny\u0000\u0001Mesh"), propStr("Mesh")],
+        },
+    ];
+    const connectionsChildren = [
+        { name: "C", properties: [propStr("OO"), propI64(100), propI64(200)] },
+    ];
+    if (withDeformer) {
+        objectsChildren.push({
+            name: "Deformer",
+            properties: [propI64(300), propStr("Skin"), propStr("Skin")],
+        });
+        // OO-связь Deformer -> Geometry: геометрия скиннирована.
+        connectionsChildren.push({
+            name: "C",
+            properties: [propStr("OO"), propI64(300), propI64(100)],
+        });
+    }
+    const header = Buffer.alloc(27);
+    enc("Kaydara FBX Binary  \u0000\u001a\u0000").copy(header, 0);
+    header.writeUInt32LE(7400, 23);
+    const objectsBuf = buildNode({ name: "Objects", children: objectsChildren }, 27);
+    const connectionsBase = 27 + objectsBuf.length;
+    const connectionsBuf = buildNode({ name: "Connections", children: connectionsChildren }, connectionsBase);
+    return Buffer.concat([header, objectsBuf, connectionsBuf, Buffer.alloc(13)]);
+}
+
+test("parseFbx flags skinned geometry (Deformer on Geometry) with a clear warning", () => {
+    const plain = parseFbx(buildTinyBinaryFbx());
+    assert.equal(plain.meshes.length, 1);
+    assert.deepEqual(plain.warnings, []);
+    assert.equal(plain.meshes[0].triangleCount, 4);
+
+    const skinned = parseFbx(buildTinyBinaryFbx({ withDeformer: true }));
+    assert.equal(skinned.meshes.length, 1);
+    assert.equal(skinned.warnings.length, 1);
+    assert.match(skinned.warnings[0], /скиннированный FBX/);
+    assert.match(skinned.warnings[0], /bind-позе/);
+});
+
 test("parseFbx rejects non-binary, ASCII and truncated FBX", () => {
     assert.throws(() => parseFbx(Buffer.from("not an fbx file")), FbxError);
     assert.throws(

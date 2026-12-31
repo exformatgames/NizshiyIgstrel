@@ -156,7 +156,6 @@ export function mountModelPreview(host, vm, { api, onEdited = null } = {}) {
         flagsBox.append(labelNode);
     }
 
-    const gameStatusEl = el("div", { className: "model-preview-game muted small" });
     const refreshBtn = el("button", { type: "button", text: "Обновить", title: "Перечитать статус игры и модели" });
     const resetCameraBtn = el("button", { type: "button", text: "Сбросить камеру" });
 
@@ -469,7 +468,6 @@ export function mountModelPreview(host, vm, { api, onEdited = null } = {}) {
     }
 
     function renderEditPanel(state, modelData) {
-        const request = state.request;
         const target = state.target;
         const editorState = state.editorState;
         editHeader.textContent = "";
@@ -508,7 +506,6 @@ export function mountModelPreview(host, vm, { api, onEdited = null } = {}) {
         if (needsRebuild) {
             editMount.innerHTML = "";
             editControls = { scaleNumber: null, scaleSlider: null, attachmentSelect: null, vectors: {}, rawTextarea: null, rawError: null };
-            const model = editorState.model ?? {};
             const scaleWrap = el("div", { className: "model-preview-edit-group" });
             const scaleNumber = el("input", { type: "number", step: "any", min: "0", attrs: { "aria-label": "scale" } });
             scaleNumber.value = formatNumber(effective.scale);
