@@ -8,13 +8,42 @@ module NizshiyIgstrel
 
     model IgstrelBase_IgstrelMk2
     {
-        mesh = NizshiyIgstrel/igstrel_base_rifle,
+        mesh = NizshiyIgstrel/igstrel_base_rifle_v0_8,
         texture = NizshiyIgstrel/igstrel_rifle_base,
-        scale = 1,
+        scale = 0.01,
+        attachment muzzle
+        {
+            offset = 0.0041 0.3998 0.0386,
+            rotate = -90.35 1.93 -180,
+        }
+        attachment Bip01_Prop1
+        {
+            rotate = 90 0 0,
+        }
         attachment world
         {
-            offset = 0.02 0.13 0,
-            rotate = 180 0 180,
+            rotate = 0 0 -90,
+        }
+    }
+
+    model IgstrelBase_Igstrel
+    {
+        mesh = NizshiyIgstrel/piggi,
+        texture = NizshiyIgstrel/igstrel_pistol_base,
+        scale = 0.0007,
+        attachment muzzle
+        {
+            offset = 0.0155 0.122 -0.014,
+            rotate = -90 0 0,
+        }
+        attachment world
+        {
+            rotate = 90 0 0,
+        }
+        attachment Bip01_Prop1
+        {
+            offset = 0.005 0.01 0,
+            rotate = 90 -90 180,
         }
     }
 }

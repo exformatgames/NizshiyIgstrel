@@ -66,7 +66,7 @@ module NizshiyIgstrel
         ToHitModifier = 1.5,
         UseEndurance = false,
         WeaponReloadType = handgun,
-        WeaponSprite = Handgun03,
+        WeaponSprite = NizshiyIgstrel.IgstrelBase_Igstrel,
         Tags = base:hasmetal;base:firearm,
         SwingSound = M9Shoot,
         InsertAmmoSound = M9InsertAmmo,
@@ -86,13 +86,15 @@ module NizshiyIgstrel
         ShellFallSound = M9CartridgeFall,
         AttachSound = M9Attach,
         DetachSound = M9Detach,
+        StaticModel = IgstrelBase_Igstrel,
+        WorldStaticModel = IgstrelBase_Igstrel,
     }
 
     item IgstrelMk2
     {
         DisplayCategory = Weapon,
         ItemType = base:weapon,
-        Weight = 4.2,
+        Weight = 2.2,
         Icon = IgstrelMk2,
         AimingPerkCritModifier = 6,
         AimingPerkHitChanceModifier = 4,
