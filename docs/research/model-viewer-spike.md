@@ -46,13 +46,19 @@ Lua-эталоны (`PZ/lua/client/DebugUIs/AttachmentEditorUI.lua`, `SpriteMode
 - `models_characters.txt` (в `PZ/scripts/generated/`): у `FemaleBody` оба `Bip01_Prop1/Prop2` с `offset = 0 0 0`; у `MaleBody` `Bip01_Prop1` — `0 0 0`, а **`Bip01_Prop2` — `offset = -0.0032 0.0 0.0`**, `rotate = 0 0 0`. Брать из скрипта, не хардкодить.
 - `attachment Bip01_Prop1/2` у модели оружия (например, `Handgun03` → `Bip01_Prop2` с `offset/rotate`; `IgstrelBase_IgstrelMk2` → `Bip01_Prop1 { rotate = 90 0 0 }`) — это attachment'ы модели оружия с теми же именами, что и точки персонажа.
 
-Рабочая гипотеза формулы (из плана, подлежит подтверждению тестами матриц в подшаге 0.5 и визуальной сверкой в 0.6/этапе 2):
+Подтверждённая математика привязки (подшаг 0.5; Java-пробы `.tmp/probe/Probe2..7` + тесты `test/attachment-math.test.js`):
 
-```
-weaponWorld = S(weaponScale) * T(weaponOffset) * R(weaponRotate) * charAttach * boneWorld(Bip01_PropX)
-```
-
-в row-vector нотации (справа — родитель), где `weaponOffset/rotate/scale` — поля `attachment Bip01_PropX` из модели оружия, `charAttach` — `attachment Bip01_PropX` из `models_characters.txt`, `boneWorld` — мировая матрица кости после позы. Если у оружия нет `attachment Bip01_PropX` — используется тождественная привязка (нулевое смещение) + предупреждение в UI. Порядок Эйлера `rotate = X Y Z` (градусы) и знаки/оси нужно проверить по вращению `muzzle`/оружия в сцене; `rotate` в PZ трактуется как углы Эйлера, а не как axis-angle.
+- Матрицы PZ/JOML/LWJGL — **row-vector** в печатной записи: строка `r` — поля `m<r>0..m<r>3`, трансляция в последней строке (`m30..m32`, плоские индексы 12..14), к точке применяется как `v_row * P`. Это совпадает с `FrameTransformMatrix` в `.x` и `mulMat4` в `fbx.js`. Тот же плоский массив, переданный в three.js `Matrix4.fromArray()`, даёт численно транспонированную (column-vector) матрицу — преобразование точки эквивалентно.
+- `makeAttachmentTransform(att)` (`ModelInstanceRenderData`): `m.translation(offset); m.rotateXYZ(deg); m.scale(scale)` → printed `S * R * T`; к точке порядок применения — **масштаб → поворот XYZ → перенос**. `getAttachmentMatrix(att)` (`ModelInstance`) — то же без scale (`R * T`). Эталон (offset `1 3 3`, rotate `90 0 0`, scale `2`): `[[2,0,0,0],[0,0,2,0],[0,-2,0,0],[1,3,3,1]]`.
+- `rotateXYZ(x, y, z)` = **`Rz_row * Ry_row * Rx_row`** (не `Rx*Ry*Rz`, как в `composeLocal` у `fbx.js`), где `Rx_row = [[1,0,0],[0,c,s],[0,-s,c]]`, `Ry_row = [[c,0,-s],[0,1,0],[s,0,c]]`, `Rz_row = [[c,s,0],[-s,c,0],[0,0,1]]`, углы — в градусах. Проверено: `rotateXYZ(90,45,30)` → строки `[0.6124,0.6124,0.5]`, `[-0.3536,-0.3536,0.8660]`, `[0.7071,-0.7071,0]`.
+- Правило JOML `mul` (printed): `R.mul(A, D)` (receiver `R`, arg `A`, dest `D`) → `P_D = P_A * P_R`; single-arg `R.mul(A)` → `P_R ← P_A * P_R` (аргумент слева, receiver справа). `ShaderPropertyBlock`/`Shader` копируют поля матрицы как есть и загружают через `glUniformMatrix4fv(..., transpose=true)`.
+- Формула цепочки для вьюпорта (row-vector, родитель справа):
+  ```
+  weaponWorld = S(weaponScale) * M(weaponAttachment) * M(characterAttachment) * boneWorld * S(characterScale)
+  ```
+  где `M(att)` = `attachmentMatrixRow(att)` (`S_att * R * T`), `weaponScale` — `scale` модели оружия (`0.01` у `IgstrelBase_IgstrelMk2`; у `AssaultRifle` — `1.035`), `weaponAttachment` — `attachment Bip01_PropX` модели оружия, `characterAttachment` — `attachment Bip01_PropX` из `models_characters.txt` (`MaleBody.Bip01_Prop2`: offset `-0.0032 0 0`, у `FemaleBody` нули), `boneWorld` — мировая матрица кости после позы, `characterScale` — масштаб персонажа в сцене (`1.5`; применяется последним и потому масштабирует и offset'ы attachment'ов, и длину оружия). Модуль: `tools/igstrel-pack/src/preview/attachment-math.js`; attachment'ы из скриптов достаёт `modelAttachmentsFromScript` (через `parseModelScript` из `src/base/item-scripts.js`).
+- Если у оружия нет `attachment Bip01_PropX` — `resolveAttachmentMatrix` возвращает единичную матрицу (`identity4()`) и предупреждение для диагностики в UI.
+- Остаётся визуально сверить цепочку (порядок `weaponScale`/`characterScale`, знаки и ориентацию) с игрой/`AttachmentEditorUI.lua` в 0.6 и этапе 2.
 
 ## 4. Расхождения плана с текущим состоянием (на момент спайка)
 
@@ -66,5 +72,5 @@ weaponWorld = S(weaponScale) * T(weaponOffset) * R(weaponRotate) * charAttach * 
 - [x] 0.1 — three.js r170 (ESM, MIT) вендорен в `tools/igstrel-pack/src/ui/public/vendor/`.
 - [x] 0.3 — парсер `.x` (`tools/igstrel-pack/src/preview/x-model.js`: Frame/Mesh/Normals/UV/Material/SkinWeights/AnimationSet first frame, `expandXMesh` для three.js) + тесты `test/x-model.test.js` (синтетика + интеграция на `M16_Rifle.x`/`MaleBody.x`/`Bob_IdleAimRifle.x`, если игра найдена).
 - [x] 0.4 — парсер бинарного FBX 7.x (`tools/igstrel-pack/src/preview/fbx.js`: `Vertices`/`PolygonVertexIndex`, нормали/UV/материалы, иерархия Model, Material/Texture по `Connections`, zlib, опция `pzAxes`) + тесты `test/fbx.test.js` на `igstrel_base_rifle.fbx`.
-- [ ] 0.5 — модуль матриц/привязки, тесты осей Эйлера, `Prop1/Prop2`, `scale 1.5`.
+- [x] 0.5 — модуль матриц/привязки (`tools/igstrel-pack/src/preview/attachment-math.js`: `attachmentMatrixRow` = `S*R*T`, `rotationXYZRow` = `Rz*Ry*Rx`, `composeAttachmentChain`, `resolveAttachmentMatrix` с предупреждением при отсутствии attachment, `modelAttachmentsFromScript`) + тесты `test/attachment-math.test.js` (эталон Probe6, порядок Эйлера, `Prop1/Prop2`, скрипты пака и игры, `scale 1.5`, эквивалентность three.js `Matrix4.fromArray`).
 - [ ] 0.6 — прототип сцены с `M16_Rifle.x` и `igstrel_base_rifle.fbx`, визуальная проверка нормалей/UV.
