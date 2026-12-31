@@ -73,4 +73,23 @@ Lua-эталоны (`PZ/lua/client/DebugUIs/AttachmentEditorUI.lua`, `SpriteMode
 - [x] 0.3 — парсер `.x` (`tools/igstrel-pack/src/preview/x-model.js`: Frame/Mesh/Normals/UV/Material/SkinWeights/AnimationSet first frame, `expandXMesh` для three.js) + тесты `test/x-model.test.js` (синтетика + интеграция на `M16_Rifle.x`/`MaleBody.x`/`Bob_IdleAimRifle.x`, если игра найдена).
 - [x] 0.4 — парсер бинарного FBX 7.x (`tools/igstrel-pack/src/preview/fbx.js`: `Vertices`/`PolygonVertexIndex`, нормали/UV/материалы, иерархия Model, Material/Texture по `Connections`, zlib, опция `pzAxes`) + тесты `test/fbx.test.js` на `igstrel_base_rifle.fbx`.
 - [x] 0.5 — модуль матриц/привязки (`tools/igstrel-pack/src/preview/attachment-math.js`: `attachmentMatrixRow` = `S*R*T`, `rotationXYZRow` = `Rz*Ry*Rx`, `composeAttachmentChain`, `resolveAttachmentMatrix` с предупреждением при отсутствии attachment, `modelAttachmentsFromScript`) + тесты `test/attachment-math.test.js` (эталон Probe6, порядок Эйлера, `Prop1/Prop2`, скрипты пака и игры, `scale 1.5`, эквивалентность three.js `Matrix4.fromArray`).
-- [ ] 0.6 — прототип сцены с `M16_Rifle.x` и `igstrel_base_rifle.fbx`, визуальная проверка нормалей/UV.
+- [x] 0.6 — прототип сцены (`tools/igstrel-pack/src/preview/prototype/`): `M16_Rifle.x`, `igstrel_base_rifle.fbx` (фикстура) и `igstrel_base_rifle_v0_8.fbx` (модель пака) на вендоренном three.js r170, с переключателями масштаба, `pzAxes`, материала (текстура/без света/нормали), каркаса, `DoubleSide` и `UV flipY`; тесты `test/preview-prototype.test.js`. Визуальная проверка нормалей/UV/осей — за пользователем.
+
+## 6. Прототип сцены 0.6: запуск и что проверять
+
+Запуск (из `tools/igstrel-pack`):
+```
+node src/preview/prototype/server.js [--port 4740] [--host 127.0.0.1] [--game <ProjectZomboid/media>]
+```
+- `--game` можно не указывать: сервер сам ищет `media` в `IGSTREL_PZ_MEDIA` и стандартных путях Steam. Без игры доступны только FBX из пака/фикстуры (`.x` из PZ не читается в репозиторий — только на лету).
+- Страница: `http://127.0.0.1:4740/`. Модели переключаются в тулбаре; масштаб по умолчанию берётся из скрипта (`AssaultRifle` — `1.035`, `IgstrelBase_IgstrelMk2` — `0.01`, фикстура — `1`).
+- Управление: ЛКМ — вращение, ПКМ/Shift+ЛКМ — панорама, колесо — зум, «Сбросить камеру» — вернуть вид.
+- Сервер: `GET /api/prototype/models` (список доступных моделей), `GET /api/prototype/model/<id>[?pzAxes=0]` (геометрия + bbox), `GET /api/prototype/texture/<id>`; статика `/`, `/client.js`, `/orbit.js`, `/vendor/three.module.js`.
+
+Что проверить визуально:
+1. Текстура не зеркальна/не перевёрнута (переключатель «UV flipY»).
+2. Нормали в режиме «Нормали (цвет)» и блики в «Текстура + свет» (не вывернуты ли грани/нормали).
+3. Обход граней с выключенным `DoubleSide` — лицевые стороны не должны пропадать.
+4. У FBX переключатель `pzAxes` (Y↔Z): ствол `igstrel_base_rifle_v0_8.fbx` должен смотреть вдоль +Y, как у `M16_Rifle.x`.
+5. Ориентация и масштаб `IgstrelMk2`: длина ~0.55 (=0.3998 − (−0.146) по Y при scale 0.01), совпадает с `M16_Rifle.x` × 1.035.
+
