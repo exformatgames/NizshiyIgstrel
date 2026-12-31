@@ -1,0 +1,68 @@
+# Спайк вкладки «Модель»: форматы и математика привязки
+
+Рабочие заметки этапа 0 (см. `docs/MODEL_VIEWER_PLAN.md`). Здесь фиксируются факты, проверенные по установленной игре и ассетам репозитория; по мере проверки парсерами и сценой-прототипом заметки дополняются.
+
+Пути к игре ниже сокращены: `PZ = C:\Program Files (x86)\Steam\steamapps\common\ProjectZomboid\media`.
+
+## 1. Формат `.x` Project Zomboid
+
+- В `PZ/models_X`, `PZ/anims_X` и модах все 4017 файлов `.x` — **текстовые** DirectX, заголовок `xof 0303txt 0032`. Бинарный `.x` (`0303bin`) не встречается, поддерживать его не нужно.
+- Синтаксис: после заголовка идут объявления `template <Имя> { <guid> ... }`, затем данные (`Material`, `Frame`, `Mesh`, `SkinWeights`, `AnimationSet` и т.д.). Числа разделяются `;`, элементы массивов — `,`, вложенность — `{ ... }`. Комментарии `//` и `/* */` в файлах не замечены, но парсер должен их пропускать.
+- `Mesh <имя> { nVertices; x;y;z;, ... nFaces; n;i0,i1,...;, ... }`. В `M16_Rifle.x` — 1495 вершин и 1056 треугольников (все грани по 3 индекса, индексы 0-based). Встречаются `MeshNormals` и `MeshTextureCoords` с квалификаторами вроде `MeshTextureCoords c1 {` — имя узла необязательно.
+- `MeshNormals { nNormals; vectors...; nFaceNormals; n;i0,i1,i2;,... }` — нормали заданы **на углы граней** (индексы в массив нормалей), а не на вершины. Для `Mesh` без `MeshNormals` нормали считаем геометрически.
+- `MeshTextureCoords { n; u;v;, ... }` — по одной UV на вершину, в том же порядке, что и вершины.
+- `MeshMaterialList { nMaterials; nFaceIndexes; faceIndexes...; Material <имя> { ... } ... }` — ссылки на материалы по индексу; `TextureFilename { "file.png"; }` лежит внутри `Material`.
+   - У `M16_Rifle.x`: материал `Mat_M16_Rifle` → `"M16_Rifle.png"`. Файл текстуры в игре лежит в `PZ/textures/weapons/firearm/M16_Rifle.png`, то есть путь текстуры ищется не рядом с `.x`, а по дереву `media/textures`.
+- `Frame <имя> { FrameTransformMatrix { 16 float;; } ...вложенные Frame/Mesh... }`. Матрица — **row-major**, вектор-строка, трансляция в 4-й строке (`m[12..14]`): `v' = v * M`. Это подтверждено на `Dummy01` (`PZ/models_X/Skinned/MaleBody.x`): матрица `1,0,0,0, 0,0,-1,0, 0,1,0,0, 0,0,0,1` — поворот −90° вокруг X.
+- `SkinWeights { "Bone"; n; индексы вершин; веса; matrixOffset (16 float);; }`. `matrixOffset` — обратная bind-матрица кости (перевод из пространства меша в пространство кости). В `MaleBody.x` 617 вершин и десятки `SkinWeights`; кости `Bip01_Prop1`/`Bip01_Prop2` — дочерние у `Bip01` (не у кистей).
+- Анимации (`PZ/anims_X/Bob/*.x`): `AnimTicksPerSecond { ... }`, затем `AnimationSet <Имя> { Animation { { FrameName } AnimationKey R/S/T { type; nKeys; time;n;values...; ... } } ... }`.
+   - `R` — 4 float кватерниона **`(w, x, y, z)`**; проверено на `Bip01` в `Bob_IdleAimRifle.x`: матрица из кватерниона `(-0.301121, 0.405545, 0.582970, 0.636401)` совпадает с `FrameTransformMatrix` этого кадра (с точностью округления 6 знаков) при row-vector формуле
+     `R = [[1-2(y²+z²), 2(xy+wz), 2(xz-wy)], [2(xy-wz), 1-2(x²+z²), 2(yz+wx)], [2(xz+wy), 2(yz-wx), 1-2(x²+y²)]]`.
+   - `S` — 3 float масштаба, `T` — 3 float смещения (в 4-ю строку).
+   - В `Bob_IdleAimRifle.x` 45 анимируемых узлов, у каждого по 2 ключа (0 и 3200 тиков). Нужен только **первый кадр**; статические `FrameTransformMatrix` в том же файле уже совпадают с первым кадром.
+   - Локальная матрица узла = `S * R * T` (порядок применения к вектору-строке: масштаб → поворот → перенос). Мировая = локальная, умноженная на мировую родителя справа: `W_child = L_child * W_parent`.
+- Все `.x` в игре — left-handed DirectX (row-vector). В three.js (right-handed, column-vector) матрицы нужно транспонировать; вопрос выбора преобразования координат (см. п. 3) решается на прототипе сцены.
+
+### Эталон `M16_Rifle.x` (ванильный `AssaultRifle`)
+
+- `Frame M16_Rifle` — единичная матрица; bbox меша: `x [-0.0211, 0.0185]`, `y [-0.1462, 0.3997]`, `z [-0.0806, 0.0595]`. Длина оружия ~0.55 находится по **+Y** (ось ствола), `attachment muzzle` из `models_weapons.txt` — `offset = 0.0 0.3993 0.0237`, `rotate = -90 0 -180` (y совпадает с дульным срезом).
+- `attachment world` у `AssaultRifle`: `offset = 0.02 0.13 0.0`, `rotate = 180 0 180`.
+
+## 2. Бинарный FBX (фикстура и модели пака)
+
+- `test/fixtures/models/igstrel_base_rifle.fbx` — бинарный FBX 7400 (`Kaydara FBX Binary  \x00\x1a\x00`, version 7400), сделан Blender FBX IO. Внутри — `FBXHeaderExtension`, `GlobalSettings`, `Documents`, `Definitions`, `Objects`, `Connections`.
+- В текущем `Contents/mods/NizshiyIgstrel/common/media/models_X/NizshiyIgstrel/` лежат `piggi.fbx`, `igstrel_base_rifle.fbx`, `igstrel_base_rifle_v0_8.fbx`; текстуры — в `.../media/textures/NizshiyIgstrel/`.
+- Парсер FBX 7.4: заголовок 27 байт (23 сигнатуры + uint32 version), записи `EndOffset:uint32, NumProperties:uint32, PropertyListLen:uint32, NameLen:uint8, Name`, свойства (типы `Y,C,I,F,D,L,S,R` и массивы с zlib через `node:zlib`), вложенные узлы; для версий <7500 — сентинел из 13 нулей после свойств, для >=7500 — 25 нулей. Нужны только статические меши: `Geometry` (`Vertices`, `PolygonVertexIndex`, `LayerElementNormal`, `LayerElementUV`), `Model` (Lcl Translation/Rotation/Scaling или `GeometricRotation/Scaling`), `Material`/`Texture`, `Connections`.
+- Важно: в FBX не гарантируется, что полигоны — треугольники; отрицательный индекс в `PolygonVertexIndex` закрывает полигон, треугольники режем веером. Нормали/UV — по `MappingInformationType` (`ByVertice`/`ByPolygonVertex`) и `ReferenceInformationType` (`Direct`/`IndexToDirect`).
+
+## 3. Привязка к персонажу и `scale = 1.5`
+
+Lua-эталоны (`PZ/lua/client/DebugUIs/AttachmentEditorUI.lua`, `SpriteModelEditor.lua`) — тонкие обёртки над Java-сценой, точную формулу из них вычитать нельзя. Они подтверждают:
+
+- В `SpriteModelEditor.lua` (строки 12–15): `-- UI3DScene doesn't draw models scaled by 1.5 like it does for character models. -- When a model is attached to a character model, it gets scaled by the character's 1.5 scale (in the attachment editor)`. В коде редактора при этом константа `ONE_POINT_FIVE = 1.0` — исторически масштаб уже учтён в сцене, делить/умножать на 1.5 нужно согласованно для персонажа и оружия.
+- `AttachmentEditorUI.lua` умеет: `createModel`, `setObjectParent(child, childAttachment, parent, parentAttachment)`, `setAttachmentToOrigin(object, "world", weaponRotationHack)` — для `world` есть флаг «Apply HandWeapon Rotation Hack» (влияет на ориентацию оружия на поверхности).
+- `models_characters.txt` (в `PZ/scripts/generated/`): у `FemaleBody` оба `Bip01_Prop1/Prop2` с `offset = 0 0 0`; у `MaleBody` `Bip01_Prop1` — `0 0 0`, а **`Bip01_Prop2` — `offset = -0.0032 0.0 0.0`**, `rotate = 0 0 0`. Брать из скрипта, не хардкодить.
+- `attachment Bip01_Prop1/2` у модели оружия (например, `Handgun03` → `Bip01_Prop2` с `offset/rotate`; `IgstrelBase_IgstrelMk2` → `Bip01_Prop1 { rotate = 90 0 0 }`) — это attachment'ы модели оружия с теми же именами, что и точки персонажа.
+
+Рабочая гипотеза формулы (из плана, подлежит подтверждению тестами матриц в подшаге 0.5 и визуальной сверкой в 0.6/этапе 2):
+
+```
+weaponWorld = S(weaponScale) * T(weaponOffset) * R(weaponRotate) * charAttach * boneWorld(Bip01_PropX)
+```
+
+в row-vector нотации (справа — родитель), где `weaponOffset/rotate/scale` — поля `attachment Bip01_PropX` из модели оружия, `charAttach` — `attachment Bip01_PropX` из `models_characters.txt`, `boneWorld` — мировая матрица кости после позы. Если у оружия нет `attachment Bip01_PropX` — используется тождественная привязка (нулевое смещение) + предупреждение в UI. Порядок Эйлера `rotate = X Y Z` (градусы) и знаки/оси нужно проверить по вращению `muzzle`/оружия в сцене; `rotate` в PZ трактуется как углы Эйлера, а не как axis-angle.
+
+## 4. Расхождения плана с текущим состоянием (на момент спайка)
+
+- В `Contents/mods/NizshiyIgstrel/42.23/media/scripts/igstrel_models.txt` сейчас:
+  - `IgstrelBase_IgstrelMk2`: `mesh = NizshiyIgstrel/igstrel_base_rifle_v0_8`, `texture = NizshiyIgstrel/igstrel_rifle_base`, `scale = 0.01` (не 1), `attachment muzzle`, `attachment Bip01_Prop1 { rotate = 90 0 0 }`, `attachment world { rotate = 0 0 -90 }`.
+  - `IgstrelBase_Igstrel`: `mesh = NizshiyIgstrel/piggi`, `texture = NizshiyIgstrel/igstrel_pistol_base`, `scale = 0.0007`, `attachment Bip01_Prop1 { offset = 0.005 0.01 0, rotate = 90 -90 180 }`.
+- `test/fixtures/models/igstrel_base_rifle.fbx` — старая версия меша для тестов парсера; боевая модель пака — `igstrel_base_rifle_v0_8.fbx`.
+
+## 5. Что подтверждено на этапе 0
+
+- [x] 0.1 — three.js r170 (ESM, MIT) вендорен в `tools/igstrel-pack/src/ui/public/vendor/`.
+- [ ] 0.3 — парсер `.x` (Frame/Mesh/Normals/UV/Material/SkinWeights/AnimationSet first frame) + тесты.
+- [ ] 0.4 — парсер бинарного FBX 7.4 + тест на `igstrel_base_rifle.fbx`.
+- [ ] 0.5 — модуль матриц/привязки, тесты осей Эйлера, `Prop1/Prop2`, `scale 1.5`.
+- [ ] 0.6 — прототип сцены с `M16_Rifle.x` и `igstrel_base_rifle.fbx`, визуальная проверка нормалей/UV.
