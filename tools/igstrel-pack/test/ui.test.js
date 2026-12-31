@@ -52,10 +52,24 @@ test("UI server serves the page and static assets from 127.0.0.1", async (t) => 
     assert.match(page.type, /text\/html/);
     assert.match(page.payload, /igstrel-pack/);
     assert.match(page.payload, /\/app\.js/);
+    assert.match(page.payload, /id="tabModel"/);
+    assert.match(page.payload, /id="modelView"/);
     const script = await request("GET", "/app.js");
     assert.equal(script.status, 200);
     assert.match(script.payload, /\/api\/validate/);
     assert.match(script.payload, /\/shared\/model-ops\.js/);
+    assert.match(script.payload, /\/modules\/model-preview\/vm\.js/);
+    for (const asset of [
+        "/modules/model-preview/vm.js",
+        "/modules/model-preview/view.js",
+        "/modules/model-preview/scene.js",
+        "/modules/model-preview/transform.js",
+        "/modules/model-preview/orbit.js",
+    ]) {
+        const moduleResponse = await request("GET", asset);
+        assert.equal(moduleResponse.status, 200, asset);
+        assert.match(moduleResponse.type, /javascript/, asset);
+    }
     const shared = await request("GET", "/shared/model-ops.js");
     assert.equal(shared.status, 200);
     assert.match(shared.payload, /export function adjustSlot/);

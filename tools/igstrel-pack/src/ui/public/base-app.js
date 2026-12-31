@@ -2489,15 +2489,27 @@ export function createBaseTab({ state, baseSession, $, api, attachTranslationPai
         base.pending.icons = icons;
     }
 
+    function refreshAfterExternalEdit() {
+        listCache = null;
+        renderList();
+        renderEditor();
+        refreshResolvedModelInfo();
+        scheduleValidation();
+    }
+
     function setActiveTab(tab) {
         state.activeTab = tab;
         const isBase = tab === "base";
-        $("packsView").classList.toggle("hidden", isBase);
+        const isModel = tab === "model";
+        $("packsView").classList.toggle("hidden", tab !== "packs");
         $("baseView").classList.toggle("hidden", !isBase);
-        $("tabPacks").classList.toggle("active", !isBase);
+        $("modelView")?.classList.toggle("hidden", !isModel);
+        $("tabPacks").classList.toggle("active", tab === "packs");
         $("tabBase").classList.toggle("active", isBase);
-        $("tabPacks").setAttribute("aria-selected", String(!isBase));
+        $("tabModel")?.classList.toggle("active", isModel);
+        $("tabPacks").setAttribute("aria-selected", String(tab === "packs"));
         $("tabBase").setAttribute("aria-selected", String(isBase));
+        $("tabModel")?.setAttribute("aria-selected", String(isModel));
         for (const id of ["projectSelect", "btnNewProject", "packFile", "btnSave", "btnPreview", "btnBuild"]) {
             $(id).classList.toggle("hidden", isBase);
         }
@@ -2507,6 +2519,9 @@ export function createBaseTab({ state, baseSession, $, api, attachTranslationPai
         if (isBase) {
             $("basePathLabel").classList.toggle("hidden", false);
             loadBase();
+        } else if (isModel) {
+            $("basePathLabel").classList.toggle("hidden", true);
+            if (typeof onShowModel === "function") onShowModel();
         } else {
             $("basePathLabel").classList.toggle("hidden", true);
             if (typeof onShowPacks === "function") onShowPacks();
@@ -2514,12 +2529,15 @@ export function createBaseTab({ state, baseSession, $, api, attachTranslationPai
     }
 
     let onShowPacks = null;
+    let onShowModel = null;
 
-    function bind({ onPackTab } = {}) {
+    function bind({ onPackTab, onModelTab } = {}) {
         onShowPacks = onPackTab ?? null;
+        onShowModel = onModelTab ?? null;
         bindHelpOutsideClick();
         $("tabPacks").addEventListener("click", () => setActiveTab("packs"));
         $("tabBase").addEventListener("click", () => setActiveTab("base"));
+        $("tabModel")?.addEventListener("click", () => setActiveTab("model"));
         $("btnBaseSave").addEventListener("click", saveBase);
         $("btnBaseValidate").addEventListener("click", () => {
             validateBase(true).catch((error) => setStatus(`Ошибка проверки: ${error.message}`, "error"));
@@ -2538,6 +2556,7 @@ export function createBaseTab({ state, baseSession, $, api, attachTranslationPai
         loadBase,
         saveBase,
         validateBase,
+        refreshAfterExternalEdit,
         isDirty: () => baseSession.isDirty(),
         hasState: () => Boolean(bstate()?.base),
         groups: BASE_GROUPS,

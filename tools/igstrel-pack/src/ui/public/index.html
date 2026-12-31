@@ -13,6 +13,7 @@
         <div class="tabs" role="tablist">
             <button id="tabPacks" type="button" class="tab active" role="tab" aria-selected="true">Паки</button>
             <button id="tabBase" type="button" class="tab" role="tab" aria-selected="false" title="Редактор базового мода NizshiyIgstrel">База</button>
+            <button id="tabModel" type="button" class="tab" role="tab" aria-selected="false" title="3D-просмотр и правка моделей">Модель</button>
         </div>
         <select id="projectSelect" title="Текущий проект" class="project-select"></select>
         <button id="btnNewProject" type="button" title="Создать новый проект">+ Новый проект</button>
@@ -86,6 +87,8 @@
         </section>
     </aside>
 </div>
+
+<div id="modelView" class="model-preview-host hidden"></div>
 
 <main class="layout" id="packsView">
     <aside class="sidebar">

@@ -59,6 +59,8 @@ import { createBaseTab } from "./base-app.js";
 import { createSection, preserveUiState, setSectionSummary } from "./ui/ui-kit.js";
 import { createModelEditorVM } from "./modules/model-editor/vm.js";
 import { mountModelEditor } from "./modules/model-editor/view.js";
+import { createModelPreviewVM } from "./modules/model-preview/vm.js";
+import { mountModelPreview } from "./modules/model-preview/view.js";
 import { createFolderTreeView } from "./modules/folder-tree/view.js";
 import { createPackSession, formatDirtyIndicator, isAnySessionDirty } from "./sessions/pack-session.js";
 import { createBaseSession } from "./sessions/base-session.js";
@@ -89,6 +91,8 @@ const state = {
 const packSession = createPackSession();
 const baseSession = createBaseSession();
 let baseTab = null;
+let modelPreviewVM = null;
+let modelPreviewView = null;
 
 let packTranslation = null;
 let localizedTranslationPairs = [];
@@ -171,6 +175,62 @@ function markDirty(dirty = true) {
         return;
     }
     packSession.markDirty(dirty);
+}
+
+function replaceObjectInPlace(target, next) {
+    for (const key of Object.keys(target)) delete target[key];
+    Object.assign(target, JSON.parse(JSON.stringify(next)));
+}
+
+function modelPreviewContext() {
+    const baseStateData = baseSession.getState().data;
+    const baseMeta = baseStateData?.meta?.meta ?? {};
+    return {
+        pack: state.pack,
+        base: baseStateData?.base ?? null,
+        baseMeta,
+        baseModelDefs: baseMeta.baseModelDefs ?? {},
+        baseScriptModelDefs: baseMeta.baseScriptModelDefs ?? {},
+    };
+}
+
+function syncModelPreviewContext() {
+    if (!modelPreviewVM) return;
+    modelPreviewVM.setContext(modelPreviewContext());
+}
+
+function applyModelPreviewEdit(edit) {
+    if (!edit || !edit.target || !edit.model) return;
+    const target = edit.target;
+    if (target.kind === "pack-item") {
+        const item = (state.pack?.items ?? []).find((entry) => entry.id === target.key);
+        if (!item || !item.model) return;
+        replaceObjectInPlace(item.model, edit.model);
+        changed();
+        return;
+    }
+    if (target.kind === "base-slot") {
+        const base = baseSession.getState().data?.base;
+        const entry = base?.physicalItems?.[target.key];
+        const slot = entry?.model?.[target.slot];
+        if (!slot) return;
+        replaceObjectInPlace(slot, edit.model);
+        baseSession.markDirty(true);
+        syncDirtyIndicator();
+        baseTab?.refreshAfterExternalEdit();
+    }
+}
+
+async function openModelTab() {
+    if (baseTab && !baseTab.hasState()) {
+        try {
+            await baseTab.loadBase();
+        } catch {
+            // База может быть недоступна — вкладка продолжит работать с паком/игрой.
+        }
+    }
+    syncModelPreviewContext();
+    if (modelPreviewView) await modelPreviewView.refresh();
 }
 
 function typeInfo(typeId) {
@@ -4345,6 +4405,8 @@ function applyLoadedProject(payload, { resetOutDir = true } = {}) {
         renderEditor();
     });
     scheduleValidation();
+    syncModelPreviewContext();
+    if (state.activeTab === "model") modelPreviewView?.refresh();
 }
 
 /** If there are unsaved edits, asks the user what to do. Resolves true to continue. */
@@ -4652,10 +4714,24 @@ async function start() {
             other: projects.other ?? [],
         };
         baseTab = createBaseTab({ state, baseSession, $, api, attachTranslationPair, setFatal });
+        modelPreviewVM = createModelPreviewVM({
+            onModelEdit: (edit) => applyModelPreviewEdit(edit),
+        });
+        modelPreviewView = mountModelPreview($("modelView"), modelPreviewVM, {
+            api,
+            onEdited: () => {
+                syncModelPreviewContext();
+            },
+        });
         baseTab.bind({
             onPackTab: () => {
+                renderItemList();
+                renderEditor();
                 renderValidation();
                 renderFiles();
+            },
+            onModelTab: () => {
+                openModelTab();
             },
         });
         if (!loaded.ok) {
@@ -4666,6 +4742,8 @@ async function start() {
         state.packFile = loaded.packFile;
         packSession.setData(loaded.pack, { dirty: false });
         syncDirtyIndicator();
+        syncModelPreviewContext();
+        modelPreviewView?.refresh();
         state.outDir = describe.defaultOutDir ?? "";
         $("outDir").value = state.outDir;
         if (describe.outFixed) {
@@ -4683,13 +4761,28 @@ async function start() {
         renderValidation();
 
         $("btnSave").addEventListener("click", () => {
-        if (baseTab?.hasState()) baseTab.saveBase();
-        else savePack();
-    });
+            const saveBaseMode = state.activeTab === "base"
+                || (state.activeTab === "model" && modelPreviewVM?.getState().source === "base");
+            if (saveBaseMode && baseTab?.hasState()) {
+                Promise.resolve(baseTab.saveBase()).then(() => {
+                    syncModelPreviewContext();
+                    modelPreviewView?.refresh();
+                });
+            } else {
+                savePack().then((ok) => {
+                    if (ok) {
+                        syncModelPreviewContext();
+                        modelPreviewView?.refresh();
+                    }
+                });
+            }
+        });
         $("btnPreview").addEventListener("click", () => {
-        if (baseTab?.hasState()) baseTab.validateBase(true);
-        else runCompile(true);
-    });
+            const previewBaseMode = state.activeTab === "base"
+                || (state.activeTab === "model" && modelPreviewVM?.getState().source === "base");
+            if (previewBaseMode && baseTab?.hasState()) baseTab.validateBase(true);
+            else runCompile(true);
+        });
         $("btnBuild").addEventListener("click", () => runCompile(false));
         $("btnAdd").addEventListener("click", addItem);
         $("btnDuplicate").addEventListener("click", duplicateItem);

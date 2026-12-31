@@ -1,0 +1,872 @@
+/**
+ * ViewModel вкладки «Модель» (без DOM).
+ *
+ * Чистая логика: выбор источника (game/base/pack), модели и слота, режим сцены
+ * (оружие / персонаж / оба), пол, поза, кость удержания, диагностика и
+ * вычисление матриц сцены. Редактирование scale/attachment идёт через общий
+ * `modules/model-editor/vm.js`; VM отдаёт изменения через `onModelEdit`, а
+ * запись в сессии (packSession/baseSession) делает интеграция в app.js.
+ */
+
+import {
+    createModelEditorVM,
+    normalizeAttachmentMapPreserveUnknown,
+} from "../model-editor/vm.js";
+import {
+    attachmentMatrixRow,
+    composeAttachmentChain,
+    findAttachment,
+    identity4,
+    mulMat4,
+    scalingMatrix,
+    transformPoint,
+} from "./transform.js";
+
+export const SCENE_MODES = Object.freeze([
+    { id: "weapon", label: "Оружие" },
+    { id: "character", label: "Персонаж" },
+    { id: "both", label: "Оба" },
+]);
+
+export const MODEL_SOURCES = Object.freeze([
+    { id: "pack", label: "Пак" },
+    { id: "base", label: "База" },
+    { id: "game", label: "Игра" },
+]);
+
+export const BONE_OPTIONS = Object.freeze(["Bip01_Prop1", "Bip01_Prop2"]);
+
+export const GAME_REFERENCE_MODELS = Object.freeze([
+    { id: "AssaultRifle", label: "AssaultRifle (M16_Rifle)" },
+    { id: "Handgun03", label: "Handgun03 (M9_Pistol)" },
+    { id: "AssaultRifle_NoMag", label: "AssaultRifle_NoMag" },
+    { id: "Shotgun", label: "Shotgun" },
+]);
+
+export const MARKER_NAMES = Object.freeze(["muzzle", "scope", "world", "Bip01_Prop1", "Bip01_Prop2"]);
+
+export const DEFAULT_FLAGS = Object.freeze({
+    grid: true,
+    axes: true,
+    bbox: true,
+    wireframe: false,
+    markers: true,
+});
+
+function isPlainObject(value) {
+    return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function finiteOr(value, fallback) {
+    return typeof value === "number" && Number.isFinite(value) ? value : fallback;
+}
+
+function modelLabel(model) {
+    if (!isPlainObject(model)) return "—";
+    if (typeof model.reuse === "string" && model.reuse !== "") return `reuse: ${model.reuse}`;
+    if (typeof model.file === "string" && model.file !== "") return `file: ${model.file.split("/").pop()}`;
+    return typeof model.target === "string" ? model.target : "—";
+}
+
+/** Список элементов пака, у которых задана 3D-модель. */
+export function collectPackModels(pack) {
+    const items = Array.isArray(pack?.items) ? pack.items : [];
+    const result = [];
+    for (const item of items) {
+        if (!isPlainObject(item) || !isPlainObject(item.model)) continue;
+        if (typeof item.id !== "string" || item.id === "") continue;
+        if (typeof item.model.file !== "string" && typeof item.model.reuse !== "string") continue;
+        result.push({
+            id: item.id,
+            label: `${item.id} — ${modelLabel(item.model)}`,
+            item,
+            model: item.model,
+        });
+    }
+    return result;
+}
+
+/** Слот base-редактора: static/world (поддерживает и legacy-плоский model). */
+export function getBaseSlot(entry, slot) {
+    const model = entry?.model;
+    if (!isPlainObject(model)) return null;
+    if (isPlainObject(model.static) || isPlainObject(model.world)) {
+        return isPlainObject(model[slot]) ? model[slot] : null;
+    }
+    const target = model.target === "static" || model.target === "world" ? model.target : "both";
+    return target === "both" || target === slot ? model : null;
+}
+
+export function baseAvailableSlots(entry) {
+    return ["static", "world"].filter((slot) => getBaseSlot(entry, slot) !== null);
+}
+
+/** Список сущностей базы, у которых включена 3D-модель. */
+export function collectBaseModels(base) {
+    const items = isPlainObject(base?.physicalItems) ? base.physicalItems : {};
+    const result = [];
+    for (const [key, entry] of Object.entries(items)) {
+        if (!isPlainObject(entry) || !isPlainObject(entry.model)) continue;
+        const slots = baseAvailableSlots(entry);
+        if (slots.length === 0) continue;
+        const slotLabels = slots.map((slot) => `${slot}: ${modelLabel(getBaseSlot(entry, slot))}`).join(", ");
+        const title = entry.name?.ru || entry.name?.en || entry.scriptName || key;
+        result.push({
+            id: key,
+            label: `${title} (${key}) — ${slotLabels}`,
+            entry,
+            model: entry.model,
+            slots,
+        });
+    }
+    return result;
+}
+
+export function packAvailableSlots(model) {
+    if (!isPlainObject(model)) return [];
+    if (model.target === "static") return ["static"];
+    if (model.target === "world") return ["world"];
+    return ["static", "world"];
+}
+
+export function listModelOptions(source, context = {}) {
+    if (source === "pack") {
+        return collectPackModels(context.pack).map((entry) => ({
+            id: entry.id,
+            label: entry.label,
+            editable: typeof entry.model.file === "string" && entry.model.file !== "",
+            slots: packAvailableSlots(entry.model),
+        }));
+    }
+    if (source === "base") {
+        return collectBaseModels(context.base).map((entry) => ({
+            id: entry.id,
+            label: entry.label,
+            editable: true,
+            slots: entry.slots,
+        }));
+    }
+    if (source === "game") {
+        const list = Array.isArray(context.gameModels) && context.gameModels.length > 0
+            ? context.gameModels
+            : GAME_REFERENCE_MODELS;
+        return list.map((entry) => ({
+            id: entry.id,
+            label: entry.label ?? entry.id,
+            editable: false,
+            slots: ["static", "world"],
+        }));
+    }
+    return [];
+}
+
+/**
+ * Определяет цель для /api/model3d по текущему выбору.
+ * Возвращает null, если выбор неполный.
+ */
+export function resolveRequest(state, context = {}) {
+    if (!state || typeof state.selectionId !== "string" || state.selectionId === "") return null;
+    if (state.source === "pack") {
+        const items = collectPackModels(context.pack);
+        const entry = items.find((item) => item.id === state.selectionId);
+        if (!entry) return null;
+        return {
+            source: "pack",
+            id: entry.item.id,
+            kind: "pack-item",
+            key: entry.item.id,
+            editable: typeof entry.model.file === "string" && entry.model.file !== "",
+            editDisabledReason: typeof entry.model.file === "string" && entry.model.file !== ""
+                ? null
+                : "Модель пака в режиме reuse нельзя переопределять: выберите file-модель или редактируйте исходную модель в «Базе»/«Игре».",
+        };
+    }
+    if (state.source === "base") {
+        const items = collectBaseModels(context.base);
+        const entry = items.find((item) => item.id === state.selectionId);
+        if (!entry) return null;
+        const slot = entry.slots.includes(state.slot) ? state.slot : entry.slots[0];
+        if (!slot) return null;
+        const slotObj = getBaseSlot(entry.entry, slot);
+        if (!isPlainObject(slotObj)) return null;
+        const reuse = typeof slotObj.reuse === "string" ? slotObj.reuse.trim() : "";
+        const file = typeof slotObj.file === "string" ? slotObj.file.trim() : "";
+        const baseGameDefs = context.baseModelDefs ?? context.baseMeta?.baseModelDefs ?? {};
+        if (reuse !== "") {
+            const isGameModel = Object.prototype.hasOwnProperty.call(baseGameDefs, reuse);
+            const isBaseModel = Boolean(context.base?.data?.modelScript?.some((block) => block.name === reuse))
+                || Boolean(context.baseScriptModelDefs && Object.prototype.hasOwnProperty.call(context.baseScriptModelDefs, reuse))
+                || (!isGameModel && reuse.startsWith("IgstrelBase_"));
+            return {
+                source: isGameModel ? "game" : "base",
+                id: reuse,
+                kind: "base-slot",
+                key: entry.id,
+                slot,
+                editable: true,
+                editDisabledReason: null,
+                baseSlot: slotObj,
+                reuseSource: isBaseModel ? "base" : (isGameModel ? "game" : "base"),
+            };
+        }
+        if (file !== "") {
+            return {
+                source: "base",
+                id: file,
+                kind: "base-slot",
+                key: entry.id,
+                slot,
+                editable: true,
+                editDisabledReason: null,
+                baseSlot: slotObj,
+            };
+        }
+        return null;
+    }
+    if (state.source === "game") {
+        return {
+            source: "game",
+            id: state.selectionId,
+            kind: "game-model",
+            key: state.selectionId,
+            editable: false,
+            editDisabledReason: "Ванильные модели игры доступны только для просмотра.",
+        };
+    }
+    return null;
+}
+
+/**
+ * Итоговые scale/attachments с учётом in-memory правок и ответа /api/model3d.
+ */
+export function resolveEffectiveModel({ state, context = {}, request = null, serverModel = null } = {}) {
+    const resolvedRequest = request ?? resolveRequest(state, context);
+    if (!resolvedRequest) {
+        return { scale: 1, attachments: {}, editable: false, editDisabledReason: null };
+    }
+    const serverScale = finiteOr(serverModel?.scale, 1);
+    const serverAttachments = normalizeAttachmentMapPreserveUnknown(serverModel?.attachments ?? {});
+    if (resolvedRequest.kind === "pack-item") {
+        const entry = collectPackModels(context.pack).find((item) => item.id === resolvedRequest.key);
+        if (!entry) return { scale: serverScale, attachments: serverAttachments, editable: false, editDisabledReason: null };
+        if (typeof entry.model.file === "string" && entry.model.file !== "") {
+            const scale = finiteOr(entry.model.scale, finiteOr(serverModel?.scale, 1));
+            const attachments = normalizeAttachmentMapPreserveUnknown(entry.model.attachment ?? {});
+            return { scale, attachments, editable: true, editDisabledReason: null };
+        }
+        // reuse: scale/attachment нельзя переопределять; берём ответ сервера.
+        return {
+            scale: serverScale,
+            attachments: serverAttachments,
+            editable: false,
+            editDisabledReason: resolvedRequest.editDisabledReason,
+        };
+    }
+    if (resolvedRequest.kind === "base-slot") {
+        const slotObj = resolvedRequest.baseSlot;
+        const scale = finiteOr(slotObj.scale, serverScale);
+        const overrides = normalizeAttachmentMapPreserveUnknown(slotObj.attachment ?? {});
+        const attachments = { ...serverAttachments };
+        for (const [name, spec] of Object.entries(overrides)) {
+            // Переопределение одного attachment сохраняет остальные из исходной модели.
+            attachments[name] = spec;
+        }
+        return { scale, attachments, editable: true, editDisabledReason: null };
+    }
+    return {
+        scale: serverScale,
+        attachments: serverAttachments,
+        editable: false,
+        editDisabledReason: resolvedRequest.editDisabledReason,
+    };
+}
+
+export function pickDefaultBone(attachments, preferred = null) {
+    if (preferred && BONE_OPTIONS.includes(preferred)) return preferred;
+    if (findAttachment(attachments, "Bip01_Prop1")) return "Bip01_Prop1";
+    if (findAttachment(attachments, "Bip01_Prop2")) return "Bip01_Prop2";
+    return "Bip01_Prop1";
+}
+
+/** Имена attachment'ов для маркеров (muzzle/scope/world/PropX), присутствующие у модели. */
+export function markerAttachmentNames(attachments) {
+    if (!isPlainObject(attachments)) return [];
+    const result = [];
+    for (const wanted of MARKER_NAMES) {
+        if (findAttachment(attachments, wanted)) result.push(wanted);
+    }
+    // Добавляем прочие attachment'ы, если среди них есть world/scope/muzzle в другом регистре.
+    return result;
+}
+
+function safeBoneEntry(characterData, bone) {
+    if (!isPlainObject(characterData?.bones)) return null;
+    const exact = characterData.bones[bone];
+    if (isPlainObject(exact)) return exact;
+    const lower = String(bone).toLowerCase();
+    for (const [name, entry] of Object.entries(characterData.bones)) {
+        if (name.toLowerCase() === lower) return entry;
+    }
+    return null;
+}
+
+/**
+ * Матрицы для сцены (row-vector, как в PZ/attachment-math).
+ * Возвращает:
+ *  - weaponMatrix: S(weaponScale) * ... (для корня меша оружия) или null;
+ *  - characterMatrix: S(characterScale) (для корня персонажа) или null;
+ *  - markers: [{ name, matrix, position }] — мировые позиции дочерних точек оружия;
+ *  - attachmentName/attachmentFound для выбранной кости;
+ *  - warnings.
+ */
+export function computePreviewTransforms({
+    mode = "weapon",
+    slot = "static",
+    bone = null,
+    characterScale = 1.5,
+    weaponScale = 1,
+    attachments = {},
+    characterData = null,
+} = {}) {
+    const warnings = [];
+    const scale = finiteOr(weaponScale, 1);
+    const charScale = finiteOr(characterScale, 1.5);
+    const attachmentsMap = isPlainObject(attachments) ? attachments : {};
+    const hasCharacter = mode === "character" || mode === "both";
+    const hasWeapon = mode === "weapon" || mode === "both";
+    let weaponMatrix = null;
+    let weaponChainAfterScale = null;
+    let attachmentName = null;
+    let attachmentFound = null;
+
+    if (hasWeapon) {
+        if (slot === "world") {
+            const worldAtt = findAttachment(attachmentsMap, "world");
+            if (!worldAtt) {
+                warnings.push("У модели нет attachment world — модель показана в начале координат.");
+            }
+            weaponChainAfterScale = attachmentMatrixRow(worldAtt);
+            weaponMatrix = mulMat4(scalingMatrix(scale), weaponChainAfterScale);
+        } else if (mode === "both") {
+            const selectedBone = bone && BONE_OPTIONS.includes(bone) ? bone : pickDefaultBone(attachmentsMap);
+            attachmentName = selectedBone;
+            const charEntry = safeBoneEntry(characterData, selectedBone);
+            const charAtt = charEntry?.attachment ?? null;
+            attachmentFound = Boolean(charEntry?.attachmentFound && charAtt);
+            if (!charEntry) {
+                warnings.push(`У персонажа нет кости/attachment ${selectedBone} — оружие показано в начале координат.`);
+            } else if (!attachmentFound) {
+                warnings.push(`У персонажа нет attachment ${selectedBone} — используется нулевое смещение.`);
+            }
+            let weaponAtt = findAttachment(attachmentsMap, selectedBone);
+            if (!weaponAtt) {
+                warnings.push(`У модели оружия нет attachment ${selectedBone} — используется нулевое смещение.`);
+                weaponAtt = null;
+            }
+            const boneMatrix = charEntry?.boneWorld ?? null;
+            let chain = attachmentMatrixRow(weaponAtt);
+            chain = mulMat4(chain, attachmentMatrixRow(charAtt));
+            if (boneMatrix) chain = mulMat4(chain, boneMatrix);
+            chain = mulMat4(chain, scalingMatrix(charScale));
+            weaponChainAfterScale = chain;
+            weaponMatrix = mulMat4(scalingMatrix(scale), chain);
+        } else {
+            // weapon-only, слот static: без привязки к персонажу.
+            weaponChainAfterScale = identity4();
+            weaponMatrix = scalingMatrix(scale);
+        }
+    }
+
+    let characterMatrix = null;
+    if (hasCharacter) {
+        characterMatrix = scalingMatrix(charScale);
+        if (characterData && isPlainObject(characterData.bones)) {
+            for (const prop of BONE_OPTIONS) {
+                const entry = safeBoneEntry(characterData, prop);
+                if (entry && entry.attachmentFound === false) {
+                    warnings.push(`У персонажа нет attachment ${prop} — используется нулевое смещение.`);
+                }
+            }
+        }
+    }
+
+    const markers = [];
+    if (hasWeapon) {
+        const chain = weaponChainAfterScale ?? identity4();
+        for (const name of markerAttachmentNames(attachmentsMap)) {
+            const att = findAttachment(attachmentsMap, name);
+            const matrix = mulMat4(attachmentMatrixRow(att), chain);
+            const pos = transformPoint(matrix, 0, 0, 0);
+            markers.push({ name, matrix, position: pos });
+        }
+    }
+
+    return {
+        weaponMatrix,
+        characterMatrix,
+        weaponChainAfterScale,
+        markers,
+        attachmentName,
+        attachmentFound,
+        warnings,
+    };
+}
+
+export function diagnosticsFor({
+    state = {},
+    context = {},
+    request = null,
+    effective = null,
+    serverModel = null,
+    characterData = null,
+    transforms = null,
+} = {}) {
+    const warnings = [];
+    const game = context.status?.game;
+    if (state.source === "game" && game && !game.found) {
+        warnings.push(game.reason || "Project Zomboid media не найден.");
+    }
+    if ((state.mode === "character" || state.mode === "both") && game && !game.found) {
+        warnings.push(game.reason || "Для персонажа нужен Project Zomboid media.");
+    }
+    if (!request) {
+        warnings.push("Модель не выбрана: в выбранном источнике нет доступных моделей.");
+    }
+    if (request?.kind === "pack-item" && request.editable === false && request.editDisabledReason) {
+        warnings.push(request.editDisabledReason);
+    }
+    if (request?.kind === "base-slot" && request.source === "base" && request.id.startsWith("models/")) {
+        warnings.push("Прямой FBX-файл базы пока не поддерживается предпросмотром: используйте reuse модели или сохраните файл как модель базы.");
+    }
+    if (serverModel?.warnings?.length) warnings.push(...serverModel.warnings);
+    if (serverModel?.texture === null && serverModel?.ok) {
+        warnings.push("У модели нет текстуры — показан серый материал.");
+    }
+    if (characterData?.warnings?.length) warnings.push(...characterData.warnings);
+    if (transforms?.warnings?.length) warnings.push(...transforms.warnings);
+    if (state.mode === "both" && state.slot === "static" && effective) {
+        const selectedBone = transforms?.attachmentName || pickDefaultBone(effective.attachments, state.bone);
+        if (!findAttachment(effective.attachments, selectedBone) && !warnings.some((w) => w.includes(selectedBone))) {
+            warnings.push(`У модели оружия нет attachment ${selectedBone} — используется нулевое смещение.`);
+        }
+    }
+    // Дедупликация одинаковых строк.
+    return [...new Set(warnings)];
+}
+
+/**
+ * Создаёт VM вкладки «Модель».
+ * @param {{onChange?: Function, onModelEdit?: Function}} [deps]
+ */
+export function createModelPreviewVM(deps = {}) {
+    const { onChange, onModelEdit } = deps;
+    let context = { pack: null, base: null, baseMeta: {}, baseScriptModelDefs: {}, baseModelDefs: {}, status: null };
+    let editor = null;
+    let editorKey = null;
+    let sourcePinned = false;
+    let state = {
+        mode: "weapon",
+        source: "pack",
+        selectionId: null,
+        slot: "static",
+        sex: "M",
+        pose: "Bob_IdleAimRifle",
+        bone: "Bip01_Prop1",
+        characterScale: 1.5,
+        flags: { ...DEFAULT_FLAGS },
+        activeAttachment: null,
+        initialized: false,
+    };
+
+    function optionsFor(source) {
+        return listModelOptions(source, context);
+    }
+
+    function preferredSource() {
+        if (optionsFor("pack").length > 0) return "pack";
+        if (optionsFor("base").length > 0) return "base";
+        return "game";
+    }
+
+    function ensureSelection() {
+        if (!sourcePinned) {
+            state.source = preferredSource();
+        }
+        state.initialized = true;
+        let options = optionsFor(state.source);
+        if (options.length === 0 && !sourcePinned) {
+            const fallback = preferredSource();
+            if (fallback !== state.source) {
+                state.source = fallback;
+                options = optionsFor(state.source);
+            }
+        }
+        if (!state.selectionId || !options.some((entry) => entry.id === state.selectionId)) {
+            state.selectionId = options[0]?.id ?? null;
+        }
+        const selected = options.find((entry) => entry.id === state.selectionId) ?? null;
+        const slots = selected?.slots ?? [];
+        if (slots.length > 0 && !slots.includes(state.slot)) {
+            state.slot = slots[0];
+        }
+        syncEditor();
+    }
+
+    function currentTargetInfo() {
+        const request = resolveRequest(state, context);
+        if (!request) return null;
+        return {
+            source: request.source,
+            requestedSource: state.source,
+            key: request.key,
+            slot: request.slot ?? state.slot,
+            kind: request.kind,
+            editable: request.editable,
+            editDisabledReason: request.editDisabledReason,
+            id: request.id,
+        };
+    }
+
+    function targetObjectForRequest(request) {
+        if (!request) return null;
+        if (request.kind === "pack-item") {
+            const entry = collectPackModels(context.pack).find((item) => item.id === request.key);
+            return entry && typeof entry.model.file === "string" && entry.model.file !== "" ? entry.model : null;
+        }
+        if (request.kind === "base-slot") {
+            return isPlainObject(request.baseSlot) ? request.baseSlot : null;
+        }
+        return null;
+    }
+
+    function syncEditor(force = false) {
+        const request = resolveRequest(state, context);
+        const target = targetObjectForRequest(request);
+        const key = request && target
+            ? `${request.kind}:${request.key}:${request.slot ?? ""}`
+            : null;
+        if (!target) {
+            editor = null;
+            editorKey = null;
+            return;
+        }
+        if (!force && editor && editorKey === key) {
+            // Контекст мог быть заменён после сохранения — синхронизируем актуальные значения.
+            const current = editor.getState().model;
+            const targetClean = JSON.parse(JSON.stringify(target));
+            if (JSON.stringify(current) !== JSON.stringify(targetClean)) {
+                editor.setModel(targetClean);
+            }
+            return;
+        }
+        editor = createModelEditorVM(target);
+        editorKey = key;
+    }
+
+    function getEditorState() {
+        return editor ? editor.getState() : null;
+    }
+
+    function effectiveAttachmentNames(serverModel = null) {
+        const effective = resolveEffectiveModel({
+            state,
+            context,
+            request: resolveRequest(state, context),
+            serverModel,
+        });
+        const names = Object.keys(effective.attachments ?? {});
+        const editorModel = getEditorState()?.model;
+        if (isPlainObject(editorModel?.attachment)) {
+            for (const name of Object.keys(editorModel.attachment)) {
+                if (!names.includes(name)) names.push(name);
+            }
+        }
+        return names;
+    }
+
+    function chooseActiveAttachment(serverModel = null, preferred = null) {
+        const names = effectiveAttachmentNames(serverModel);
+        let desired = null;
+        if (preferred && names.includes(preferred)) {
+            desired = preferred;
+        } else if (state.activeAttachment && names.includes(state.activeAttachment)) {
+            return;
+        } else if (state.mode === "both" && state.slot === "static" && names.includes(state.bone)) {
+            desired = state.bone;
+        } else if (state.slot === "world" && names.includes("world")) {
+            desired = "world";
+        } else if (names.includes("Bip01_Prop1")) {
+            desired = "Bip01_Prop1";
+        } else if (names.includes("Bip01_Prop2")) {
+            desired = "Bip01_Prop2";
+        } else if (names.includes("muzzle")) {
+            desired = "muzzle";
+        } else if (names.includes("world")) {
+            desired = "world";
+        } else {
+            desired = names[0] ?? null;
+        }
+        if (state.activeAttachment !== desired) state.activeAttachment = desired;
+    }
+
+    function snapshot() {
+        ensureSelection();
+        const request = resolveRequest(state, context);
+        const options = optionsFor(state.source);
+        return {
+            ...state,
+            flags: { ...state.flags },
+            status: context.status,
+            options,
+            request,
+            target: currentTargetInfo(),
+            editorState: getEditorState(),
+        };
+    }
+
+    function notify() {
+        if (typeof onChange === "function") onChange(snapshot());
+    }
+
+    function setContext(nextContext = {}) {
+        context = {
+            ...context,
+            ...nextContext,
+            baseMeta: nextContext.baseMeta ?? context.baseMeta,
+            baseModelDefs: nextContext.baseModelDefs ?? nextContext.baseMeta?.baseModelDefs ?? context.baseModelDefs,
+            baseScriptModelDefs: nextContext.baseScriptModelDefs ?? nextContext.baseMeta?.baseScriptModelDefs ?? context.baseScriptModelDefs,
+        };
+        ensureSelection();
+        notify();
+    }
+
+    function refresh() {
+        ensureSelection();
+        syncEditor(true);
+        notify();
+    }
+
+    function setSource(source) {
+        if (!MODEL_SOURCES.some((entry) => entry.id === source)) return;
+        sourcePinned = true;
+        if (state.source !== source) {
+            state.source = source;
+            state.selectionId = null;
+            state.slot = "static";
+            state.activeAttachment = null;
+            editor = null;
+            editorKey = null;
+        }
+        ensureSelection();
+        notify();
+    }
+
+    function setSelection(id) {
+        state.selectionId = id;
+        state.activeAttachment = null;
+        editor = null;
+        editorKey = null;
+        ensureSelection();
+        notify();
+    }
+
+    function setSlot(slot) {
+        if (slot !== "static" && slot !== "world") return;
+        state.slot = slot;
+        if (state.mode !== "both") state.activeAttachment = null;
+        ensureSelection();
+        notify();
+    }
+
+    function setMode(mode) {
+        if (!SCENE_MODES.some((entry) => entry.id === mode)) return;
+        state.mode = mode;
+        state.activeAttachment = null;
+        ensureSelection();
+        notify();
+    }
+
+    function setSex(sex) {
+        if (sex !== "M" && sex !== "F") return;
+        state.sex = sex;
+        notify();
+    }
+
+    function setPose(pose) {
+        if (typeof pose !== "string" || pose === "") return;
+        state.pose = pose;
+        notify();
+    }
+
+    function setBone(bone) {
+        if (!BONE_OPTIONS.includes(bone)) return;
+        state.bone = bone;
+        state.activeAttachment = null;
+        notify();
+    }
+
+    function setCharacterScale(value) {
+        const number = Number(value);
+        if (!Number.isFinite(number) || number <= 0) return;
+        state.characterScale = number;
+        notify();
+    }
+
+    function setFlag(name, value) {
+        if (!Object.prototype.hasOwnProperty.call(state.flags, name)) return;
+        state.flags = { ...state.flags, [name]: Boolean(value) };
+        notify();
+    }
+
+    function setActiveAttachment(name) {
+        if (typeof name !== "string" || name === "") return;
+        state.activeAttachment = name;
+        notify();
+    }
+
+    function emitModelEdit(change, editorState) {
+        const target = currentTargetInfo();
+        if (!target || !target.editable) return;
+        if (typeof onModelEdit === "function") {
+            onModelEdit({
+                target,
+                model: editorState?.model ?? null,
+                editorState,
+                change,
+                state: snapshot(),
+            });
+        }
+    }
+
+    function requireEditableEditor() {
+        ensureSelection();
+        const request = resolveRequest(state, context);
+        if (!request) return { ok: false, error: "Модель не выбрана." };
+        if (!request.editable) {
+            return { ok: false, error: request.editDisabledReason || "Модель недоступна для редактирования." };
+        }
+        if (!editor) return { ok: false, error: "Редактор модели не готов." };
+        return { ok: true, editor };
+    }
+
+    function setScale(value) {
+        const ready = requireEditableEditor();
+        if (!ready.ok) return ready;
+        const next = ready.editor.setScale(value);
+        emitModelEdit("scale", next);
+        notify();
+        return { ok: next.valid, state: next };
+    }
+
+    function setAttachmentVectors(name, patch, seedSpec = null) {
+        const ready = requireEditableEditor();
+        if (!ready.ok) return ready;
+        // Для base-слота attachment может наследоваться из исходной модели:
+        // перед правкой копируем исходный spec в override, чтобы не потерять
+        // его rotate/scale/bone при изменении только offset.
+        const currentModel = ready.editor.getState().model;
+        const existing = isPlainObject(currentModel?.attachment?.[name])
+            ? currentModel.attachment[name]
+            : null;
+        if (!existing && isPlainObject(seedSpec) && Object.keys(seedSpec).length > 0) {
+            const seeded = {
+                ...(isPlainObject(currentModel) ? currentModel : {}),
+                attachment: {
+                    ...(isPlainObject(currentModel?.attachment) ? currentModel.attachment : {}),
+                    [name]: JSON.parse(JSON.stringify(seedSpec)),
+                },
+            };
+            ready.editor.setModel(seeded);
+        }
+        const result = ready.editor.setAttachmentVectors(name, patch);
+        if (!result.ok) return result;
+        emitModelEdit("attachment", result.state);
+        notify();
+        return result;
+    }
+
+    function setRawJson(text) {
+        const ready = requireEditableEditor();
+        if (!ready.ok) return ready;
+        const result = ready.editor.setRawJson(text);
+        if (result.ok) emitModelEdit("json", result.state);
+        notify();
+        return result;
+    }
+
+    function getEffectiveModel(serverModel = null) {
+        ensureSelection();
+        const request = resolveRequest(state, context);
+        return resolveEffectiveModel({ state, context, request, serverModel });
+    }
+
+    function getTransforms({ serverModel = null, characterData = null } = {}) {
+        ensureSelection();
+        const request = resolveRequest(state, context);
+        const effective = resolveEffectiveModel({ state, context, request, serverModel });
+        const bone = state.bone;
+        const transforms = computePreviewTransforms({
+            mode: state.mode,
+            slot: state.slot,
+            bone,
+            characterScale: state.characterScale,
+            weaponScale: effective.scale,
+            attachments: effective.attachments,
+            characterData,
+        });
+        return { effective, transforms };
+    }
+
+    function getDiagnostics({ serverModel = null, characterData = null } = {}) {
+        ensureSelection();
+        const request = resolveRequest(state, context);
+        const effective = resolveEffectiveModel({ state, context, request, serverModel });
+        const transforms = computePreviewTransforms({
+            mode: state.mode,
+            slot: state.slot,
+            bone: state.bone,
+            characterScale: state.characterScale,
+            weaponScale: effective.scale,
+            attachments: effective.attachments,
+            characterData,
+        });
+        return diagnosticsFor({
+            state,
+            context,
+            request,
+            effective,
+            serverModel,
+            characterData,
+            transforms,
+        });
+    }
+
+    function getState() {
+        return snapshot();
+    }
+
+    setContext({});
+    return {
+        getState,
+        setContext,
+        refresh,
+        setSource,
+        setSelection,
+        setSlot,
+        setMode,
+        setSex,
+        setPose,
+        setBone,
+        setCharacterScale,
+        setFlag,
+        setActiveAttachment,
+        chooseActiveAttachment,
+        setScale,
+        setAttachmentVectors,
+        setRawJson,
+        getEffectiveModel,
+        getTransforms,
+        getDiagnostics,
+        getAttachmentNames: effectiveAttachmentNames,
+    };
+}

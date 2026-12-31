@@ -1,0 +1,586 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import {
+    attachmentMatrixRow as serverAttachmentMatrixRow,
+    composeAttachmentChain,
+    identity4,
+    mulMat4,
+    transformPoint,
+} from "../src/preview/attachment-math.js";
+import {
+    baseAvailableSlots,
+    collectBaseModels,
+    collectPackModels,
+    computePreviewTransforms,
+    createModelPreviewVM,
+    diagnosticsFor,
+    getBaseSlot,
+    listModelOptions,
+    markerAttachmentNames,
+    packAvailableSlots,
+    pickDefaultBone,
+    resolveEffectiveModel,
+    resolveRequest,
+} from "../src/ui/public/modules/model-preview/vm.js";
+import {
+    attachmentMatrixRow,
+    composeAttachmentChain as browserChain,
+    transformPoint as browserTransformPoint,
+} from "../src/ui/public/modules/model-preview/transform.js";
+
+function approx(actual, expected, tolerance = 1e-4, label = "") {
+    assert.ok(Math.abs(actual - expected) <= tolerance, `${label}: ${actual} != ${expected}`);
+}
+
+function approxVec(actual, expected, tolerance = 1e-4, label = "") {
+    assert.equal(actual.length, expected.length, label);
+    for (let i = 0; i < expected.length; i += 1) {
+        approx(actual[i], expected[i], tolerance, `${label}[${i}]`);
+    }
+}
+
+function makePack() {
+    return {
+        pack: { id: "TestPack" },
+        items: [
+            {
+                type: "mod",
+                id: "Rifle",
+                model: {
+                    target: "both",
+                    file: "models/rifle.fbx",
+                    scale: 0.25,
+                    attachment: { muzzle: { offset: [0, 0.4, 0], rotate: [-90, 0, 180] } },
+                },
+            },
+            {
+                type: "mod",
+                id: "Reused",
+                model: { target: "static", reuse: "AssaultRifle" },
+            },
+            { type: "battery", id: "NoModel" },
+        ],
+    };
+}
+
+function makeBase() {
+    return {
+        data: {
+            modelScript: [
+                { name: "IgstrelBase_IgstrelMk2", mesh: "NizshiyIgstrel/igstrel_base_rifle_v0_8", scale: 0.01, attachments: {} },
+            ],
+        },
+        physicalItems: {
+            IgstrelMk2: {
+                key: "IgstrelMk2",
+                kind: "weapon",
+                name: { ru: "Игстрел", en: "Igstrel" },
+                scriptName: "IgstrelMk2",
+                model: {
+                    static: { reuse: "IgstrelBase_IgstrelMk2", scale: 0.02, attachment: { muzzle: { offset: [0, 0.41, 0] } } },
+                    world: { reuse: "IgstrelBase_IgstrelMk2" },
+                },
+            },
+            Igstrel: {
+                key: "Igstrel",
+                kind: "weapon",
+                name: { ru: "Пигги", en: "Piggi" },
+                scriptName: "Igstrel",
+                model: {
+                    static: { reuse: "Handgun03" },
+                    world: { reuse: "IgstrelBase_IgstrelMk2" },
+                },
+            },
+        },
+    };
+}
+
+test("browser transform.js matches server attachment-math.js", () => {
+    const attachment = { offset: [1, 3, 3], rotate: [90, 45, 30], scale: 2 };
+    const serverAtt = serverAttachmentMatrixRow(attachment);
+    const browserAtt = attachmentMatrixRow(attachment);
+    assert.deepEqual(browserAtt, serverAtt);
+    assert.deepEqual(browserTransformPoint(browserAtt, 0.25, 1.5, -0.5), transformPoint(serverAtt, 0.25, 1.5, -0.5));
+
+    const chainOptions = {
+        weaponScale: 0.01,
+        weaponAttachment: { offset: [0, 0.4, 0.02], rotate: [-90, 0, -180] },
+        characterAttachment: { offset: [-0.0032, 0, 0] },
+        bone: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0.1, 0.2, 0.3, 1],
+        characterScale: 1.5,
+    };
+    assert.deepEqual(browserChain(chainOptions), composeAttachmentChain(chainOptions));
+    assert.deepEqual(browserChain({}), identity4());
+});
+
+test("collectors list pack/base models and slots", () => {
+    const pack = makePack();
+    const packModels = collectPackModels(pack);
+    assert.deepEqual(packModels.map((entry) => entry.id), ["Rifle", "Reused"]);
+    assert.equal(packModels[0].entry?.id ?? packModels[0].id, "Rifle");
+    assert.equal(packModels[0].item.id, "Rifle");
+    assert.deepEqual(packAvailableSlots(packModels[0].model), ["static", "world"]);
+    assert.deepEqual(packAvailableSlots(packModels[1].model), ["static"]);
+
+    const base = makeBase();
+    const baseModels = collectBaseModels(base);
+    assert.deepEqual(baseModels.map((entry) => entry.id), ["IgstrelMk2", "Igstrel"]);
+    assert.deepEqual(baseModels[0].slots, ["static", "world"]);
+    assert.equal(getBaseSlot(base.physicalItems.IgstrelMk2, "static").scale, 0.02);
+    assert.equal(getBaseSlot(base.physicalItems.IgstrelMk2, "world").attachment, undefined);
+    assert.deepEqual(baseAvailableSlots(base.physicalItems.IgstrelMk2), ["static", "world"]);
+
+    // Legacy-плоский model (target) тоже читается.
+    const legacy = { model: { target: "world", reuse: "Shotgun" } };
+    assert.equal(getBaseSlot(legacy, "world").reuse, "Shotgun");
+    assert.equal(getBaseSlot(legacy, "static"), null);
+    assert.deepEqual(baseAvailableSlots(legacy), ["world"]);
+});
+
+test("VM chooses a default source and selection, and exposes editable targets", () => {
+    const vm = createModelPreviewVM();
+    vm.setContext({
+        pack: makePack(),
+        base: makeBase(),
+        baseMeta: {
+            baseModelDefs: {
+                AssaultRifle: ["weapons/firearm/M16_Rifle", 0, 1.035, {}],
+                Handgun03: ["weapons/firearm/M9_Pistol", 0, 0.85, {}],
+            },
+        },
+    });
+    let state = vm.getState();
+    assert.equal(state.source, "pack");
+    assert.equal(state.selectionId, "Rifle");
+    assert.equal(state.mode, "weapon");
+    assert.equal(state.slot, "static");
+    assert.equal(state.request.kind, "pack-item");
+    assert.equal(state.request.source, "pack");
+    assert.equal(state.target.editable, true);
+
+    vm.setSelection("Reused");
+    state = vm.getState();
+    assert.equal(state.request.source, "pack");
+    assert.equal(state.target.editable, false);
+    assert.match(state.target.editDisabledReason, /reuse/);
+    assert.equal(state.slot, "static");
+
+    // Правка недоступна для reuse.
+    assert.equal(vm.setScale(0.5).ok, false);
+
+    vm.setSource("base");
+    state = vm.getState();
+    assert.equal(state.selectionId, "IgstrelMk2");
+    assert.equal(state.request.source, "base");
+    assert.equal(state.request.id, "IgstrelBase_IgstrelMk2");
+    assert.equal(state.request.kind, "base-slot");
+    assert.equal(state.slot, "static");
+    assert.equal(state.target.editable, true);
+
+    vm.setSlot("world");
+    state = vm.getState();
+    assert.equal(state.request.slot, "world");
+    assert.equal(state.request.source, "base");
+    vm.setSelection("Igstrel");
+    state = vm.getState();
+    assert.equal(state.request.source, "base");
+    vm.setSlot("static");
+    state = vm.getState();
+    assert.equal(state.request.source, "game");
+    assert.equal(state.request.id, "Handgun03");
+    // game-слот всё ещё редактируемый (это слот base-элемента, а не игра).
+    assert.equal(state.target.editable, true);
+    assert.equal(requestId(state), "Handgun03");
+
+    vm.setSource("game");
+    state = vm.getState();
+    assert.equal(state.request.source, "game");
+    assert.equal(state.target.editable, false);
+    assert.ok(state.options.some((entry) => entry.id === "AssaultRifle"));
+
+    // Пустой пак/база: остаётся game.
+    const emptyVm = createModelPreviewVM();
+    emptyVm.setContext({ pack: { items: [] }, base: { physicalItems: {} }, status: { game: { found: false, reason: "нет игры" } } });
+    assert.equal(emptyVm.getState().source, "game");
+    assert.equal(emptyVm.getState().selectionId, "AssaultRifle");
+    const diagnostics = emptyVm.getDiagnostics();
+    assert.match(diagnostics.join(" "), /нет игры/);
+});
+
+function requestId(state) {
+    return state.request?.id;
+}
+
+test("resolveRequest returns null when selection is missing or source has no options", () => {
+    const context = { pack: makePack(), base: makeBase() };
+    assert.equal(resolveRequest({ source: "pack", selectionId: "NoModel" }, context), null);
+    assert.equal(resolveRequest({ source: "base", selectionId: "Missing" }, context), null);
+    assert.equal(resolveRequest({ source: "game", selectionId: "AssaultRifle" }, context)?.id, "AssaultRifle");
+    assert.equal(resolveRequest(null, context), null);
+});
+
+test("resolveEffectiveModel overlays in-memory edits, merges base attachments and ignores game/reuse overrides", () => {
+    const pack = makePack();
+    const base = makeBase();
+    const context = { pack, base };
+    const serverModel = {
+        scale: 0.5,
+        attachments: {
+            muzzle: { offset: [0, 0.4, 0], rotate: [-90, 0, 180] },
+            scope: { offset: [0, 0.01, 0.07] },
+        },
+    };
+    // pack file: берём scale/attachment из in-memory модели (пустой attachment => {}).
+    let effective = resolveEffectiveModel({
+        state: { source: "pack", selectionId: "Rifle", slot: "static" },
+        context,
+        serverModel,
+    });
+    assert.equal(effective.editable, true);
+    assert.equal(effective.scale, 0.25);
+    assert.deepEqual(Object.keys(effective.attachments), ["muzzle"]);
+    assert.deepEqual(effective.attachments.muzzle.rotate, [-90, 0, 180]);
+
+    // pack reuse: только то, что вернул сервер.
+    effective = resolveEffectiveModel({
+        state: { source: "pack", selectionId: "Reused", slot: "static" },
+        context,
+        serverModel,
+    });
+    assert.equal(effective.editable, false);
+    assert.equal(effective.scale, 0.5);
+    assert.deepEqual(Object.keys(effective.attachments), ["muzzle", "scope"]);
+
+    // base slot: scale/attachment из слота + наследование остальных attachment'ов.
+    effective = resolveEffectiveModel({
+        state: { source: "base", selectionId: "IgstrelMk2", slot: "static" },
+        context,
+        serverModel,
+    });
+    assert.equal(effective.editable, true);
+    assert.equal(effective.scale, 0.02);
+    assert.deepEqual(effective.attachments.muzzle.offset, [0, 0.41, 0]);
+    // override для muzzle заменяет исходный; scope наследуется.
+    assert.ok(effective.attachments.scope);
+    assert.equal(effective.attachments.scope.offset[0], 0);
+
+    // base slot без override: исходные scale/attachment сервера.
+    effective = resolveEffectiveModel({
+        state: { source: "base", selectionId: "IgstrelMk2", slot: "world" },
+        context,
+        serverModel,
+    });
+    assert.equal(effective.scale, 0.5);
+    assert.ok(effective.attachments.muzzle);
+
+    // game: только сервер.
+    effective = resolveEffectiveModel({
+        state: { source: "game", selectionId: "AssaultRifle", slot: "static" },
+        context,
+        serverModel,
+    });
+    assert.equal(effective.editable, false);
+    assert.equal(effective.scale, 0.5);
+});
+
+test("computePreviewTransforms: weapon static/world, both with character, markers and warnings", () => {
+    const attachments = {
+        muzzle: { offset: [0, 0.4, 0.02], rotate: [-90, 0, -180] },
+        world: { offset: [0.02, 0.13, 0], rotate: [180, 0, 180] },
+    };
+    const charBone = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0.1, 0.2, 0.3, 1];
+    const characterData = {
+        bones: {
+            Bip01_Prop1: {
+                name: "Bip01_Prop1",
+                attachment: { offset: [-0.0032, 0, 0], rotate: [0, 0, 0], bone: "Bip01_Prop1" },
+                attachmentFound: true,
+                boneWorld: charBone,
+                matrix: mulMat4(attachmentMatrixRow({ offset: [-0.0032, 0, 0] }), charBone),
+            },
+            Bip01_Prop2: {
+                name: "Bip01_Prop2",
+                attachment: { offset: [0, 0, 0], rotate: [0, 0, 0], bone: "Bip01_Prop2" },
+                attachmentFound: true,
+                boneWorld: charBone,
+                matrix: charBone,
+            },
+        },
+    };
+
+    const weaponOnly = computePreviewTransforms({ mode: "weapon", slot: "static", weaponScale: 0.5, attachments });
+    assert.deepEqual(weaponOnly.weaponMatrix, [0.5, 0, 0, 0, 0, 0.5, 0, 0, 0, 0, 0.5, 0, 0, 0, 0, 1]);
+    assert.equal(weaponOnly.characterMatrix, null);
+    assert.equal(weaponOnly.markers.length, 2);
+    const muzzleMarker = weaponOnly.markers.find((entry) => entry.name === "muzzle");
+    assert.deepEqual(muzzleMarker.position, transformPoint(mulMat4(scalingMatrixLocal(0.5), attachmentMatrixRow(attachments.muzzle)), 0, 0, 0));
+
+    const worldOnly = computePreviewTransforms({ mode: "weapon", slot: "world", weaponScale: 2, attachments });
+    const expectedWorld = mulMat4(scalingMatrixLocal(2), attachmentMatrixRow(attachments.world));
+    assert.deepEqual(worldOnly.weaponMatrix, expectedWorld);
+
+    const charOnly = computePreviewTransforms({ mode: "character", characterScale: 1.5, characterData });
+    assert.equal(charOnly.weaponMatrix, null);
+    assert.deepEqual(charOnly.characterMatrix, [
+        1.5, 0, 0, 0,
+        0, 1.5, 0, 0,
+        0, 0, 1.5, 0,
+        0, 0, 0, 1,
+    ]);
+    assert.deepEqual(charOnly.warnings, []);
+
+    // both: у оружия есть Bip01_Prop1 (без явного offset) — цепочка S * weaponAtt * charAtt * bone * S(char).
+    const bothAttachments = { ...attachments, Bip01_Prop1: { offset: [0, 0.05, 0], rotate: [90, 0, 0] } };
+    const both = computePreviewTransforms({
+        mode: "both",
+        slot: "static",
+        bone: "Bip01_Prop1",
+        characterScale: 1.5,
+        weaponScale: 0.01,
+        attachments: bothAttachments,
+        characterData,
+    });
+    const expectedChain = composeAttachmentChain({
+        weaponScale: 0.01,
+        weaponAttachment: bothAttachments.Bip01_Prop1,
+        characterAttachment: characterData.bones.Bip01_Prop1.attachment,
+        bone: charBone,
+        characterScale: 1.5,
+    });
+    assert.deepEqual(both.weaponMatrix, expectedChain);
+    assert.equal(both.attachmentName, "Bip01_Prop1");
+    assert.equal(both.attachmentFound, true);
+    assert.deepEqual(both.warnings, []);
+
+    // both без attachment оружия: identity weaponAttachment + предупреждение.
+    const noWeaponAtt = computePreviewTransforms({
+        mode: "both",
+        slot: "static",
+        bone: "Bip01_Prop2",
+        characterScale: 1.5,
+        weaponScale: 1.035,
+        attachments: { muzzle: { offset: [0, 0.4, 0] } },
+        characterData,
+    });
+    const expectedNoAtt = composeAttachmentChain({
+        weaponScale: 1.035,
+        weaponAttachment: null,
+        characterAttachment: characterData.bones.Bip01_Prop2.attachment,
+        bone: charBone,
+        characterScale: 1.5,
+    });
+    assert.deepEqual(noWeaponAtt.weaponMatrix, expectedNoAtt);
+    assert.match(noWeaponAtt.warnings.join(" "), /нет attachment Bip01_Prop2/);
+
+    // Нет attachment world — identity + предупреждение.
+    const noWorld = computePreviewTransforms({ mode: "weapon", slot: "world", weaponScale: 1, attachments: {} });
+    assert.deepEqual(noWorld.weaponMatrix, identity4());
+    assert.match(noWorld.warnings.join(" "), /attachment world/);
+});
+
+function scalingMatrixLocal(value) {
+    return [value, 0, 0, 0, 0, value, 0, 0, 0, 0, value, 0, 0, 0, 0, 1];
+}
+
+test("attachment helpers choose bone/markers and diagnostics include game/model warnings", () => {
+    assert.equal(pickDefaultBone({ Bip01_Prop2: { offset: [0, 0, 0] } }), "Bip01_Prop2");
+    assert.equal(pickDefaultBone({ Bip01_Prop1: {}, Bip01_Prop2: {} }, "Bip01_Prop2"), "Bip01_Prop2");
+    assert.equal(pickDefaultBone({ muzzle: {} }), "Bip01_Prop1");
+    assert.deepEqual(markerAttachmentNames({ muzzle: {}, scope: {}, world: {}, something: {} }), ["muzzle", "scope", "world"]);
+
+    const warnings = diagnosticsFor({
+        state: { source: "game", mode: "both", slot: "static", bone: "Bip01_Prop1" },
+        context: { status: { game: { found: false, reason: "PZ не найден" } } },
+        request: { kind: "game-model", source: "game", editable: false },
+        effective: { attachments: {} },
+        serverModel: { ok: true, warnings: ["w1"], texture: null },
+        characterData: { warnings: ["c1"] },
+        transforms: { attachmentName: "Bip01_Prop1", warnings: ["t1"] },
+    });
+    assert.ok(warnings.some((entry) => entry.includes("PZ не найден")));
+    assert.ok(warnings.includes("w1"));
+    assert.ok(warnings.includes("c1"));
+    assert.ok(warnings.includes("t1"));
+    assert.ok(warnings.some((entry) => entry.includes("нет текстуры")));
+    assert.ok(warnings.some((entry) => entry.includes("нет attachment Bip01_Prop1")));
+    assert.equal(new Set(warnings).size, warnings.length);
+});
+
+test("VM live editing goes through model-editor VM, seeds base attachments and reports changes", () => {
+    const pack = makePack();
+    const base = makeBase();
+    const edits = [];
+    const vm = createModelPreviewVM({
+        onModelEdit: (edit) => {
+            edits.push(edit);
+            // Интеграция в app.js записывает отредактированную модель в сессию.
+            const replaceInPlace = (target) => {
+                if (!target) return;
+                for (const key of Object.keys(target)) delete target[key];
+                Object.assign(target, JSON.parse(JSON.stringify(edit.model)));
+            };
+            if (edit.target.kind === "pack-item") {
+                const item = pack.items.find((entry) => entry.id === edit.target.key);
+                if (item) replaceInPlace(item.model);
+            } else if (edit.target.kind === "base-slot") {
+                const entry = base.physicalItems[edit.target.key];
+                if (entry?.model) replaceInPlace(entry.model[edit.target.slot]);
+            }
+        },
+    });
+    vm.setContext({
+        pack,
+        base,
+        baseMeta: {
+            baseModelDefs: {
+                AssaultRifle: ["weapons/firearm/M16_Rifle", 0, 1.035, {}],
+                Handgun03: ["weapons/firearm/M9_Pistol", 0, 0.85, {}],
+            },
+        },
+    });
+
+    // pack file scale
+    assert.equal(vm.setScale(0.5).ok, true);
+    assert.equal(pack.items[0].model.scale, 0.5);
+    assert.equal(edits.at(-1).target.kind, "pack-item");
+    assert.equal(edits.at(-1).change, "scale");
+    assert.equal(edits.at(-1).target.key, "Rifle");
+    assert.equal(edits.at(-1).model.scale, 0.5);
+
+    // attachment vectors: меняются только offset, rotate сохраняется, пустые поля не появляются.
+    const result = vm.setAttachmentVectors("muzzle", { offset: [0, 0.45, 0] });
+    assert.equal(result.ok, true);
+    assert.deepEqual(pack.items[0].model.attachment.muzzle.offset, [0, 0.45, 0]);
+    assert.deepEqual(pack.items[0].model.attachment.muzzle.rotate, [-90, 0, 180]);
+    assert.equal(edits.at(-1).change, "attachment");
+
+    // JSON: валидный меняет модель, невалидный не затирает.
+    const parsed = vm.setRawJson('{"muzzle":{"offset":[0,0.5,0]},"scope":{"offset":[0,0.01,0.05]}}');
+    assert.equal(parsed.ok, true);
+    assert.deepEqual(pack.items[0].model.attachment.scope.offset, [0, 0.01, 0.05]);
+    const beforeInvalid = JSON.stringify(pack.items[0].model.attachment);
+    const invalid = vm.setRawJson("{broken");
+    assert.equal(invalid.ok, false);
+    assert.equal(JSON.stringify(pack.items[0].model.attachment), beforeInvalid);
+
+    // base slot world: в слоте ещё нет override muzzle, поэтому seedSpec копирует
+    // исходные поля (rotate/scale/bone) перед изменением offset.
+    vm.setSource("base");
+    vm.setSelection("IgstrelMk2");
+    vm.setSlot("world");
+    const seeded = vm.setAttachmentVectors(
+        "muzzle",
+        { offset: [0, 0.42, 0] },
+        { offset: [0, 0.3998, 0.0386], rotate: [-90.35, 1.93, -180], bone: "muzzle" },
+    );
+    assert.equal(seeded.ok, true);
+    const slot = base.physicalItems.IgstrelMk2.model.world;
+    assert.deepEqual(slot.attachment.muzzle.offset, [0, 0.42, 0]);
+    assert.deepEqual(slot.attachment.muzzle.rotate, [-90.35, 1.93, -180]);
+    assert.equal(slot.attachment.muzzle.bone, "muzzle");
+    assert.equal(edits.at(-1).target.kind, "base-slot");
+    assert.equal(edits.at(-1).target.key, "IgstrelMk2");
+    assert.equal(edits.at(-1).target.slot, "world");
+
+    // base scale (world slot)
+    assert.equal(vm.setScale(0.03).ok, true);
+    assert.equal(slot.scale, 0.03);
+    assert.equal(slot.reuse, "IgstrelBase_IgstrelMk2");
+    // Статический слот не затронут.
+    assert.equal(base.physicalItems.IgstrelMk2.model.static.scale, 0.02);
+
+    // static-слот: существующий override не затирается, а дополняется.
+    vm.setSlot("static");
+    const staticEdit = vm.setAttachmentVectors("muzzle", { offset: [0, 0.43, 0] }, {
+        offset: [0, 0.3998, 0.0386],
+        rotate: [-90.35, 1.93, -180],
+    });
+    assert.equal(staticEdit.ok, true);
+    assert.deepEqual(base.physicalItems.IgstrelMk2.model.static.attachment.muzzle.offset, [0, 0.43, 0]);
+    assert.equal(base.physicalItems.IgstrelMk2.model.static.attachment.muzzle.rotate, undefined);
+
+    // game source: редактирование запрещено, onChange не вызывается с ошибкой.
+    vm.setSource("game");
+    const gameEdit = vm.setScale(2);
+    assert.equal(gameEdit.ok, false);
+    assert.match(gameEdit.error, /только для просмотра/);
+});
+
+test("VM flags, mode/sex/pose/bone/characterScale update state and emit onChange", () => {
+    let changes = 0;
+    const vm = createModelPreviewVM({ onChange: () => { changes += 1; } });
+    vm.setContext({ pack: makePack() });
+    const initial = changes;
+    vm.setMode("both");
+    vm.setSex("F");
+    vm.setPose("Bob_IdleAimHandgun");
+    vm.setBone("Bip01_Prop2");
+    vm.setCharacterScale(2);
+    vm.setFlag("wireframe", true);
+    vm.setFlag("unknown", true);
+    vm.setActiveAttachment("muzzle");
+    const state = vm.getState();
+    assert.equal(state.mode, "both");
+    assert.equal(state.sex, "F");
+    assert.equal(state.pose, "Bob_IdleAimHandgun");
+    assert.equal(state.bone, "Bip01_Prop2");
+    assert.equal(state.characterScale, 2);
+    assert.equal(state.flags.wireframe, true);
+    assert.equal("unknown" in state.flags, false);
+    assert.equal(state.activeAttachment, "muzzle");
+    assert.ok(changes >= initial + 7);
+
+    // Неверные значения игнорируются.
+    vm.setSex("X");
+    vm.setMode("nope");
+    vm.setBone("Bip01_Head");
+    vm.setCharacterScale(-1);
+    const same = vm.getState();
+    assert.equal(same.sex, "F");
+    assert.equal(same.mode, "both");
+    assert.equal(same.bone, "Bip01_Prop2");
+    assert.equal(same.characterScale, 2);
+
+    // Выбор активного attachment не падает, если имени нет в модели.
+    vm.chooseActiveAttachment({ attachments: { muzzle: {}, scope: {} } });
+    assert.ok(["muzzle", "scope"].includes(vm.getState().activeAttachment));
+});
+
+test("VM effective model and diagnostics use serverModel/characterData", () => {
+    const vm = createModelPreviewVM();
+    vm.setContext({ pack: makePack(), status: { game: { found: true } } });
+    const serverModel = {
+        ok: true,
+        scale: 1,
+        attachments: { muzzle: { offset: [0, 0.4, 0] } },
+        texture: { url: "/api/model3d/texture?source=pack&path=textures%2Fa.png" },
+        warnings: [],
+    };
+    const effective = vm.getEffectiveModel(serverModel);
+    assert.equal(effective.scale, 0.25);
+    assert.ok(effective.attachments.muzzle);
+
+    const transforms = vm.getTransforms({ serverModel, characterData: null });
+    assert.equal(transforms.transforms.weaponMatrix[0], 0.25);
+    assert.ok(transforms.transforms.markers.some((entry) => entry.name === "muzzle"));
+
+    const char = {
+        bones: {
+            Bip01_Prop1: {
+                attachment: { offset: [-0.0032, 0, 0] },
+                attachmentFound: true,
+                boneWorld: identity4(),
+            },
+            Bip01_Prop2: { attachment: { offset: [0, 0, 0] }, attachmentFound: true, boneWorld: identity4() },
+        },
+        warnings: [],
+    };
+    vm.setMode("both");
+    vm.setBone("Bip01_Prop1");
+    const both = vm.getTransforms({ serverModel, characterData: char });
+    assert.equal(both.effective.editable, true);
+    const bothDiagnostics = vm.getDiagnostics({ serverModel, characterData: char });
+    // у pack-модели нет Bip01_Prop1 => предупреждение
+    assert.ok(bothDiagnostics.some((entry) => entry.includes("Bip01_Prop1")));
+    assert.ok(both.transforms.markers.some((entry) => entry.name === "muzzle"));
+});
