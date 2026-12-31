@@ -478,6 +478,40 @@ export function validateBaseState(state, pending = {}) {
         item._modelSpec = modelResult.spec;
     }
 
+    // Aimed firearms must have a `muzzle` attachment on their held model:
+    // IsoGameCharacter.isRangedWeaponReady() returns false when the model in
+    // the primary hand has no muzzle attachment, so CombatManager.pressedAttack
+    // never reaches the attack/shot code and the weapon silently stops firing.
+    for (const [key, item] of Object.entries(physical)) {
+        if (!item || item.kind !== "weapon") continue;
+        const block = item.scriptName ? scriptParsed.items.get(item.scriptName) : null;
+        if (!block) continue;
+        const script = item.script ?? {};
+        if (script.IsAimedFirearm !== true) continue;
+        const spec = item._modelSpec;
+        const staticSlot = spec?.static ?? null;
+        // No held model override: the item keeps its script/StaticModel model.
+        // Resolve that name (script StaticModel) so an existing model without
+        // `muzzle` is still reported; no model at all (vanilla sprites) is fine.
+        const heldBlockName = staticSlot
+            ? staticSlot.name
+            : (block.entries.get("StaticModel")?.value.value ?? block.entries.get("WeaponSprite")?.value.value ?? null);
+        if (!heldBlockName) continue;
+        const heldModel = staticSlot
+            ? heldModelForSlot(staticSlot, scriptPlan, state)
+            : heldModelForName(String(heldBlockName), scriptPlan, state);
+        if (heldModel === null) continue; // block is not resolvable; other rules already report it
+        if (!heldModel.attachments || !Object.hasOwn(heldModel.attachments, "muzzle")) {
+            // The held model's block may be the same one used on the ground
+            // (world) — the muzzle is only needed for the in-hand view, but the
+            // block is shared by name, so the warning is about the held slot.
+            // Adding `attachment muzzle` to the block fixes both.
+            add("warning", "firearm_muzzle_missing", `items.${key}.model.static`,
+                "У оружия с IsAimedFirearm=true модель в руках должна иметь attachment muzzle — иначе игра считает оружие не готовым к выстрелу и оно не стреляет (isRangedWeaponReady). "
+                + `Добавьте muzzle в блок «${heldModel.name ?? "модели"}» (offset/rotate по кончику ствола, rotate = -90 0 0 для пистолетов и -90 0 -180 для винтовок).`);
+        }
+    }
+
     /* ------------------------------ script fields ------------------------------ */
     for (const [key, item] of Object.entries(physical)) {
         const block = item?.scriptName ? scriptParsed.items.get(item.scriptName) : null;
@@ -1320,6 +1354,55 @@ function weaponSpriteForModelPlan(state, plan) {
 
 function isDirectModelSpec(slotSpec) {
     return Boolean(slotSpec) && slotSpec.source !== "file" && !slotSpec.model;
+}
+
+/**
+ * Effective model block (name + mesh/texture/scale/attachments) of an item's
+ * slot, or null when the block cannot be resolved. Used to inspect attachment
+ * requirements (e.g. `muzzle` on aimed firearms) before saving.
+ */
+function heldModelForSlot(slotSpec, scriptPlan, state) {
+    if (!slotSpec) return null;
+    if (slotSpec.source === "file") {
+        return {
+            name: slotSpec.name ?? modelNameForItem(slotSpec.name),
+            mesh: null,
+            attachments: slotSpec.attachment ?? {},
+        };
+    }
+    if (slotSpec.model) {
+        return {
+            name: slotSpec.name ?? null,
+            mesh: slotSpec.model.mesh ?? null,
+            attachments: slotSpec.model.attachments ?? {},
+        };
+    }
+    return heldModelForName(slotSpec.name, scriptPlan, state);
+}
+
+/**
+ * Effective model block by name: planned block first, then the saved base
+ * model script, then base-game model definitions. `module.Model` references
+ * fall back to the bare block name.
+ */
+function heldModelForName(blockName, scriptPlan, state) {
+    if (!blockName) return null;
+    const candidates = [blockName];
+    const dot = blockName.lastIndexOf(".");
+    if (dot > 0) candidates.push(blockName.slice(dot + 1));
+    for (const name of candidates) {
+        const planned = (scriptPlan?.blocks ?? []).find((entry) => entry.name === name);
+        if (planned) return { name, mesh: planned.mesh ?? null, attachments: planned.attachments ?? {} };
+        const existing = (state.data?.modelScript ?? []).find((entry) => entry.name === name);
+        if (existing) {
+            return { name, mesh: existing.mesh ?? null, attachments: existing.attachments ?? {} };
+        }
+        if (Object.hasOwn(BASE_GAME_MODEL_DEFS, name)) {
+            const def = gameDefFromTuple(BASE_GAME_MODEL_DEFS[name]);
+            return { name, mesh: def.mesh ?? null, attachments: def.attachments ?? {} };
+        }
+    }
+    return null;
 }
 
 function escapeRegExp(value) {

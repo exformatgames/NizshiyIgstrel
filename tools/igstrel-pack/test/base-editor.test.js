@@ -539,6 +539,47 @@ function modelBlock(script, modelName) {
     return match[1];
 }
 
+test("aimed firearms without a muzzle attachment on the held model warn before save", (t) => {
+    const { root } = copyBase(t);
+    const state = loadBaseState(root);
+    // Held model reuses a model block that has no `muzzle` attachment.
+    state.physicalItems.Igstrel.model = { target: "both", reuse: "Pocketwatch" };
+    state.physicalItems.IgstrelMk2.model = { target: "both", reuse: "Pocketwatch" };
+    let issues = validateBaseState(state, normalizePending({}));
+    const muzzleWarnings = issues.filter((issue) => issue.code === "firearm_muzzle_missing");
+    assert.deepEqual(muzzleWarnings.map((issue) => issue.path).sort(), [
+        "items.Igstrel.model.static",
+        "items.IgstrelMk2.model.static",
+    ]);
+    assert.equal(muzzleWarnings.every((issue) => issue.severity === "warning"), true);
+    // Adding `muzzle` to the reused model block (override) silences the warning.
+    state.physicalItems.Igstrel.model = {
+        target: "both",
+        reuse: "Pocketwatch",
+        attachment: { muzzle: { offset: [0, 0.45, 0], rotate: [-90, 0, -180] } },
+    };
+    state.physicalItems.IgstrelMk2.model = {
+        target: "both",
+        reuse: "Pocketwatch",
+        attachment: { muzzle: { offset: [0, 0.45, 0], rotate: [-90, 0, -180] } },
+    };
+    issues = validateBaseState(state, normalizePending({}));
+    assert.equal(issues.some((issue) => issue.code === "firearm_muzzle_missing"), false);
+    // A base-game aimed firearm with a muzzle attachment never warns.
+    state.physicalItems.Igstrel.model = { target: "both", reuse: "AssaultRifle" };
+    state.physicalItems.IgstrelMk2.model = { target: "both", reuse: "AssaultRifle" };
+    issues = validateBaseState(state, normalizePending({}));
+    assert.equal(issues.some((issue) => issue.code === "firearm_muzzle_missing"), false);
+    // Non-aimed weapons (melee) are not checked.
+    state.physicalItems.Igstrel.model = { target: "both", reuse: "Pocketwatch" };
+    state.physicalItems.IgstrelMk2.model = { target: "both", reuse: "Pocketwatch" };
+    state.physicalItems.IgstrelMk2.script.IsAimedFirearm = false;
+    issues = validateBaseState(state, normalizePending({}));
+    assert.deepEqual(issues.filter((issue) => issue.code === "firearm_muzzle_missing").map((issue) => issue.path), [
+        "items.Igstrel.model.static",
+    ]);
+});
+
 test("adding and renaming a 3D model of a weapon synchronizes WeaponSprite", (t) => {
     const { root } = copyBase(t);
     const state = loadBaseState(root);

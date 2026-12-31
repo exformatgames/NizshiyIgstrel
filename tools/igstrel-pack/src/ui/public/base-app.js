@@ -1363,6 +1363,16 @@ export function createBaseTab({ state, baseSession, $, api, attachTranslationPai
                     { name: "Bip01_Prop2", label: "attachment Bip01_Prop2 (вторая рука)" },
                 ]
                 : [{ name: "world", label: "attachment world (земля / поверхность)" }];
+            // Aimed firearms need `attachment muzzle` on the held model: without it
+            // IsoGameCharacter.isRangedWeaponReady() returns false and the weapon
+            // stops firing. The muzzle point is not a grip, so it is edited as
+            // offset/rotate here and stored in the same attachment map.
+            if (isHeld && entry.kind === "weapon" && entry.script?.IsAimedFirearm === true) {
+                attachmentDefs.push({
+                    name: "muzzle",
+                    label: "attachment muzzle (срез ствола — обязателен для стрельбы)",
+                });
+            }
             for (const def of attachmentDefs) {
                 def.offsetInputs = [0, 1, 2].map(() => numberInput(undefined, { step: 0.01 }));
                 def.rotateInputs = [0, 1, 2].map(() => numberInput(undefined, { step: 0.01 }));
