@@ -14,7 +14,7 @@
 - `MeshMaterialList { nMaterials; nFaceIndexes; faceIndexes...; Material <имя> { ... } ... }` — ссылки на материалы по индексу; `TextureFilename { "file.png"; }` лежит внутри `Material`.
    - У `M16_Rifle.x`: материал `Mat_M16_Rifle` → `"M16_Rifle.png"`. Файл текстуры в игре лежит в `PZ/textures/weapons/firearm/M16_Rifle.png`, то есть путь текстуры ищется не рядом с `.x`, а по дереву `media/textures`.
 - `Frame <имя> { FrameTransformMatrix { 16 float;; } ...вложенные Frame/Mesh... }`. Матрица — **row-major**, вектор-строка, трансляция в 4-й строке (`m[12..14]`): `v' = v * M`. Это подтверждено на `Dummy01` (`PZ/models_X/Skinned/MaleBody.x`): матрица `1,0,0,0, 0,0,-1,0, 0,1,0,0, 0,0,0,1` — поворот −90° вокруг X.
-- `SkinWeights { "Bone"; n; индексы вершин; веса; matrixOffset (16 float);; }`. `matrixOffset` — обратная bind-матрица кости (перевод из пространства меша в пространство кости). В `MaleBody.x` 617 вершин и десятки `SkinWeights`; кости `Bip01_Prop1`/`Bip01_Prop2` — дочерние у `Bip01` (не у кистей).
+- `SkinWeights { "Bone"; n; индексы вершин; веса; matrixOffset (16 float);; }`. `matrixOffset` — обратная bind-матрица кости (перевод из пространства меша в пространство кости). В `MaleBody.x` 617 вершин, 916 треугольников и 28 блоков `SkinWeights`; они лежат **внутри блока `Mesh`** (после `MeshTextureCoords`, рядом с `XSkinMeshHeader`). Кости `Bip01_Prop1`/`Bip01_Prop2` — дочерние у `Bip01` (не у кистей).
 - Анимации (`PZ/anims_X/Bob/*.x`): `AnimTicksPerSecond { ... }`, затем `AnimationSet <Имя> { Animation { { FrameName } AnimationKey R/S/T { type; nKeys; time;n;values...; ... } } ... }`.
    - `R` — 4 float кватерниона **`(w, x, y, z)`**; проверено на `Bip01` в `Bob_IdleAimRifle.x`: матрица из кватерниона `(-0.301121, 0.405545, 0.582970, 0.636401)` совпадает с `FrameTransformMatrix` этого кадра (с точностью округления 6 знаков) при row-vector формуле
      `R = [[1-2(y²+z²), 2(xy+wz), 2(xz-wy)], [2(xy-wz), 1-2(x²+z²), 2(yz+wx)], [2(xz+wy), 2(yz-wx), 1-2(x²+y²)]]`.
@@ -62,7 +62,7 @@ weaponWorld = S(weaponScale) * T(weaponOffset) * R(weaponRotate) * charAttach * 
 ## 5. Что подтверждено на этапе 0
 
 - [x] 0.1 — three.js r170 (ESM, MIT) вендорен в `tools/igstrel-pack/src/ui/public/vendor/`.
-- [ ] 0.3 — парсер `.x` (Frame/Mesh/Normals/UV/Material/SkinWeights/AnimationSet first frame) + тесты.
+- [x] 0.3 — парсер `.x` (`tools/igstrel-pack/src/preview/x-model.js`: Frame/Mesh/Normals/UV/Material/SkinWeights/AnimationSet first frame, `expandXMesh` для three.js) + тесты `test/x-model.test.js` (синтетика + интеграция на `M16_Rifle.x`/`MaleBody.x`/`Bob_IdleAimRifle.x`, если игра найдена).
 - [ ] 0.4 — парсер бинарного FBX 7.4 + тест на `igstrel_base_rifle.fbx`.
 - [ ] 0.5 — модуль матриц/привязки, тесты осей Эйлера, `Prop1/Prop2`, `scale 1.5`.
 - [ ] 0.6 — прототип сцены с `M16_Rifle.x` и `igstrel_base_rifle.fbx`, визуальная проверка нормалей/UV.
