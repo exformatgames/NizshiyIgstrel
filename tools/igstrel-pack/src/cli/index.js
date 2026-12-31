@@ -19,13 +19,14 @@ const USAGE = [
     "  compile <pack.json> [--out <dir>] [--dry-run] [--base <dir>] [--json]",
     "                                                           собрать мод-пак",
     "  list-types [--json]                                     доступные типы деталей",
-    "  ui <pack.json> [--out <dir>] [--port <номер>] [--projects-dir <dir>] [--base <dir>]",
+    "  ui <pack.json> [--out <dir>] [--port <номер>] [--projects-dir <dir>] [--base <dir>] [--game <dir>]",
     "                                                           локальный веб-редактор пака",
     "",
     "Для compile --out задаёт корень мода (папку с 42.23/ и common/).",
     "Без --out папка ищется как Contents/mods/<PackId> вверх от pack.json.",
     "--dry-run показывает добавленные/изменённые/удалённые файлы и ничего не пишет.",
     "--base <dir> дополнительно сверяет коллизии с реальными файлами базы.",
+    "--game <dir> задаёт каталог Project Zomboid/media для 3D-просмотра.",
     "ui слушает только 127.0.0.1 и открывается по адресу из вывода.",
 ].join("\n");
 
@@ -36,6 +37,7 @@ const OPTION_DEFINITIONS = {
     "dry-run": { type: "boolean" },
     port: { type: "string" },
     "projects-dir": { type: "string" },
+    game: { type: "string" },
     help: { type: "boolean", short: "h" },
 };
 
@@ -304,6 +306,7 @@ function commandUi(positionals, values) {
             port,
             projectsDir: values["projects-dir"] ?? null,
             baseDir: values.base ?? null,
+            gameDir: values.game ?? null,
         }).catch((cause) => {
             process.stderr.write(`Ошибка UI: ${cause.message}\n`);
             process.exitCode = 1;

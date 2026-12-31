@@ -38,6 +38,7 @@ import { isBinaryFbx, referencedTextureNames } from "../core/model-assets.js";
 import { inspectPng } from "../icons/png.js";
 import { createTranslator } from "./translate.js";
 import { createBaseHandlers } from "./base-handlers.js";
+import { createPreviewHandlers } from "./preview-handlers.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const publicDir = path.join(here, "public");
@@ -469,6 +470,9 @@ export function createUiServer(options = {}) {
         baseDir: options.baseDir ? path.resolve(options.baseDir) : null,
         repoRoot,
     });
+    const previewHandlers = createPreviewHandlers({
+        gameDir: options.gameDir ?? null,
+    });
 
     function activeFile() {
         return packFile;
@@ -671,6 +675,10 @@ export function createUiServer(options = {}) {
             const pathname = url.pathname;
 
             if (await baseHandlers.handle(req, res, url, pathname)) {
+                return;
+            }
+
+            if (previewHandlers.handle(req, res, url, pathname)) {
                 return;
             }
 
@@ -1201,7 +1209,7 @@ export function createUiServer(options = {}) {
     return server;
 }
 
-export function runUi({ packFile, outDir = null, port = 4731, host = "127.0.0.1", projectsDir = null, baseDir = null } = {}) {
+export function runUi({ packFile, outDir = null, port = 4731, host = "127.0.0.1", projectsDir = null, baseDir = null, gameDir = null } = {}) {
     if (!packFile) {
         throw new Error("Не указан путь к pack.json.");
     }
@@ -1209,7 +1217,7 @@ export function runUi({ packFile, outDir = null, port = 4731, host = "127.0.0.1"
     if (!fs.existsSync(absolute)) {
         throw new Error(`Файл pack.json не найден: ${absolute}`);
     }
-    const server = createUiServer({ packFile: absolute, outDir, projectsDir, baseDir });
+    const server = createUiServer({ packFile: absolute, outDir, projectsDir, baseDir, gameDir });
     return new Promise((resolve, reject) => {
         server.once("error", reject);
         server.listen(port, host, () => {
