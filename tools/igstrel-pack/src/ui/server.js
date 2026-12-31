@@ -472,6 +472,9 @@ export function createUiServer(options = {}) {
     });
     const previewHandlers = createPreviewHandlers({
         gameDir: options.gameDir ?? null,
+        baseDir: options.baseDir ? path.resolve(options.baseDir) : null,
+        repoRoot,
+        getPackDir: () => packDir(),
     });
 
     function activeFile() {
