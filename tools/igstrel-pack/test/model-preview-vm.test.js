@@ -1109,4 +1109,29 @@ test("VM filters back locations by weapon script AttachmentType (base pistol vs 
     selection = vm.getBackSelection(characterData);
     assert.equal(selection.attachmentType, "Rifle");
     assert.deepEqual(selection.locations.map((entry) => entry.id), ["rifle_back"]);
+
+    // В режиме спины выбирается attachment локации, даже если у модели его ещё
+    // нет: правка offset/rotate создаёт его (UI показывает «<локация> (создать)»).
+    // В режиме спины выбирается attachment локации, даже если у модели его ещё
+    // нет: правка offset/rotate создаёт его (UI показывает «<локация> (создать)»).
+    let lastEdit = null;
+    const editVm = createModelPreviewVM({ onModelEdit: (edit) => { lastEdit = edit; } });
+    editVm.setContext({ pack: makePack(), status: { game: { found: true } } });
+    editVm.setSource("pack");
+    editVm.setSelection("Rifle");
+    editVm.setMode("back");
+    editVm.setBackLocation("rifle_back");
+    editVm.setBackWithBag(false);
+    editVm.chooseActiveAttachment({ attachments: { muzzle: { offset: [0, 0.4, 0] } } });
+    assert.equal(editVm.getState().activeAttachment, "rifle_back");
+    const created = editVm.setAttachmentVectors("rifle_back", { offset: [0.1, 0, 0] });
+    assert.equal(created.ok, true);
+    assert.ok(lastEdit);
+    assert.deepEqual(lastEdit.model.attachment.rifle_back.offset, [0.1, 0, 0]);
+    // Смена сумки сбрасывает активный attachment — выберется новый (с локацией _bag).
+    editVm.setBackWithBag(true);
+    assert.equal(editVm.getState().activeAttachment, null);
+    // Смена сумки сбрасывает активный attachment — выберется новый (с локацией _bag).
+    vm.setBackWithBag(true);
+    assert.equal(vm.getState().activeAttachment, null);
 });

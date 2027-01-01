@@ -611,10 +611,15 @@ export function mountModelPreview(host, vm, { api, onEdited = null } = {}) {
         }
         const effective = vm.getEffectiveModel(modelData);
         const names = vm.getAttachmentNames(modelData);
-        const active = state.activeAttachment && names.includes(state.activeAttachment)
+        const isBackMode = state.mode === "back";
+        // В режиме «Оружие на спине» активным может быть attachment локации,
+        // которого у модели ещё нет: тогда изменение offset/rotate создаст его.
+        const active = state.activeAttachment && (names.includes(state.activeAttachment) || isBackMode)
             ? state.activeAttachment
             : names[0] ?? null;
-        const panelKey = `${target.kind}:${target.key}:${target.slot ?? ""}:${active ?? ""}:${names.join(",")}`;
+        const activeMissing = Boolean(active) && !names.includes(active);
+        const optionNames = activeMissing ? [...names, active] : names;
+        const panelKey = `${target.kind}:${target.key}:${target.slot ?? ""}:${active ?? ""}:${optionNames.join(",")}`;
         const needsRebuild = panelKey !== lastEditPanelKey || !editControls;
 
         if (needsRebuild) {
@@ -669,10 +674,13 @@ export function mountModelPreview(host, vm, { api, onEdited = null } = {}) {
             editMount.append(scaleWrap);
 
             const attSelect = el("select", { attrs: { "aria-label": "Attachment" } });
-            if (names.length === 0) attSelect.append(option("", "— нет attachment'ов —"));
-            for (const name of names) attSelect.append(option(name, name));
+            if (optionNames.length === 0) attSelect.append(option("", "— нет attachment'ов —"));
+            for (const name of optionNames) {
+                const missing = name === active && activeMissing;
+                attSelect.append(option(name, missing ? `${name} (создать)` : name));
+            }
             if (active) attSelect.value = active;
-            attSelect.disabled = names.length === 0;
+            attSelect.disabled = optionNames.length === 0;
             attSelect.addEventListener("change", () => {
                 setEditError("");
                 vm.setActiveAttachment(attSelect.value);
@@ -680,6 +688,33 @@ export function mountModelPreview(host, vm, { api, onEdited = null } = {}) {
             });
             editControls.attachmentSelect = attSelect;
             editMount.append(field("Attachment для правки", attSelect));
+
+            if (activeMissing && active) {
+                const createWrap = el("div", { className: "model-preview-edit-group" });
+                const createBtn = el("button", {
+                    type: "button",
+                    text: `Создать attachment «${active}»`,
+                    title: "Добавить attachment с нулевыми offset/rotate — дальше двигайте ползунками",
+                });
+                createBtn.addEventListener("click", () => {
+                    setEditError("");
+                    const result = vm.setAttachmentVectors(active, { offset: [0, 0, 0], rotate: [0, 0, 0] }, null);
+                    if (result?.ok === false) setEditError(result.error ?? "Не удалось создать attachment.");
+                    else {
+                        onEdited?.();
+                        scheduleRender();
+                    }
+                });
+                createWrap.append(
+                    createBtn,
+                    el("div", {
+                        className: "field-hint",
+                        text: `У модели нет attachment «${active}» — измените offset/rotate ниже или нажмите «Создать», чтобы добавить его.`,
+                    }),
+                );
+                editMount.append(createWrap);
+                editControls.createAttachmentButton = createBtn;
+            }
 
             const spec = active && effective.attachments[active] ? effective.attachments[active] : {};
             const seedSpec = active && modelData?.attachments?.[active]
@@ -784,10 +819,14 @@ export function mountModelPreview(host, vm, { api, onEdited = null } = {}) {
                     editControls.scaleSlider.value = String(Math.min(3, Math.max(0.0001, effectiveNow.scale || 1)));
                 }
                 if (editControls.attachmentSelect) {
+                    const syncNames = activeMissing ? [...names, active] : names;
                     editControls.attachmentSelect.innerHTML = "";
-                    for (const name of names) editControls.attachmentSelect.append(option(name, name));
+                    for (const name of syncNames) {
+                        const missing = name === active && activeMissing;
+                        editControls.attachmentSelect.append(option(name, missing ? `${name} (создать)` : name));
+                    }
                     if (active) editControls.attachmentSelect.value = active;
-                    editControls.attachmentSelect.disabled = names.length === 0;
+                    editControls.attachmentSelect.disabled = syncNames.length === 0;
                 }
                 if (active) {
                     const spec = effectiveNow.attachments[active] ?? {};

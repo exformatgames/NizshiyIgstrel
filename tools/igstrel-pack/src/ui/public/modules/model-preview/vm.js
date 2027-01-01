@@ -992,38 +992,44 @@ export function createModelPreviewVM(deps = {}) {
         return names;
     }
 
+    function defaultActiveAttachment(serverModel = null) {
+        const names = effectiveAttachmentNames(serverModel);
+        if (state.mode === "back") {
+            const base = resolveBackLocation(state.backLocation, false, null, {
+                attachmentType: currentWeaponAttachmentType(),
+            });
+            const backAtt = names.find((name) => name.toLowerCase() === base.toLowerCase());
+            // Если у модели ещё нет attachment локации — всё равно выбираем его
+            // имя: правка offset/rotate в UI создаст attachment (см. view.js).
+            return backAtt ?? resolveBackLocation(state.backLocation, state.backWithBag, null, {
+                attachmentType: currentWeaponAttachmentType(),
+            });
+        }
+        if (state.mode === "both" && state.slot === "static" && names.includes(state.bone)) return state.bone;
+        if (state.mode !== "back" && state.slot === "world" && names.includes("world")) return "world";
+        if (names.includes("Bip01_Prop1")) return "Bip01_Prop1";
+        if (names.includes("Bip01_Prop2")) return "Bip01_Prop2";
+        if (names.includes("muzzle")) return "muzzle";
+        if (names.includes("world")) return "world";
+        return names[0] ?? null;
+    }
+
+    /**
+     * Выбирает attachment для правки. В режиме «Оружие на спине» по умолчанию
+     * предпочитается attachment выбранной локации (rifle_back, holster_right…);
+     * если у модели его ещё нет, возвращается null, чтобы UI предложил создать.
+     */
     function chooseActiveAttachment(serverModel = null, preferred = null) {
         const names = effectiveAttachmentNames(serverModel);
         let desired = null;
         if (preferred && names.includes(preferred)) {
             desired = preferred;
+        } else if (state.mode === "back") {
+            desired = defaultActiveAttachment(serverModel);
         } else if (state.activeAttachment && names.includes(state.activeAttachment)) {
             return;
-        } else if (state.mode === "back") {
-            // В режиме «Оружие на спине» удобнее сразу править attachment,
-            // одноимённый выбранной локации (rifle_back, holster_right, ...).
-            const base = resolveBackLocation(state.backLocation, false, null, {
-                attachmentType: currentWeaponAttachmentType(),
-            });
-            const backAtt = names.find((name) => name.toLowerCase() === base.toLowerCase());
-            if (backAtt) desired = backAtt;
-        }
-        if (desired === null) {
-            if (state.mode === "both" && state.slot === "static" && names.includes(state.bone)) {
-                desired = state.bone;
-            } else if (state.mode !== "back" && state.slot === "world" && names.includes("world")) {
-                desired = "world";
-            } else if (names.includes("Bip01_Prop1")) {
-                desired = "Bip01_Prop1";
-            } else if (names.includes("Bip01_Prop2")) {
-                desired = "Bip01_Prop2";
-            } else if (names.includes("muzzle")) {
-                desired = "muzzle";
-            } else if (names.includes("world")) {
-                desired = "world";
-            } else {
-                desired = names[0] ?? null;
-            }
+        } else {
+            desired = defaultActiveAttachment(serverModel);
         }
         if (state.activeAttachment !== desired) state.activeAttachment = desired;
     }
@@ -1129,11 +1135,13 @@ export function createModelPreviewVM(deps = {}) {
         const name = location.trim();
         state.backLocation = name;
         if (/_bag$/i.test(name)) state.backWithBag = true;
+        if (state.mode === "back") state.activeAttachment = null;
         notify();
     }
 
     function setBackWithBag(value) {
         state.backWithBag = Boolean(value);
+        if (state.mode === "back") state.activeAttachment = null;
         notify();
     }
 
