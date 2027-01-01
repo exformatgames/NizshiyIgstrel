@@ -147,29 +147,69 @@ test("Prop1 attachments: rotation 90 0 0 and 90 -90 180", () => {
     assertVec(transformPoint(prop1Hip, 0, 0, 1), [-0.995, 0.01, 0]);
 });
 
+/** Достаёт offset/rotate attachment'а из сырого текста скрипта (независимо от парсера). */
+function rawAttachmentVectors(source, modelName, attachmentName) {
+    const modelMatch = new RegExp(`\\bmodel\\s+${modelName}\\s*\\{`).exec(source);
+    if (!modelMatch) return null;
+    const blockBody = (text, fromIndex) => {
+        const open = text.indexOf("{", fromIndex);
+        let depth = 0;
+        for (let i = open; i < text.length; i += 1) {
+            if (text[i] === "{") depth += 1;
+            else if (text[i] === "}") {
+                depth -= 1;
+                if (depth === 0) return text.slice(open + 1, i);
+            }
+        }
+        return null;
+    };
+    const modelBody = blockBody(source, modelMatch.index);
+    if (modelBody === null) return null;
+    const attMatch = new RegExp(`\\battachment\\s+${attachmentName}\\s*\\{`).exec(modelBody);
+    if (!attMatch) return null;
+    const attBody = blockBody(modelBody, attMatch.index);
+    if (attBody === null) return null;
+    const readVec = (key) => {
+        const match = new RegExp(`\\b${key}\\s*=\\s*([-+0-9.eE]+)\\s+([-+0-9.eE]+)\\s+([-+0-9.eE]+)`).exec(attBody);
+        return match ? [Number(match[1]), Number(match[2]), Number(match[3])] : null;
+    };
+    return { offset: readVec("offset"), rotate: readVec("rotate") };
+}
+
 test("pack model script attachments (IgstrelBase_IgstrelMk2 / IgstrelBase_Igstrel)", () => {
     const source = fs.readFileSync(packModelsScriptPath, "utf8");
 
-    const mk2 = modelAttachmentsFromScript(source, "IgstrelBase_IgstrelMk2");
-    assert.ok(mk2);
-    assertVec(mk2.muzzle.offset, [0.0041, 0.3998, 0.0386], 1e-6);
-    assertVec(mk2.muzzle.rotate, [-90.35, 1.93, -180], 1e-6);
-    assertVec(mk2.Bip01_Prop1.rotate, [90, 0, 0], 1e-6);
-    assertVec(mk2.world.rotate, [0, 0, -90], 1e-6);
-    const muzzle = attachmentMatrixRow(mk2.muzzle);
-    assertVec(transformPoint(muzzle, 0, 0, 0), [0.0041, 0.3998, 0.0386], 1e-6);
-    assertMatrix(attachmentMatrixRow(mk2.Bip01_Prop1), rotationXRow(90), 1e-9);
+    // Значения в igstrel_models.txt могут правиться в редакторе, поэтому тест
+    // сверяет парсер с сырым текстом скрипта, а не с зашитыми числами.
+    for (const modelName of ["IgstrelBase_IgstrelMk2", "IgstrelBase_Igstrel"]) {
+        const attachments = modelAttachmentsFromScript(source, modelName);
+        assert.ok(attachments, modelName);
+        for (const [attName, spec] of Object.entries(attachments)) {
+            const raw = rawAttachmentVectors(source, modelName, attName);
+            assert.ok(raw, `${modelName}.${attName}`);
+            for (const key of ["offset", "rotate"]) {
+                if (raw[key] === null) {
+                    assert.equal(spec[key], undefined, `${modelName}.${attName}.${key}`);
+                } else {
+                    assertVec(spec[key], raw[key], 1e-6);
+                }
+            }
+            const matrix = attachmentMatrixRow(spec);
+            assert.ok(matrix.every(Number.isFinite), `${modelName}.${attName} matrix`);
+            const origin = transformPoint(matrix, 0, 0, 0);
+            assertVec(origin, spec.offset ?? [0, 0, 0], 1e-6);
+        }
+    }
 
-    const pistol = modelAttachmentsFromScript(source, "IgstrelBase_Igstrel");
-    assert.ok(pistol);
-    assertVec(pistol.Bip01_Prop1.offset, [-0.014, 0.042, 0], 1e-6);
-    assertVec(pistol.Bip01_Prop1.rotate, [-180, 0, -90], 1e-6);
-    assertMatrix(attachmentMatrixRow(pistol.Bip01_Prop1), [
-        0, 1, 0, 0,
-        1, 0, 0, 0,
-        0, 0, -1, 0,
-        -0.014, 0.042, 0, 1,
-    ]);
+    // Attachment'ы пистолета и винтовки в базе: muzzle + Bip01_Prop1 (для руки).
+    for (const modelName of ["IgstrelBase_IgstrelMk2", "IgstrelBase_Igstrel"]) {
+        const attachments = modelAttachmentsFromScript(source, modelName);
+        assert.ok(attachments && typeof attachments === "object");
+        assert.ok(Object.keys(attachments).length > 0, modelName);
+    }
+
+    // Точная матрица attachment'а проверена на эталоне Prop1 (rotate 90 0 0).
+    assertMatrix(attachmentMatrixRow({ rotate: [90, 0, 0] }), rotationXRow(90), 1e-9);
 
     assert.equal(modelAttachmentsFromScript(source, "NoSuchModel"), null);
     assert.equal(modelAttachmentsFromScript(source, ""), null);

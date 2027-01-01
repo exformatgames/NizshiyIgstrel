@@ -769,6 +769,68 @@ test("back/holster locations: universal list, bag toggle and default rifle_back"
     assert.ok(fallback.some((entry) => entry.id === "holster_right"));
 });
 
+test("back/holster locations depend on weapon AttachmentType (pistol vs rifle vs melee)", () => {
+    const character = {
+        attachments: {
+            rifle_back: { offset: [0, 0, 0], bone: "Bip01_BackPack" },
+            rifle_back_bag: { offset: [0, 0, 0], bone: "Bip01_BackPack" },
+            holster_right: { offset: [0, 0, 0], bone: "Bip01_Pelvis" },
+            holster_left: { offset: [0, 0, 0], bone: "Bip01_Pelvis" },
+            ShoulderHolster: { offset: [0, 0, 0], bone: "Bip01_Spine1" },
+            AnkleHolster: { offset: [0, 0, 0], bone: "Bip01_R_Calf" },
+            blade_back: { offset: [0, 0, 0], bone: "Bip01_BackPack" },
+            big_blade_back_bag: { offset: [0, 0, 0], bone: "Bip01_BackPack" },
+            big_w_back: { offset: [0, 0, 0], bone: "Bip01_BackPack" },
+            big_w_back_bag: { offset: [0, 0, 0], bone: "Bip01_BackPack" },
+            axe_back: { offset: [0, 0, 0], bone: "Bip01_Spine1" },
+            crowbar_back: { offset: [0, 0, 0], bone: "Bip01_Spine1" },
+        },
+    };
+    // Пистолет (Holster): кобуры и наплечная, без спины и без AnkleHolster.
+    const pistol = listBackLocations(character, { attachmentType: "Holster" });
+    assert.deepEqual(pistol.map((entry) => entry.id), ["holster_right", "holster_left", "ShoulderHolster"]);
+    assert.ok(pistol.every((entry) => entry.hasBag === false));
+    // Компактный пистолет (HolsterSmall) — плюс AnkleHolster.
+    assert.deepEqual(
+        listBackLocations(character, { attachmentType: "HolsterSmall" }).map((entry) => entry.id),
+        ["holster_right", "holster_left", "ShoulderHolster", "AnkleHolster"],
+    );
+    // Винтовка (Rifle): только rifle_back.
+    const rifle = listBackLocations(character, { attachmentType: "Rifle" });
+    assert.deepEqual(rifle.map((entry) => entry.id), ["rifle_back"]);
+    assert.equal(rifle[0].hasBag, true);
+    assert.ok(!rifle.some((entry) => /holster/i.test(entry.id)));
+    // Ближний бой: свои back-точки, без кобур.
+    assert.deepEqual(
+        listBackLocations(character, { attachmentType: "BigWeapon" }).map((entry) => entry.id),
+        ["big_w_back", "axe_back"],
+    );
+    assert.equal(listBackLocations(character, { attachmentType: "BigWeapon" })[0].hasBag, true);
+    assert.deepEqual(
+        listBackLocations(character, { attachmentType: "BigBlade" }).map((entry) => entry.id),
+        ["blade_back", "crowbar_back"],
+    );
+    // Sword: blade_back + сумка даёт big_blade_back_bag (BackReplacement в PZ).
+    const sword = listBackLocations(character, { attachmentType: "Sword" });
+    assert.deepEqual(sword.map((entry) => entry.id), ["blade_back"]);
+    assert.equal(sword[0].hasBag, true);
+    assert.equal(hasBagVariant("blade_back", character, { attachmentType: "Sword" }), true);
+    assert.equal(resolveBackLocation("blade_back", true, character, { attachmentType: "Sword" }), "big_blade_back_bag");
+    assert.equal(resolveBackLocation("blade_back", false, character, { attachmentType: "Sword" }), "blade_back");
+    // Тип Back — все back-точки без кобур.
+    const allBack = listBackLocations(character, { attachmentType: "Back" }).map((entry) => entry.id);
+    assert.ok(allBack.includes("rifle_back"));
+    assert.ok(!allBack.some((entry) => /holster/i.test(entry)));
+    // Недопустимая для типа локация заменяется на допустимую по умолчанию.
+    assert.equal(resolveBackLocation("holster_right", false, character, { attachmentType: "Rifle" }), "rifle_back");
+    assert.equal(resolveBackLocation("rifle_back", false, character, { attachmentType: "Holster" }), "holster_right");
+    assert.equal(resolveBackLocation("rifle_back_bag", false, character, { attachmentType: "Rifle" }), "rifle_back");
+    assert.equal(resolveBackLocation("rifle_back", true, character, { attachmentType: "Rifle" }), "rifle_back_bag");
+    assert.equal(resolveBackLocation("holster_right", true, character, { attachmentType: "Holster" }), "holster_right");
+    // Без типа — универсальный список со всеми локациями.
+    assert.ok(listBackLocations(character).length >= 8);
+});
+
 test("computePreviewTransforms: back mode attaches weapon to back loc with bag toggle and warnings", () => {
     const bone = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0.1, 0.2, 0.3, 1];
     const characterData = {
@@ -971,4 +1033,80 @@ test("VM back mode state, bag toggle, locations and diagnostics warning", () => 
     assert.equal(transforms.transforms.attachmentName, "rifle_back");
     assert.ok(transforms.transforms.weaponMatrix.every(Number.isFinite));
     assert.ok(transforms.transforms.characterMatrix.every(Number.isFinite));
+});
+
+test("VM filters back locations by weapon script AttachmentType (base pistol vs rifle, game refs)", () => {
+    const characterData = {
+        attachments: {
+            rifle_back: { offset: [0, 0, 0], bone: "Bip01_BackPack" },
+            rifle_back_bag: { offset: [0, 0, 0], bone: "Bip01_BackPack" },
+            holster_right: { offset: [0, 0, 0], bone: "Bip01_Pelvis" },
+            holster_left: { offset: [0, 0, 0], bone: "Bip01_Pelvis" },
+            ShoulderHolster: { offset: [0, 0, 0], bone: "Bip01_Spine1" },
+        },
+        bones: {
+            rifle_back: { attachment: { offset: [0, 0, 0], bone: "Bip01_BackPack" }, attachmentFound: true, boneWorld: identity4() },
+            holster_right: { attachment: { offset: [0, 0, 0], bone: "Bip01_Pelvis" }, attachmentFound: true, boneWorld: identity4() },
+            holster_left: { attachment: { offset: [0, 0, 0], bone: "Bip01_Pelvis" }, attachmentFound: true, boneWorld: identity4() },
+            ShoulderHolster: { attachment: { offset: [0, 0, 0], bone: "Bip01_Spine1" }, attachmentFound: true, boneWorld: identity4() },
+            Bip01_Prop1: { attachment: { offset: [0, 0, 0] }, attachmentFound: true, boneWorld: identity4() },
+            Bip01_Prop2: { attachment: { offset: [0, 0, 0] }, attachmentFound: true, boneWorld: identity4() },
+        },
+        warnings: [],
+    };
+    const base = makeBase();
+    base.physicalItems.Igstrel.script = { AttachmentType: "Holster", IsAimedFirearm: true };
+    base.physicalItems.IgstrelMk2.script = { AttachmentType: "Rifle", IsAimedFirearm: true };
+    const vm = createModelPreviewVM();
+    vm.setContext({ pack: makePack(), base, status: { game: { found: true } } });
+    vm.setSource("base");
+    vm.setMode("back");
+
+    // Пистолет Igstrel (Holster) — кобуры, rifle_back недоступен.
+    vm.setSelection("Igstrel");
+    let selection = vm.getBackSelection(characterData);
+    assert.equal(selection.attachmentType, "Holster");
+    assert.deepEqual(selection.locations.map((entry) => entry.id), ["holster_right", "holster_left", "ShoulderHolster"]);
+    assert.equal(selection.baseLocation, "holster_right");
+    assert.equal(selection.location, "holster_right");
+    let transforms = vm.getTransforms({
+        serverModel: { ok: true, scale: 1, attachments: { holster_right: { offset: [0, 0, 0] }, muzzle: { offset: [0, 0, 0] } }, warnings: [] },
+        characterData,
+    }).transforms;
+    assert.equal(transforms.attachmentName, "holster_right");
+    // В режиме спины по умолчанию для правки выбран attachment текущей локации.
+    vm.chooseActiveAttachment({
+        attachments: { holster_right: { offset: [0, 0, 0] }, muzzle: { offset: [0, 0, 0] } },
+    }, null);
+    assert.equal(vm.getState().activeAttachment, "holster_right");
+    vm.setBackLocation("holster_left");
+    assert.equal(vm.getBackSelection(characterData).location, "holster_left");
+
+    // Винтовка IgstrelMk2 (Rifle) — только rifle_back, даже если выбрана кобура.
+    vm.setSelection("IgstrelMk2");
+    selection = vm.getBackSelection(characterData);
+    assert.equal(selection.attachmentType, "Rifle");
+    assert.deepEqual(selection.locations.map((entry) => entry.id), ["rifle_back"]);
+    assert.equal(selection.baseLocation, "rifle_back");
+    assert.equal(selection.hasBag, true);
+    vm.setBackLocation("rifle_back");
+    vm.setBackWithBag(true);
+    assert.equal(vm.getBackSelection(characterData).location, "rifle_back_bag");
+    transforms = vm.getTransforms({
+        serverModel: { ok: true, scale: 1, attachments: { rifle_back_bag: { offset: [0, 0, 0] } }, warnings: [] },
+        characterData,
+    }).transforms;
+    assert.equal(transforms.attachmentName, "rifle_back_bag");
+
+    // Игровые эталоны: Handgun03 — кобуры, AssaultRifle — rifle_back.
+    vm.setSource("game");
+    vm.setMode("back");
+    vm.setSelection("Handgun03");
+    selection = vm.getBackSelection(characterData);
+    assert.equal(selection.attachmentType, "Holster");
+    assert.deepEqual(selection.locations.map((entry) => entry.id), ["holster_right", "holster_left", "ShoulderHolster"]);
+    vm.setSelection("AssaultRifle");
+    selection = vm.getBackSelection(characterData);
+    assert.equal(selection.attachmentType, "Rifle");
+    assert.deepEqual(selection.locations.map((entry) => entry.id), ["rifle_back"]);
 });

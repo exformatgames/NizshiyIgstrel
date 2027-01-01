@@ -206,11 +206,19 @@ App 108600 и `libraryfolders.vdf`) и стандартных путях Steam. 
 - **Режимы сцены:** «Оружие» (модель отдельно, `static` — в начале координат, `world` —
   на поверхности по `attachment world`), «Персонаж» (тело в выбранной позе), «Оба»
   (оружие в руке на кости `Bip01_Prop1` / `Bip01_Prop2`) и «Оружие на спине» (оружие
-  на back/holster-локации персонажа из `models_characters.txt`: `rifle_back`,
-  `rifle_back_bag`, `holster_left/right`, `ShoulderHolster`, `AnkleHolster`,
-  `knife_in_back`, `crowbar_back` и др.). В режиме «Оружие на спине» выбираются
-  «Локация на спине» и чекбокс «Сумкой» (вариант `<локация>_bag`); используются
-  одноимённый attachment персонажа, attachment оружия (если есть) и кость локации.
+  на back/holster-локации персонажа из `models_characters.txt`). В режиме «Оружие на
+  спине» список «Локация на спине» зависит от вида оружия (`AttachmentType` из скрипта
+  предмета, соответствие слотам — `ISHotbarAttachDefinition.lua`): пистолет
+  (`Holster`) — `holster_right` / `holster_left` / `ShoulderHolster`, компактный
+  (`HolsterSmall`) — плюс `AnkleHolster`; винтовка (`Rifle`) — только `rifle_back`;
+  `BigWeapon` — `big_w_back` / `axe_back`; `BigBlade` / `Sword` — `blade_back` /
+  `crowbar_back`; `Shovel` — `shovel_back`; `Racket`, `Pan`, `Saucepan`, `Guitar`,
+  `Knife`, `MeatCleaver` — свои точки; для типа `Back` — все точки спины без кобур,
+  для неизвестного типа — универсальный список. Чекбокс «Сумкой» доступен, когда у
+  локации есть вариант с сумкой (`<локация>_bag`, у `blade_back` — `big_blade_back_bag`;
+  у кобур и гитар варианта нет). Используются одноимённый attachment персонажа,
+  attachment оружия (если есть; для правки сразу выбирается attachment выбранной
+  локации) и кость локации.
 - **Переключатели:** модель, слот (`static`/`world`), кость удержания (для «Оба»),
   локация на спине и «Сумкой» (для «Оружие на спине»), пол (M — `MaleBody`, F —
   `FemaleBody`), поза (`Bob_Idle`, `Bob_IdleAimRifle`, `Bob_IdleAimHandgun`,

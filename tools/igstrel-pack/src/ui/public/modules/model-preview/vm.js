@@ -46,6 +46,80 @@ export const FALLBACK_BACK_ATTACHMENTS = Object.freeze([
 
 export const DEFAULT_BACK_LOCATION = "rifle_back";
 
+/**
+ * Точки на спине/в кобурах по типу оружия (`AttachmentType` из скриптов PZ;
+ * соответствие слотам — `ISHotbarAttachDefinition.lua`). Порядок точек —
+ * приоритетный для выпадающего списка.
+ */
+export const WEAPON_BACK_LOCATIONS = Object.freeze({
+    Holster: Object.freeze(["holster_right", "holster_left", "ShoulderHolster"]),
+    HolsterSmall: Object.freeze(["holster_right", "holster_left", "ShoulderHolster", "AnkleHolster"]),
+    Rifle: Object.freeze(["rifle_back"]),
+    BigWeapon: Object.freeze(["big_w_back", "axe_back"]),
+    BigBlade: Object.freeze(["blade_back", "crowbar_back"]),
+    Sword: Object.freeze(["blade_back"]),
+    Shovel: Object.freeze(["shovel_back"]),
+    Racket: Object.freeze(["racket_back"]),
+    Pan: Object.freeze(["fryingpan_back"]),
+    Saucepan: Object.freeze(["saucepan_back"]),
+    Guitar: Object.freeze(["back_guitar"]),
+    GuitarAcoustic: Object.freeze(["back_guitar_acoustic"]),
+    Knife: Object.freeze(["knife_in_back"]),
+    NotKnife: Object.freeze(["knife_in_back"]),
+    MeatCleaver: Object.freeze(["meatcleaver_in_back"]),
+});
+
+/** Замена локации при включённом «С сумкой» (PZ `BackReplacement`). */
+const WEAPON_BAG_LOCATIONS = Object.freeze({
+    blade_back: "big_blade_back_bag",
+});
+
+/** Типы оружия, для которых в PZ нет варианта «с сумкой». */
+const NO_BAG_TYPES = new Set(["Holster", "HolsterSmall", "Guitar", "GuitarAcoustic"]);
+
+/** Приводит `AttachmentType` из скрипта к каноническому имени (регистр не важен). */
+export function normalizeWeaponAttachmentType(value) {
+    if (typeof value !== "string") return null;
+    const raw = value.trim();
+    if (raw === "") return null;
+    const lower = raw.toLowerCase();
+    if (lower === "back") return "Back";
+    for (const key of Object.keys(WEAPON_BACK_LOCATIONS)) {
+        if (key.toLowerCase() === lower) return key;
+    }
+    return raw;
+}
+
+/** AttachmentType оружия по скрипту предмета (или null, если это не оружие). */
+export function weaponAttachmentTypeFromScript(script) {
+    if (!isPlainObject(script)) return null;
+    const direct = script.AttachmentType;
+    if (typeof direct === "string" && direct.trim() !== "") {
+        return normalizeWeaponAttachmentType(direct);
+    }
+    if (script.IsAimedFirearm === true) {
+        return script.TwoHandWeapon === true || script.RequiresEquippedBothHands === true
+            ? "Rifle"
+            : "Holster";
+    }
+    if (script.SwingAnim === "Handgun") return "Holster";
+    if (script.SwingAnim === "Rifle") return "Rifle";
+    return null;
+}
+
+/** Имя локации «с сумкой» для базовой точки (null — варианта нет). */
+function bagLocationName(location, attachmentType = null) {
+    const name = String(location ?? "");
+    if (name === "") return null;
+    if (/_bag$/i.test(name)) return name;
+    const type = normalizeWeaponAttachmentType(attachmentType);
+    if (type && NO_BAG_TYPES.has(type)) return null;
+    if (type && Object.prototype.hasOwnProperty.call(WEAPON_BAG_LOCATIONS, name.toLowerCase())) {
+        return WEAPON_BAG_LOCATIONS[name.toLowerCase()];
+    }
+    return `${name}_bag`;
+}
+
 /** Имя attachment'а персонажа относится к спине/кобуре (back/holster). */
 export function isBackAttachmentName(name) {
     if (typeof name !== "string" || name === "") return false;
@@ -64,20 +138,61 @@ function backAttachmentNames(characterData) {
 }
 
 /**
- * Универсальный список back/holster-лок из models_characters.txt.
+ * Допустимые точки для типа оружия. Для известного типа — фиксированный
+ * набор из PZ (все точки списка, даже если у персонажа их нет — тогда сцена
+ * покажет предупреждение); для `Back` — все back-точки без кобур; для
+ * неизвестного типа/не-оружия — универсальный список.
+ */
+function allowedBackNames(attachmentType, characterData) {
+    const type = normalizeWeaponAttachmentType(attachmentType);
+    const names = backAttachmentNames(characterData);
+    const lowerMap = new Map(names.map((name) => [name.toLowerCase(), name]));
+    if (type && WEAPON_BACK_LOCATIONS[type]) {
+        const ids = [];
+        for (const wanted of WEAPON_BACK_LOCATIONS[type]) {
+            const actual = lowerMap.get(wanted.toLowerCase()) ?? wanted;
+            if (!ids.some((id) => id.toLowerCase() === actual.toLowerCase())) ids.push(actual);
+        }
+        return ids;
+    }
+    if (type === "Back") {
+        return names.filter((name) => !/holster/i.test(name));
+    }
+    return names;
+}
+
+/**
+ * Список back/holster-лок из models_characters.txt.
  * `_bag`-варианты, у которых есть базовое имя, скрыты в переключателе «С сумкой».
+ * При `{ attachmentType }` список фильтруется под вид оружия: пистолет —
+ * кобуры, винтовка — `rifle_back`, топор — `big_w_back`/`axe_back` и т.д.
+ * @param {object|null} characterData
+ * @param {{attachmentType?: string|null}} [options]
  * @returns {{id: string, label: string, hasBag: boolean}[]}
  */
-export function listBackLocations(characterData = null) {
+export function listBackLocations(characterData = null, { attachmentType = null } = {}) {
+    const type = normalizeWeaponAttachmentType(attachmentType);
     const names = backAttachmentNames(characterData);
     const lowerSet = new Set(names.map((name) => name.toLowerCase()));
+    if (type && WEAPON_BACK_LOCATIONS[type]) {
+        return allowedBackNames(type, characterData).map((name) => {
+            const bag = bagLocationName(name, type);
+            const hasBag = Boolean(bag && bag !== name && lowerSet.has(bag.toLowerCase()));
+            return {
+                id: name,
+                label: hasBag ? `${name} (+ с сумкой)` : name,
+                hasBag,
+            };
+        });
+    }
     const priority = (name) => {
         if (name === DEFAULT_BACK_LOCATION) return 0;
         if (/^rifle_back/i.test(name)) return 1;
         if (/holster/i.test(name)) return 2;
         return 3;
     };
-    const sorted = [...new Set(names)].sort((a, b) => priority(a) - priority(b) || a.localeCompare(b));
+    const sourceNames = type === "Back" ? allowedBackNames(type, characterData) : names;
+    const sorted = [...new Set(sourceNames)].sort((a, b) => priority(a) - priority(b) || a.localeCompare(b));
     const result = [];
     for (const name of sorted) {
         const isBag = /_bag$/i.test(name);
@@ -92,23 +207,56 @@ export function listBackLocations(characterData = null) {
     return result;
 }
 
-/** Есть ли у локации вариант «с сумкой» (`<loc>_bag`). */
-export function hasBagVariant(location, characterData = null) {
+/** Есть ли у локации вариант «с сумкой» (`<loc>_bag` или замена из PZ). */
+export function hasBagVariant(location, characterData = null, { attachmentType = null } = {}) {
     const name = String(location ?? "");
     if (/_bag$/i.test(name)) return true;
+    const bag = bagLocationName(name, attachmentType);
+    if (!bag || bag === name) return false;
     const names = backAttachmentNames(characterData).map((entry) => entry.toLowerCase());
-    return names.includes(`${name.toLowerCase()}_bag`);
+    return names.includes(bag.toLowerCase());
 }
 
 /**
  * Итоговое имя локации с учётом переключателя «С сумкой»
- * (`rifle_back` + bag → `rifle_back_bag`; если `_bag`-варианта нет — исходное имя).
+ * (`rifle_back` + bag → `rifle_back_bag`; для Sword/BigBlade `blade_back` +
+ * bag → `big_blade_back_bag`; если варианта нет — исходное имя). При
+ * `{ attachmentType }` локация, недопустимая для этого типа оружия, заменяется
+ * на первую допустимую (например, `holster_right` для Rifle → `rifle_back`).
  */
-export function resolveBackLocation(location, withBag = false, characterData = null) {
-    const raw = typeof location === "string" && location.trim() !== ""
-        ? location.trim()
-        : DEFAULT_BACK_LOCATION;
+export function resolveBackLocation(location, withBag = false, characterData = null, { attachmentType = null } = {}) {
+    const type = normalizeWeaponAttachmentType(attachmentType);
     const names = backAttachmentNames(characterData);
+    const rawInput = typeof location === "string" && location.trim() !== "" ? location.trim() : "";
+    if (type) {
+        const allowed = allowedBackNames(type, characterData);
+        const lowerMap = new Map(names.map((entry) => [entry.toLowerCase(), entry]));
+        const allowedLower = new Set(allowed.map((entry) => entry.toLowerCase()));
+        const actualName = (name) => lowerMap.get(String(name).toLowerCase()) ?? String(name);
+        const defaultLocation = () => {
+            if (WEAPON_BACK_LOCATIONS[type] && allowed.length > 0) return allowed[0];
+            return rawInput !== "" ? rawInput : DEFAULT_BACK_LOCATION;
+        };
+        let candidate = rawInput === "" ? defaultLocation() : rawInput;
+        if (/_bag$/i.test(candidate)) {
+            const baseForBag = allowed.find((base) => {
+                const bag = bagLocationName(base, type);
+                return bag && bag.toLowerCase() === candidate.toLowerCase();
+            });
+            if (baseForBag) candidate = baseForBag;
+        }
+        if (!allowedLower.has(candidate.toLowerCase())) candidate = defaultLocation();
+        if (type === "Back" && !allowedLower.has(candidate.toLowerCase())) {
+            candidate = allowed[0] ?? DEFAULT_BACK_LOCATION;
+        }
+        const canonical = actualName(candidate);
+        if (!withBag) return canonical;
+        const bag = bagLocationName(canonical, type);
+        if (!bag || bag === canonical) return canonical;
+        const bagActual = names.find((entry) => entry.toLowerCase() === bag.toLowerCase());
+        return bagActual ?? canonical;
+    }
+    const raw = rawInput === "" ? DEFAULT_BACK_LOCATION : rawInput;
     const lower = new Set(names.map((entry) => entry.toLowerCase()));
     if (/_bag$/i.test(raw)) {
         if (withBag) return raw;
@@ -130,10 +278,10 @@ export const MODEL_SOURCES = Object.freeze([
 export const BONE_OPTIONS = Object.freeze(["Bip01_Prop1", "Bip01_Prop2"]);
 
 export const GAME_REFERENCE_MODELS = Object.freeze([
-    { id: "AssaultRifle", label: "AssaultRifle (M16_Rifle)" },
-    { id: "Handgun03", label: "Handgun03 (M9_Pistol)" },
-    { id: "AssaultRifle_NoMag", label: "AssaultRifle_NoMag" },
-    { id: "Shotgun", label: "Shotgun" },
+    { id: "AssaultRifle", label: "AssaultRifle (M16_Rifle)", attachmentType: "Rifle" },
+    { id: "Handgun03", label: "Handgun03 (M9_Pistol)", attachmentType: "Holster" },
+    { id: "AssaultRifle_NoMag", label: "AssaultRifle_NoMag", attachmentType: "Rifle" },
+    { id: "Shotgun", label: "Shotgun", attachmentType: "Rifle" },
 ]);
 
 export const MARKER_NAMES = Object.freeze(["muzzle", "scope", "world", "Bip01_Prop1", "Bip01_Prop2"]);
@@ -489,6 +637,7 @@ export function computePreviewTransforms({
     weaponScale = 1,
     attachments = {},
     characterData = null,
+    weaponAttachmentType = null,
 } = {}) {
     const warnings = [];
     const scale = finiteOr(weaponScale, 1);
@@ -513,7 +662,11 @@ export function computePreviewTransforms({
             // Режим «Оружие на спине»: как testOnBackItem в PZ — локация персонажа
             // (rifle_back/rifle_back_bag/holster_...), затем одноимённый attachment
             // оружия (если он есть у модели), затем кость локации, масштаб и зеркало.
-            const location = resolveBackLocation(backLocation, backWithBag, characterData);
+            // Список локаций зависит от AttachmentType оружия (пистолет — кобуры,
+            // винтовка — rifle_back и т.д.).
+            const location = resolveBackLocation(backLocation, backWithBag, characterData, {
+                attachmentType: weaponAttachmentType,
+            });
             attachmentName = location;
             const charEntry = safeBoneEntry(characterData, location);
             const charAtt = charEntry?.attachment ?? null;
@@ -621,7 +774,7 @@ export function diagnosticsFor({
     if (state.source === "game" && game && !game.found) {
         warnings.push(game.reason || "Project Zomboid media не найден.");
     }
-    if ((state.mode === "character" || state.mode === "both") && game && !game.found) {
+    if ((state.mode === "character" || state.mode === "both" || state.mode === "back") && game && !game.found) {
         warnings.push(game.reason || "Для персонажа нужен Project Zomboid media.");
     }
     if (!request) {
@@ -677,6 +830,64 @@ export function createModelPreviewVM(deps = {}) {
 
     function optionsFor(source) {
         return listModelOptions(source, context);
+    }
+
+    /**
+     * `AttachmentType` текущего оружия (Holster/HolsterSmall/Rifle/BigWeapon/...)
+     * для фильтра точек спины/кобур. `null` — тип неизвестен (не оружие или
+     * скрипт без AttachmentType/SwingAnim): остаётся универсальный список.
+     */
+    function currentWeaponAttachmentType() {
+        if (!state.selectionId) return null;
+        if (state.source === "pack") {
+            const items = Array.isArray(context.pack?.items) ? context.pack.items : [];
+            const item = items.find((entry) => entry?.id === state.selectionId);
+            if (!item) return null;
+            const direct = normalizeWeaponAttachmentType(item.script?.AttachmentType ?? item.attachmentType);
+            return direct ?? weaponAttachmentTypeFromScript(item.script);
+        }
+        if (state.source === "base") {
+            const entry = context.base?.physicalItems?.[state.selectionId];
+            if (!entry || entry.kind !== "weapon") return null;
+            return weaponAttachmentTypeFromScript(entry.script);
+        }
+        if (state.source === "game") {
+            const list = Array.isArray(context.gameModels) && context.gameModels.length > 0
+                ? context.gameModels
+                : GAME_REFERENCE_MODELS;
+            const entry = list.find((item) => item?.id === state.selectionId);
+            if (!entry) return null;
+            return normalizeWeaponAttachmentType(entry.attachmentType)
+                ?? weaponAttachmentTypeFromScript(entry.script);
+        }
+        return null;
+    }
+
+    function getBackLocations(characterData = null) {
+        return listBackLocations(characterData, { attachmentType: currentWeaponAttachmentType() });
+    }
+
+    /**
+     * Текущая локация спины для UI/сцены с учётом типа оружия: допустимый
+     * список, выбранная позиция (без суффикса `_bag`) и доступность «Сумкой».
+     */
+    function getBackSelection(characterData = null) {
+        ensureSelection();
+        const attachmentType = currentWeaponAttachmentType();
+        const options = { attachmentType };
+        const locations = listBackLocations(characterData, options);
+        const baseLocation = resolveBackLocation(state.backLocation, false, characterData, options);
+        const hasBag = hasBagVariant(baseLocation, characterData, options);
+        const withBag = hasBag && Boolean(state.backWithBag);
+        const location = resolveBackLocation(baseLocation, withBag, characterData, options);
+        return {
+            attachmentType,
+            locations,
+            baseLocation,
+            location,
+            hasBag,
+            withBag,
+        };
     }
 
     function preferredSource() {
@@ -788,20 +999,31 @@ export function createModelPreviewVM(deps = {}) {
             desired = preferred;
         } else if (state.activeAttachment && names.includes(state.activeAttachment)) {
             return;
-        } else if (state.mode === "both" && state.slot === "static" && names.includes(state.bone)) {
-            desired = state.bone;
-        } else if (state.slot === "world" && names.includes("world")) {
-            desired = "world";
-        } else if (names.includes("Bip01_Prop1")) {
-            desired = "Bip01_Prop1";
-        } else if (names.includes("Bip01_Prop2")) {
-            desired = "Bip01_Prop2";
-        } else if (names.includes("muzzle")) {
-            desired = "muzzle";
-        } else if (names.includes("world")) {
-            desired = "world";
-        } else {
-            desired = names[0] ?? null;
+        } else if (state.mode === "back") {
+            // В режиме «Оружие на спине» удобнее сразу править attachment,
+            // одноимённый выбранной локации (rifle_back, holster_right, ...).
+            const base = resolveBackLocation(state.backLocation, false, null, {
+                attachmentType: currentWeaponAttachmentType(),
+            });
+            const backAtt = names.find((name) => name.toLowerCase() === base.toLowerCase());
+            if (backAtt) desired = backAtt;
+        }
+        if (desired === null) {
+            if (state.mode === "both" && state.slot === "static" && names.includes(state.bone)) {
+                desired = state.bone;
+            } else if (state.mode !== "back" && state.slot === "world" && names.includes("world")) {
+                desired = "world";
+            } else if (names.includes("Bip01_Prop1")) {
+                desired = "Bip01_Prop1";
+            } else if (names.includes("Bip01_Prop2")) {
+                desired = "Bip01_Prop2";
+            } else if (names.includes("muzzle")) {
+                desired = "muzzle";
+            } else if (names.includes("world")) {
+                desired = "world";
+            } else {
+                desired = names[0] ?? null;
+            }
         }
         if (state.activeAttachment !== desired) state.activeAttachment = desired;
     }
@@ -1021,17 +1243,21 @@ export function createModelPreviewVM(deps = {}) {
         const request = resolveRequest(state, context);
         const effective = resolveEffectiveModel({ state, context, request, serverModel });
         const bone = state.bone;
+        const attachmentType = currentWeaponAttachmentType();
+        const backSelection = state.mode === "back" ? getBackSelection(characterData) : null;
         const transforms = computePreviewTransforms({
             mode: state.mode,
             slot: state.slot,
             bone,
-            backLocation: state.backLocation,
-            backWithBag: state.backWithBag,
+            backLocation: backSelection?.baseLocation ?? state.backLocation,
+            backWithBag: state.mode === "back" ? backSelection?.withBag ?? false : state.backWithBag,
             characterScale: state.characterScale,
             weaponScale: effective.scale,
             attachments: effective.attachments,
             characterData,
+            weaponAttachmentType: attachmentType,
         });
+        if (backSelection) transforms.backSelection = backSelection;
         return { effective, transforms };
     }
 
@@ -1039,17 +1265,8 @@ export function createModelPreviewVM(deps = {}) {
         ensureSelection();
         const request = resolveRequest(state, context);
         const effective = resolveEffectiveModel({ state, context, request, serverModel });
-        const transforms = computePreviewTransforms({
-            mode: state.mode,
-            slot: state.slot,
-            bone: state.bone,
-            backLocation: state.backLocation,
-            backWithBag: state.backWithBag,
-            characterScale: state.characterScale,
-            weaponScale: effective.scale,
-            attachments: effective.attachments,
-            characterData,
-        });
+        const transformsResult = getTransforms({ serverModel, characterData });
+        const transforms = transformsResult.transforms;
         return diagnosticsFor({
             state,
             context,
@@ -1079,7 +1296,9 @@ export function createModelPreviewVM(deps = {}) {
         setBone,
         setBackLocation,
         setBackWithBag,
-        getBackLocations: (characterData = null) => listBackLocations(characterData),
+        getBackLocations,
+        getBackSelection,
+        getWeaponAttachmentType: () => currentWeaponAttachmentType(),
         setCharacterScale,
         setFlag,
         setActiveAttachment,

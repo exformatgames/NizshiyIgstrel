@@ -9,7 +9,7 @@
  */
 
 import { createPreviewScene } from "./scene.js";
-import { BONE_OPTIONS, MARKER_NAMES, SCENE_MODES, MODEL_SOURCES, V_FLIP_MODES, stepNumberText, resolveBackLocation } from "./vm.js";
+import { BONE_OPTIONS, MARKER_NAMES, SCENE_MODES, MODEL_SOURCES, V_FLIP_MODES, stepNumberText } from "./vm.js";
 
 const LIVE_INPUT_DEBOUNCE_MS = 320;
 
@@ -494,14 +494,13 @@ export function mountModelPreview(host, vm, { api, onEdited = null } = {}) {
         backLocationField.classList.toggle("hidden", !isBackMode);
         backBagField.classList.toggle("hidden", !isBackMode);
         if (isBackMode) {
-            const backOptions = vm.getBackLocations(characterData);
-            setSelectOptions(backLocationSelect, backOptions, state.backLocation, backOptions.length === 0 ? "—" : null);
+            const backSelection = vm.getBackSelection(characterData);
+            const backOptions = backSelection.locations;
+            setSelectOptions(backLocationSelect, backOptions, backSelection.baseLocation, backOptions.length === 0 ? "—" : null);
             backLocationSelect.disabled = backOptions.length === 0;
-            const selectedBack = backOptions.find((entry) => entry.id === state.backLocation) ?? null;
-            const isBagOnly = /_bag$/i.test(state.backLocation ?? "");
-            const bagAvailable = Boolean(selectedBack?.hasBag) || isBagOnly;
+            const bagAvailable = backSelection.hasBag;
             backWithBagInput.disabled = !bagAvailable;
-            backWithBagInput.checked = bagAvailable && (isBagOnly || Boolean(state.backWithBag));
+            backWithBagInput.checked = bagAvailable && Boolean(backSelection.withBag);
         }
         sexSelect.disabled = state.mode === "weapon";
         poseSelect.disabled = state.mode === "weapon";
@@ -861,7 +860,10 @@ export function mountModelPreview(host, vm, { api, onEdited = null } = {}) {
             add("Персонаж", `ошибка: ${lastCharacterError}`);
         }
         if (state.mode === "back") {
-            add("На спине", resolveBackLocation(state.backLocation, state.backWithBag, characterData));
+            const backSelection = vm.getBackSelection(characterData);
+            add("На спине", backSelection.attachmentType
+                ? `${backSelection.location} (${backSelection.attachmentType})`
+                : backSelection.location);
         }
         add("Метки", (MARKER_NAMES).join(", "));
     }
