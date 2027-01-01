@@ -20,6 +20,7 @@ import {
     packAvailableSlots,
     pickDefaultBone,
     resolveEffectiveModel,
+    resolveFlipY,
     resolveRequest,
 } from "../src/ui/public/modules/model-preview/vm.js";
 import {
@@ -583,4 +584,29 @@ test("VM effective model and diagnostics use serverModel/characterData", () => {
     // у pack-модели нет Bip01_Prop1 => предупреждение
     assert.ok(bothDiagnostics.some((entry) => entry.includes("Bip01_Prop1")));
     assert.ok(both.transforms.markers.some((entry) => entry.name === "muzzle"));
+});
+
+test("resolveFlipY: auto flips FBX (base/pack) and keeps game .x untouched; manual overrides", () => {
+    assert.equal(resolveFlipY(undefined, "fbx"), true);
+    assert.equal(resolveFlipY("auto", "fbx"), true);
+    assert.equal(resolveFlipY("auto", "FBX"), true);
+    assert.equal(resolveFlipY("auto", "x"), false);
+    assert.equal(resolveFlipY("auto", null), false);
+    assert.equal(resolveFlipY("flip", "x"), true);
+    assert.equal(resolveFlipY("flip", "fbx"), true);
+    assert.equal(resolveFlipY("normal", "fbx"), false);
+    assert.equal(resolveFlipY("normal", "x"), false);
+
+    const vm = createModelPreviewVM();
+    vm.setContext({ pack: makePack() });
+    assert.equal(vm.getState().flags.vFlip, "auto");
+    vm.setFlag("vFlip", "flip");
+    assert.equal(vm.getState().flags.vFlip, "flip");
+    vm.setFlag("vFlip", "normal");
+    assert.equal(vm.getState().flags.vFlip, "normal");
+    vm.setFlag("vFlip", "bogus");
+    assert.equal(vm.getState().flags.vFlip, "normal");
+    // Булев setFlag для остальных флагов не сломан.
+    vm.setFlag("grid", 0);
+    assert.equal(vm.getState().flags.grid, false);
 });

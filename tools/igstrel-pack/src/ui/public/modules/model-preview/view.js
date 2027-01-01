@@ -9,7 +9,7 @@
  */
 
 import { createPreviewScene } from "./scene.js";
-import { BONE_OPTIONS, MARKER_NAMES, SCENE_MODES, MODEL_SOURCES } from "./vm.js";
+import { BONE_OPTIONS, MARKER_NAMES, SCENE_MODES, MODEL_SOURCES, V_FLIP_MODES } from "./vm.js";
 
 const AXES = ["X", "Y", "Z"];
 
@@ -156,6 +156,11 @@ export function mountModelPreview(host, vm, { api, onEdited = null } = {}) {
         flagsBox.append(labelNode);
     }
 
+    const vFlipSelect = el("select", { attrs: { "aria-label": "Переворот V текстуры" } });
+    const V_FLIP_LABELS = { auto: "авто (FBX — flip)", flip: "flip", normal: "normal" };
+    for (const mode of V_FLIP_MODES) vFlipSelect.append(option(mode, V_FLIP_LABELS[mode] ?? mode));
+    const vFlipField = field("V текстуры", vFlipSelect);
+
     const refreshBtn = el("button", { type: "button", text: "Обновить", title: "Перечитать статус игры и модели" });
     const resetCameraBtn = el("button", { type: "button", text: "Сбросить камеру" });
 
@@ -176,6 +181,7 @@ export function mountModelPreview(host, vm, { api, onEdited = null } = {}) {
     viewBox.append(
         el("h3", { text: "Отображение" }),
         flagsBox,
+        vFlipField,
         el("div", {
             className: "model-preview-actions",
             children: [resetCameraBtn, refreshBtn],
@@ -295,6 +301,10 @@ export function mountModelPreview(host, vm, { api, onEdited = null } = {}) {
             afterUserAction();
         });
     }
+    vFlipSelect.addEventListener("change", () => {
+        vm.setFlag("vFlip", vFlipSelect.value);
+        afterUserAction();
+    });
     resetCameraBtn.addEventListener("click", () => scene?.resetCamera());
     refreshBtn.addEventListener("click", () => {
         invalidate();
@@ -404,6 +414,7 @@ export function mountModelPreview(host, vm, { api, onEdited = null } = {}) {
         for (const [name, input] of Object.entries(flagInputs)) {
             if (document.activeElement !== input) input.checked = Boolean(state.flags[name]);
         }
+        vFlipSelect.value = state.flags.vFlip ?? "auto";
     }
 
     function syncPoseOptions(state) {
@@ -822,6 +833,7 @@ export function mountModelPreview(host, vm, { api, onEdited = null } = {}) {
 
     const initial = vm.getState();
     for (const [name, input] of Object.entries(flagInputs)) input.checked = Boolean(initial.flags[name]);
+    vFlipSelect.value = initial.flags.vFlip ?? "auto";
     render();
     refreshStatus().then(() => scheduleRender());
 

@@ -10,6 +10,7 @@
 
 import * as THREE from "/vendor/three.module.js";
 import { OrbitController } from "./orbit.js";
+import { resolveFlipY } from "./vm.js";
 
 /**
  * Сетка с ячейкой 0.1 м и яркими линиями на целых метрах (сетка 1×1 м).
@@ -55,7 +56,9 @@ function disposeNode(node) {
         if (child.material) {
             const materials = Array.isArray(child.material) ? child.material : [child.material];
             for (const material of materials) {
-                if (material.map) material.map.dispose();
+                // Текстуры из textureCache принадлежат сцене и переиспользуются между
+                // пересборками меша; их освобождает disposeTextureCache().
+                if (material.map && !material.map.userData?.sharedTexture) material.map.dispose();
                 material.dispose();
             }
         }
@@ -210,7 +213,7 @@ export function createPreviewScene({ container, canvas, onError = null }) {
     let lastCharacter = null;
     let lastCharacterDataRef = null;
     let lastTransforms = null;
-    let flags = { grid: true, axes: true, bbox: true, wireframe: false, markers: true };
+    let flags = { grid: true, axes: true, bbox: true, wireframe: false, markers: true, vFlip: "auto" };
     let disposed = false;
     let needsRender = true;
     let viewInitialized = false;
@@ -230,9 +233,10 @@ export function createPreviewScene({ container, canvas, onError = null }) {
     window.addEventListener("resize", resize);
     resize();
 
-    function loadTexture(url) {
+    function loadTexture(url, flipY = false) {
         if (!url) return Promise.resolve(null);
-        if (textureCache.has(url)) return Promise.resolve(textureCache.get(url));
+        const key = `${url}|${flipY ? "flip" : "normal"}`;
+        if (textureCache.has(key)) return Promise.resolve(textureCache.get(key));
         return new Promise((resolve) => {
             const loader = new THREE.TextureLoader();
             loader.load(
@@ -240,11 +244,12 @@ export function createPreviewScene({ container, canvas, onError = null }) {
                 (texture) => {
                     texture.colorSpace = THREE.SRGBColorSpace;
                     texture.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-                    // PZ .x/FBX UV: по умолчанию V не переворачиваем; при необходимости
-                    // сцену можно пересобрать с flipY через option.
-                    texture.flipY = false;
+                    // PZ .x: V не переворачиваем; новые FBX (base/pack): flipY в режиме «авто».
+                    // Ручной режим flip/normal применяется к текстуре любого формата.
+                    texture.flipY = Boolean(flipY);
+                    texture.userData.sharedTexture = true;
                     texture.needsUpdate = true;
-                    textureCache.set(url, texture);
+                    textureCache.set(key, texture);
                     resolve(texture);
                 },
                 undefined,
@@ -270,7 +275,8 @@ export function createPreviewScene({ container, canvas, onError = null }) {
         if (lastModel?.meshes?.length) {
             const materialOptions = { doubleSide: true, wireframe: flags.wireframe };
             buildMeshGroup(weaponRoot, lastModel.meshes, materialOptions);
-            const texture = lastModel.texture?.url ? await loadTexture(lastModel.texture.url) : null;
+            const flipY = resolveFlipY(flags.vFlip, lastModel.format);
+            const texture = lastModel.texture?.url ? await loadTexture(lastModel.texture.url, flipY) : null;
             if (texture) {
                 for (const child of weaponRoot.children) {
                     if (child.isMesh && child.material) {
@@ -284,7 +290,8 @@ export function createPreviewScene({ container, canvas, onError = null }) {
         if (lastCharacter?.meshes?.length) {
             const materialOptions = { doubleSide: true, wireframe: flags.wireframe };
             buildMeshGroup(characterRoot, lastCharacter.meshes, materialOptions);
-            const texture = lastCharacter.texture?.url ? await loadTexture(lastCharacter.texture.url) : null;
+            const flipY = resolveFlipY(flags.vFlip, lastCharacter.format ?? "x");
+            const texture = lastCharacter.texture?.url ? await loadTexture(lastCharacter.texture.url, flipY) : null;
             if (texture) {
                 for (const child of characterRoot.children) {
                     if (child.isMesh && child.material) {
@@ -456,11 +463,7 @@ export function createPreviewScene({ container, canvas, onError = null }) {
     }
 
     function setFlipY(flipY) {
-        for (const texture of textureCache.values()) {
-            texture.flipY = Boolean(flipY);
-            texture.needsUpdate = true;
-        }
-        needsRender = true;
+        setFlags({ vFlip: flipY ? "flip" : "normal" });
     }
 
     function resetCamera() {

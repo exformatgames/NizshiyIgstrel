@@ -45,13 +45,30 @@ export const GAME_REFERENCE_MODELS = Object.freeze([
 
 export const MARKER_NAMES = Object.freeze(["muzzle", "scope", "world", "Bip01_Prop1", "Bip01_Prop2"]);
 
+export const V_FLIP_MODES = Object.freeze(["auto", "flip", "normal"]);
+
 export const DEFAULT_FLAGS = Object.freeze({
     grid: true,
     axes: true,
     bbox: true,
     wireframe: false,
     markers: true,
+    vFlip: "auto",
 });
+
+/**
+ * Нужно ли переворачивать V-координату текстуры.
+ * - `auto`: flip для новых FBX (base/pack, `format === "fbx"`), обычный V для `.x` игры;
+ * - `flip` / `normal`: принудительно для любого формата.
+ * @param {string} vFlip
+ * @param {string|null|undefined} format
+ * @returns {boolean}
+ */
+export function resolveFlipY(vFlip = "auto", format = "x") {
+    if (vFlip === "flip") return true;
+    if (vFlip === "normal") return false;
+    return String(format ?? "").toLowerCase() === "fbx";
+}
 
 function isPlainObject(value) {
     return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -714,6 +731,12 @@ export function createModelPreviewVM(deps = {}) {
 
     function setFlag(name, value) {
         if (!Object.prototype.hasOwnProperty.call(state.flags, name)) return;
+        if (name === "vFlip") {
+            if (!V_FLIP_MODES.includes(value)) return;
+            state.flags = { ...state.flags, vFlip: value };
+            notify();
+            return;
+        }
         state.flags = { ...state.flags, [name]: Boolean(value) };
         notify();
     }
