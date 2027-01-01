@@ -22,6 +22,7 @@ import {
     resolveEffectiveModel,
     resolveFlipY,
     resolveRequest,
+    stepNumberText,
 } from "../src/ui/public/modules/model-preview/vm.js";
 import {
     attachmentMatrixRow,
@@ -609,4 +610,34 @@ test("resolveFlipY: auto flips FBX (base/pack) and keeps game .x untouched; manu
     // Булев setFlag для остальных флагов не сломан.
     vm.setFlag("grid", 0);
     assert.equal(vm.getState().flags.grid, false);
+});
+
+test("stepNumberText: ±1 к последней видимой цифре и пустое поле → 0 + шаг", () => {
+    assert.equal(stepNumberText("0.0041", 1), "0.0042");
+    assert.equal(stepNumberText("0.0041", -1), "0.004");
+    assert.equal(stepNumberText("0.004", 1), "0.005");
+    assert.equal(stepNumberText("0.004", -1), "0.003");
+    assert.equal(stepNumberText("90", 1), "91");
+    assert.equal(stepNumberText("90", -1), "89");
+    assert.equal(stepNumberText("-90", -1), "-91");
+    assert.equal(stepNumberText("-0.5", 1), "-0.4");
+    assert.equal(stepNumberText("0", 1), "1");
+    assert.equal(stepNumberText("0", -1), "-1");
+    assert.equal(stepNumberText("0.05", -1), "0.04");
+    assert.equal(stepNumberText("1.25", 1), "1.26");
+    assert.equal(stepNumberText("1.500", 1), "1.501");
+    assert.equal(stepNumberText("0.0040", 1), "0.0041");
+    assert.equal(stepNumberText(" 0.0041 ", 1), "0.0042");
+    assert.equal(stepNumberText("1e-3", 1), "0.002");
+    assert.equal(stepNumberText("1.", 1), "2");
+    assert.equal(stepNumberText("0.0001", -1), "0");
+    // Пустое/временно невалидное поле: 0 + шаг поля.
+    assert.equal(stepNumberText("", 1, 0.001), "0.001");
+    assert.equal(stepNumberText("", -1, 0.001), "-0.001");
+    assert.equal(stepNumberText("", 1, 0.5), "0.5");
+    assert.equal(stepNumberText("", 1, 0.0001), "0.0001");
+    assert.equal(stepNumberText("", -1, 0.05), "-0.05");
+    assert.equal(stepNumberText("-", 1, 0.001), "0.001");
+    assert.equal(stepNumberText("abc", -1, 1), "-1");
+    assert.equal(stepNumberText("0.0041", 0), "0.0041");
 });

@@ -9,7 +9,62 @@
  */
 
 import { createPreviewScene } from "./scene.js";
-import { BONE_OPTIONS, MARKER_NAMES, SCENE_MODES, MODEL_SOURCES, V_FLIP_MODES } from "./vm.js";
+import { BONE_OPTIONS, MARKER_NAMES, SCENE_MODES, MODEL_SOURCES, V_FLIP_MODES, stepNumberText } from "./vm.js";
+
+const LIVE_INPUT_DEBOUNCE_MS = 320;
+
+/**
+ * Живой ввод числа без Enter: `input` с дебаунсом ~320 мс, применение на `blur`/Enter,
+ * колесо мыши — ±1 к последней видимой цифре (страница не прокручивается).
+ * Ошибки валидации показывает только `commit`, вызванный после дебаунса/blur/колеса.
+ */
+function attachLiveNumberField(input, { fallbackStep = 1, debounceMs = LIVE_INPUT_DEBOUNCE_MS, commit }) {
+    let timer = null;
+    let dirty = false;
+    const cancel = () => {
+        if (timer !== null) {
+            clearTimeout(timer);
+            timer = null;
+        }
+    };
+    const flush = () => {
+        cancel();
+        if (!dirty) return;
+        dirty = false;
+        if (input.isConnected === false) return;
+        commit(input.value.trim(), "flush");
+    };
+    input.addEventListener("input", () => {
+        dirty = true;
+        cancel();
+        timer = setTimeout(() => {
+            timer = null;
+            if (!dirty) return;
+            dirty = false;
+            if (input.isConnected === false) return;
+            commit(input.value.trim(), "debounce");
+        }, debounceMs);
+    });
+    input.addEventListener("blur", flush);
+    input.addEventListener("keydown", (event) => {
+        if (event.key !== "Enter") return;
+        event.preventDefault();
+        flush();
+        input.blur();
+    });
+    input.addEventListener("wheel", (event) => {
+        if (event.deltaY === 0) return;
+        event.preventDefault();
+        event.stopPropagation();
+        const direction = event.deltaY < 0 ? 1 : -1;
+        const next = stepNumberText(input.value, direction, fallbackStep);
+        input.value = next;
+        cancel();
+        dirty = false;
+        commit(next, "wheel");
+    }, { passive: false });
+    return { cancel };
+}
 
 const AXES = ["X", "Y", "Z"];
 
@@ -289,12 +344,16 @@ export function mountModelPreview(host, vm, { api, onEdited = null } = {}) {
         vm.setPose(poseSelect.value);
         afterUserAction();
     });
-    characterScaleInput.addEventListener("change", () => {
-        const value = Number(characterScaleInput.value);
-        if (Number.isFinite(value) && value > 0) vm.setCharacterScale(value);
-        else characterScaleInput.value = String(vm.getState().characterScale);
-        afterUserAction();
-    });
+    function commitCharacterScale(raw) {
+        const value = Number(raw);
+        if (raw !== "" && Number.isFinite(value) && value > 0) {
+            vm.setCharacterScale(value);
+            afterUserAction();
+        } else {
+            characterScaleInput.value = String(vm.getState().characterScale);
+        }
+    }
+    attachLiveNumberField(characterScaleInput, { fallbackStep: 0.05, commit: commitCharacterScale });
     for (const [name, input] of Object.entries(flagInputs)) {
         input.addEventListener("change", () => {
             vm.setFlag(name, input.checked);
@@ -437,7 +496,7 @@ export function mountModelPreview(host, vm, { api, onEdited = null } = {}) {
         setSelectOptions(poseSelect, entries, state.pose);
     }
 
-    function buildNumberSlider({ value, min, max, step, onCommit, integer = false }) {
+    function buildNumberSlider({ value, min, max, step, onCommit, onInvalid = null, integer = false }) {
         const row = el("div", { className: "model-preview-slider-row" });
         const number = el("input", {
             type: "number",
@@ -464,14 +523,20 @@ export function mountModelPreview(host, vm, { api, onEdited = null } = {}) {
                 return;
             }
             const num = Number(raw);
-            if (!Number.isFinite(num)) return;
+            if (!Number.isFinite(num)) {
+                if (typeof onInvalid === "function") onInvalid(raw);
+                return;
+            }
             lastValue = num;
             if (fromSlider) number.value = formatNumber(num);
             else slider.value = String(Math.min(max, Math.max(min, num)));
             onCommit(num);
         };
         slider.addEventListener("input", () => commit(slider.value, true));
-        number.addEventListener("change", () => commit(number.value.trim(), false));
+        attachLiveNumberField(number, {
+            fallbackStep: Number(step) > 0 ? Number(step) : 1,
+            commit: (raw) => commit(raw, false),
+        });
         row.append(number, slider);
         void integer;
         void lastValue;
@@ -551,7 +616,10 @@ export function mountModelPreview(host, vm, { api, onEdited = null } = {}) {
                 else scaleSlider.value = String(Math.min(3, Math.max(0.0001, num)));
             };
             scaleSlider.addEventListener("input", () => commitScale(scaleSlider.value, true));
-            scaleNumber.addEventListener("change", () => commitScale(scaleNumber.value.trim(), false));
+            attachLiveNumberField(scaleNumber, {
+                fallbackStep: 0.0001,
+                commit: (raw) => commitScale(raw, false),
+            });
             const scaleRow = el("div", { className: "model-preview-slider-row" });
             scaleRow.append(scaleNumber, scaleSlider);
             scaleWrap.append(
@@ -595,6 +663,7 @@ export function mountModelPreview(host, vm, { api, onEdited = null } = {}) {
                             min: isRotate ? -180 : -1,
                             max: isRotate ? 180 : 1,
                             step: isRotate ? 0.5 : 0.001,
+                            onInvalid: (raw) => setEditError(`${key}: «${raw}» — не число.`),
                             onCommit: (num) => {
                                 const valuesNow = AXES.map((_, index) => parseFloatOrNull(axisInputs[index].number.value));
                                 if (num === null) {

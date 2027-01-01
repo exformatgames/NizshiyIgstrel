@@ -70,6 +70,56 @@ export function resolveFlipY(vFlip = "auto", format = "x") {
     return String(format ?? "").toLowerCase() === "fbx";
 }
 
+function trimDecimal(value, decimals) {
+    if (Object.is(value, -0)) value = 0;
+    let text = decimals > 0 ? value.toFixed(decimals) : String(Math.round(value));
+    if (text.includes(".")) text = text.replace(/\.?0+$/, "");
+    if (text === "-0" || text === "") text = "0";
+    return text;
+}
+
+function decimalsOfNumber(value) {
+    if (!Number.isFinite(value)) return 0;
+    const text = String(value);
+    const [mantissa, expPart] = text.toLowerCase().split("e");
+    const frac = (mantissa.split(".")[1] ?? "").length;
+    const exp = expPart === undefined ? 0 : Number(expPart);
+    return Math.max(0, frac - exp);
+}
+
+/**
+ * Шаг числового поля по колесу мыши: ±1 к последней видимой цифре
+ * (`0.0041` → `0.0042`, `90` → `91`). Пустое/нечисловое поле стартует с
+ * `0 + fallbackStep` (для пустого поля — шаг поля). Возвращает строку для input.value.
+ * @param {string} text
+ * @param {number} direction +1 — вверх (увеличить), -1 — вниз
+ * @param {number} [fallbackStep]
+ * @returns {string}
+ */
+export function stepNumberText(text, direction, fallbackStep = 1) {
+    const dir = Math.sign(Number(direction) || 0);
+    const raw = text === null || text === undefined ? "" : String(text).trim();
+    if (dir === 0) return raw;
+    const fallback = Number(fallbackStep) > 0 ? Number(fallbackStep) : 1;
+    const value = raw === "" ? NaN : Number(raw);
+    if (!Number.isFinite(value)) {
+        return trimDecimal(dir * fallback, Math.min(decimalsOfNumber(fallback), 20));
+    }
+    let decimals;
+    if (/^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/.test(raw)) {
+        const [mantissa, expPart] = raw.toLowerCase().split("e");
+        const frac = (mantissa.split(".")[1] ?? "").length;
+        const exp = expPart === undefined ? 0 : Number(expPart);
+        decimals = Math.max(0, frac - exp);
+    } else {
+        decimals = 0;
+    }
+    const capped = Math.min(decimals, 20);
+    const factor = 10 ** capped;
+    const stepped = (Math.round(value * factor) + dir) / factor;
+    return trimDecimal(stepped, capped);
+}
+
 function isPlainObject(value) {
     return value !== null && typeof value === "object" && !Array.isArray(value);
 }
