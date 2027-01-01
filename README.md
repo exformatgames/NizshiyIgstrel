@@ -92,6 +92,7 @@ NizshiyIgstrel/
 - [`docs/CONTENT_GUIDE.md`](docs/CONTENT_GUIDE.md) — инструкция по добавлению модов/навесного, калибров, магазинов, патронов, АКБ, корпусов, оружия; иконки, переводы, цены, лут, автопроверка, частые ошибки.
 - [`docs/templates/`](docs/templates/README.md) — готовые шаблоны записей `IgstrelMods`/`IgstrelBodies`/`IgstrelCalibers`, скриптов и переводов.
 - [`docs/PLAN.md`](docs/PLAN.md) — сводный план и статус этапов.
+- [`docs/BACKLOG.md`](docs/BACKLOG.md) — план задач на будущее (оружие, моды, механики).
 - [`docs/MODIFICATIONS.md`](docs/MODIFICATIONS.md) — исторический черновик системы модификаций (актуальные правила — в RULES v1.2).
 - [`docs/COMPLEXITY.md`](docs/COMPLEXITY.md) — оценка сложности и сроков реализации.
 - `docs/MOD0_CHECKLIST.md` … `docs/MOD4_CHECKLIST.md` — журналы проверки этапов Mod-0…Mod-4 (исторические, до перехода на v2).
