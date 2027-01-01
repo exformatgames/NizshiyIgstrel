@@ -108,13 +108,13 @@ test("model-source resolves pack file model, auto texture and parses geometry wi
     assert.equal(model.meshes[0].positions.length, model.meshes[0].normals.length);
     assert.equal(model.meshes[0].uvs.length, (model.meshes[0].positions.length / 3) * 2);
     assert.equal(model.meshes[0].indices.length, 154 * 3);
-    // pzAxes обменял Y/Z: у фикстуры x [-66..44], y [38.8..56.7], z [-3.0..3.8].
+    // pzAxes = мир PZ (зеркало Z): у фикстуры x [-66..44], y [-3.0..3.8], z [-56.7..-38.8].
     assert.ok(Math.abs(model.bounds.min[0] - -66.015) < 0.05);
     assert.ok(Math.abs(model.bounds.max[0] - 44.032) < 0.05);
-    assert.ok(Math.abs(model.bounds.min[1] - 38.829) < 0.05);
-    assert.ok(Math.abs(model.bounds.max[1] - 56.692) < 0.05);
-    assert.ok(Math.abs(model.bounds.min[2] - -3.024) < 0.05);
-    assert.ok(Math.abs(model.bounds.max[2] - 3.763) < 0.05);
+    assert.ok(Math.abs(model.bounds.min[1] - -3.024) < 0.05);
+    assert.ok(Math.abs(model.bounds.max[1] - 3.763) < 0.05);
+    assert.ok(Math.abs(model.bounds.min[2] - -56.692) < 0.05);
+    assert.ok(Math.abs(model.bounds.max[2] - -38.829) < 0.05);
     assert.equal(model.texture.source, "pack");
     assert.equal(model.texture.path, "textures/custom.png");
     assert.equal(model.texture.name, "custom.png");
@@ -276,7 +276,8 @@ test("model-source finds base IgstrelMk2 model from repository base", (t) => {
     assert.equal(model.attachments.muzzle.offset[1], 0.3998);
     assert.equal(model.attachments.Bip01_Prop1.rotate[0], 90);
     assert.equal(model.triangleCount, 154);
-    assert.ok(Math.abs(model.bounds.max[1] * model.scale - 0.3998) < 1e-3);
+    // В PZ-осях ствол FBX направлен вдоль −Z: z min * 0.01 = -0.3998.
+    assert.ok(Math.abs(model.bounds.min[2] * model.scale - (-0.3998)) < 1e-3);
     assert.equal(model.texture.path, "common/media/textures/NizshiyIgstrel/igstrel_rifle_base.png");
     assert.equal(model.texture.name, "igstrel_rifle_base.png");
     assert.equal(model.warnings.length, 0);

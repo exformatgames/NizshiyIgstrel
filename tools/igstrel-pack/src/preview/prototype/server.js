@@ -3,7 +3,7 @@
  *
  * Отдаёт страницу с three.js и JSON с геометрией моделей:
  *   - ванильный `M16_Rifle.x` из установленной PZ (`--game <PZ media>` или автопоиск);
- *   - `igstrel_base_rifle_v0_8.fbx` из пака (с `pzAxes` и scale 0.01);
+ *   - `igstrel_base_rifle_v0_8.fbx` из пака (с `pzAxes` = мир PZ, scale 0.01);
  *   - `igstrel_base_rifle.fbx` из test/fixtures/models.
  * Ассеты PZ читаются на лету и в репозиторий не копируются.
  *
@@ -106,7 +106,7 @@ function buildModelDescriptors(gameDir) {
             textures: [path.join(packTexturesDir, "igstrel_rifle_base.png")],
             pzAxes: true,
             suggestedScale: 0.01,
-            note: "scale 0.01 из igstrel_models.txt; pzAxes = обмен Y↔Z (pz = (x, z, y))",
+            note: "scale 0.01 из igstrel_models.txt; pzAxes = мир PZ (зеркало Z: pz = (x, y, -z))",
         },
         {
             id: "igstrel-fixture",

@@ -63,15 +63,17 @@ test("prototype server serves page, asset modules and FBX fixture with texture",
     assert.equal(model.texture.name, "igstrel_rifle_base.png");
     assert.equal(model.texture.url, "/api/prototype/texture/igstrel-fixture");
 
-    // pzAxes=0 отключает обмен Y/Z: bbox возвращается к сырым осям FBX.
+    // pzAxes=0 отключает зеркало Z: bbox возвращается к сырым осям FBX.
     const rawResponse = await fetch(`${baseUrl}/api/prototype/model/igstrel-fixture?pzAxes=0`);
     assert.equal(rawResponse.status, 200);
     const raw = await rawResponse.json();
     assert.equal(raw.pzAxes, false);
-    assert.ok(Math.abs(model.bounds.min[1] - raw.bounds.min[2]) < 1e-6);
-    assert.ok(Math.abs(model.bounds.max[1] - raw.bounds.max[2]) < 1e-6);
-    assert.ok(Math.abs(model.bounds.min[2] - raw.bounds.min[1]) < 1e-6);
-    assert.ok(Math.abs(model.bounds.max[2] - raw.bounds.max[1]) < 1e-6);
+    assert.ok(Math.abs(model.bounds.min[0] - raw.bounds.min[0]) < 1e-6);
+    assert.ok(Math.abs(model.bounds.max[0] - raw.bounds.max[0]) < 1e-6);
+    assert.ok(Math.abs(model.bounds.min[1] - raw.bounds.min[1]) < 1e-6);
+    assert.ok(Math.abs(model.bounds.max[1] - raw.bounds.max[1]) < 1e-6);
+    assert.ok(Math.abs(model.bounds.min[2] + raw.bounds.max[2]) < 1e-6);
+    assert.ok(Math.abs(model.bounds.max[2] + raw.bounds.min[2]) < 1e-6);
 
     const textureResponse = await fetch(`${baseUrl}${model.texture.url}`);
     assert.equal(textureResponse.status, 200);
@@ -85,7 +87,7 @@ test("prototype server serves page, asset modules and FBX fixture with texture",
     assert.equal((await missingResponse.json()).ok, false);
 });
 
-test("prototype server returns IgstrelMk2 FBX with pzAxes and script scale matching muzzle offset", async (t) => {
+test("prototype server returns IgstrelMk2 FBX in PZ axes (barrel along -Z, scale 0.01)", async (t) => {
     const { baseUrl } = await startServer(t);
     const response = await fetch(`${baseUrl}/api/prototype/model/igstrel-mk2`);
     assert.equal(response.status, 200);
@@ -98,9 +100,11 @@ test("prototype server returns IgstrelMk2 FBX with pzAxes and script scale match
     assert.equal(model.triangleCount, 154);
     assert.equal(model.texture.name, "igstrel_rifle_base.png");
     assert.equal(model.meshes[0].positions.length, model.meshes[0].normals.length);
-    // Максимум raw Y после pzAxes ≈ 39.979; при scale 0.01 это 0.39979 ≈ muzzle.offset.y (0.3998).
-    assert.ok(model.bounds.max[1] > 39.9 && model.bounds.max[1] < 40.05);
-    assert.ok(Math.abs(model.bounds.max[1] * model.suggestedScale - 0.3998) < 1e-3);
+    // В PZ-осях (Assimp MAKE_LEFT_HANDED) ствол идёт вдоль −Z: z min ≈ -39.979,
+    // при scale 0.01 это -0.39979 (а не +Y, как ошибочно давал обмен Y↔Z).
+    assert.ok(model.bounds.min[2] < -39.9 && model.bounds.min[2] > -40.05);
+    assert.ok(Math.abs(model.bounds.min[2] * model.suggestedScale - (-0.3998)) < 1e-3);
+    assert.ok(model.bounds.max[1] < 6);
 });
 
 test("prototype server returns game M16_Rifle.x model and texture", { skip: !pzMedia ? "Project Zomboid не найден" : false }, async (t) => {

@@ -133,7 +133,7 @@ function renderInfo() {
     addStat("BBox min", formatVec(data.bounds.min));
     addStat("BBox max", formatVec(data.bounds.max));
     addStat("Масштаб", String(state.scale));
-    if (data.format === "fbx") addStat("pzAxes", data.pzAxes ? "да (Y↔Z)" : "нет");
+    if (data.format === "fbx") addStat("pzAxes", data.pzAxes ? "да (Z→−Z, как в PZ)" : "нет");
     addStat(
         "Текстура",
         state.texture

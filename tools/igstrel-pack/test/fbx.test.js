@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { FbxError, isBinaryFbx, parseFbx } from "../src/preview/fbx.js";
-import { testDir } from "./helpers.js";
+import { repoRoot, testDir } from "./helpers.js";
 
 const fixturePath = path.join(testDir, "fixtures", "models", "igstrel_base_rifle.fbx");
 
@@ -70,7 +70,7 @@ test("parseFbx parses binary FBX 7.4 fixture into render-ready mesh", () => {
     assert.ok(mesh.uvs.some((value) => value !== 0));
 });
 
-test("parseFbx pzAxes swaps Y/Z to match Project Zomboid model coordinates", () => {
+test("parseFbx pzAxes mirrors Z (Assimp MAKE_LEFT_HANDED) like Project Zomboid", () => {
     const buffer = fs.readFileSync(fixturePath);
     const fbx = parseFbx(buffer);
     const pz = parseFbx(buffer, { pzAxes: true });
@@ -78,20 +78,68 @@ test("parseFbx pzAxes swaps Y/Z to match Project Zomboid model coordinates", () 
     const pzMesh = pz.meshes[0];
     assert.equal(pzMesh.positions.length, fbxMesh.positions.length);
 
-    for (let axis = 0; axis < 3; axis += 1) {
-        assert.equal(pz.bounds.min[axis], axis === 0 ? fbx.bounds.min[0] : fbx.bounds.min[axis === 1 ? 2 : 1]);
-        assert.equal(pz.bounds.max[axis], axis === 0 ? fbx.bounds.max[0] : fbx.bounds.max[axis === 1 ? 2 : 1]);
+    // PZ-мир = мировой FBX с зеркалом Z: x и y не меняются, z отрицается.
+    for (let i = 0; i < pzMesh.positions.length; i += 3) {
+        approx(pzMesh.positions[i], fbxMesh.positions[i], 1e-4);
+        approx(pzMesh.positions[i + 1], fbxMesh.positions[i + 1], 1e-4);
+        approx(pzMesh.positions[i + 2], -fbxMesh.positions[i + 2], 1e-4);
     }
-    // Композиция W * Swap: трансляция (tx, ty, tz) -> (tx, tz, ty).
-    approx(pzMesh.transform[12], 3.3523, 1e-3);
-    approx(pzMesh.transform[13], 0.174, 1e-3);
-    approx(pzMesh.transform[14], 0, 1e-3);
-
-    // Нормали после обмена осей остаются единичными.
     for (let i = 0; i < pzMesh.normals.length; i += 3) {
+        approx(pzMesh.normals[i], fbxMesh.normals[i], 1e-5);
+        approx(pzMesh.normals[i + 1], fbxMesh.normals[i + 1], 1e-5);
+        approx(pzMesh.normals[i + 2], -fbxMesh.normals[i + 2], 1e-5);
         const length = Math.hypot(pzMesh.normals[i], pzMesh.normals[i + 1], pzMesh.normals[i + 2]);
         approx(length, 1, 1e-3);
     }
+    // Y и Z не обмениваются: bbox зеркалится только по Z.
+    approx(pz.bounds.min[0], fbx.bounds.min[0], 1e-4);
+    approx(pz.bounds.max[0], fbx.bounds.max[0], 1e-4);
+    approx(pz.bounds.min[1], fbx.bounds.min[1], 1e-4);
+    approx(pz.bounds.max[1], fbx.bounds.max[1], 1e-4);
+    approx(pz.bounds.min[2], -fbx.bounds.max[2], 1e-4);
+    approx(pz.bounds.max[2], -fbx.bounds.min[2], 1e-4);
+    // Композиция W * MirrorZ: трансляция (tx, ty, tz) -> (tx, ty, -tz), z-ось -> -1.
+    approx(pzMesh.transform[10], -1, 1e-5);
+    approx(pzMesh.transform[12], 3.3523, 1e-3);
+    approx(pzMesh.transform[13], 0, 1e-3);
+    approx(pzMesh.transform[14], -0.174, 1e-3);
+});
+
+const baseRifleFbxPath = path.join(
+    repoRoot,
+    "Contents",
+    "mods",
+    "NizshiyIgstrel",
+    "common",
+    "media",
+    "models_X",
+    "NizshiyIgstrel",
+    "igstrel_base_rifle_v0_8.fbx",
+);
+
+test("parseFbx pzAxes matches Project Zomboid Assimp world for base rifle FBX (barrel along -Z)", {
+    skip: !fs.existsSync(baseRifleFbxPath) ? "нет igstrel_base_rifle_v0_8.fbx" : false,
+}, () => {
+    const buffer = fs.readFileSync(baseRifleFbxPath);
+    const model = parseFbx(buffer, { pzAxes: true });
+    const { min, max } = model.bounds;
+    // Эталон — Assimp с флагами FileTask_LoadMesh.loadFBX (MAKE_LEFT_HANDED и др.):
+    // bbox x[-0.3344, 1.1909] y[-3.3265, 5.3993] z[-39.9795, 14.6129].
+    approx(min[0], -0.3344, 0.02);
+    approx(max[0], 1.1909, 0.02);
+    approx(min[1], -3.3265, 0.02);
+    approx(max[1], 5.3993, 0.02);
+    approx(min[2], -39.9795, 0.02);
+    approx(max[2], 14.6129, 0.02);
+    // Длинная ось (ствол) — вдоль −Z, а не +Y: иначе в игре расхождение 90°.
+    const extents = [max[0] - min[0], max[1] - min[1], max[2] - min[2]];
+    assert.equal(extents.indexOf(Math.max(...extents)), 2);
+    assert.ok(Math.abs(min[2]) > Math.abs(max[2]));
+
+    // Без pzAxes (сырой мировой FBX) Z зеркалится обратно: z[-14.6129, 39.9795].
+    const raw = parseFbx(buffer);
+    approx(raw.bounds.min[2], -14.6129, 0.02);
+    approx(raw.bounds.max[2], 39.9795, 0.02);
 });
 
 /**

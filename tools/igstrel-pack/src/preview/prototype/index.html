@@ -179,7 +179,7 @@
     </div>
     <label>Модель <select id="modelSelect"></select></label>
     <label>Масштаб <input id="scaleInput" type="number" step="0.001" min="0.000001" value="1"></label>
-    <label class="check"><input id="pzAxesInput" type="checkbox"> FBX pzAxes (Y↔Z)</label>
+    <label class="check"><input id="pzAxesInput" type="checkbox"> FBX как в PZ (Z→−Z)</label>
     <label>Материал
         <select id="modeSelect">
             <option value="texture">Текстура + свет</option>
@@ -216,7 +216,7 @@
                 <li>Текстура не зеркальна и не перевёрнута — переключатель «UV flipY».</li>
                 <li>Нормали — режим «Нормали (цвет)» и блики в режиме «Текстура + свет».</li>
                 <li>Обход граней — снять «DoubleSide»: лицевые стороны не должны пропадать.</li>
-                <li>Оси FBX — переключатель «FBX pzAxes»: ствол должен смотреть вдоль +Y.</li>
+                <li>Оси FBX — переключатель «FBX как в PZ»: PZ загружает FBX через Assimp с MAKE_LEFT_HANDED (зеркало Z), поэтому игровые оси FBX = (x, y, −z). У ванильных .x ствол вдоль +Y; если после включения «как в PZ» ствол FBX смотрит вдоль −Z, значит в игре модель тоже повёрнута — правьте экспорт FBX.</li>
             </ul>
         </div>
     </aside>

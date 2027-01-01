@@ -179,7 +179,7 @@ test("GET /api/model3d serves pack geometry, attachments, scale and texture", as
     assert.equal(mesh.indices.length, 154 * 3);
     assert.equal(model.triangleCount, 154);
     assert.ok(Math.abs(model.bounds.min[0] - -66.015) < 0.05);
-    assert.ok(Math.abs(model.bounds.max[1] - 56.692) < 0.05);
+    assert.ok(Math.abs(model.bounds.min[2] - -56.692) < 0.05);
     assert.equal(model.texture.source, "pack");
     assert.equal(model.texture.path, "textures/custom.png");
     assert.equal(model.texture.name, "custom.png");

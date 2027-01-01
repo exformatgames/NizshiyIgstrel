@@ -162,13 +162,13 @@ test("pack model script attachments (IgstrelBase_IgstrelMk2 / IgstrelBase_Igstre
 
     const pistol = modelAttachmentsFromScript(source, "IgstrelBase_Igstrel");
     assert.ok(pistol);
-    assertVec(pistol.Bip01_Prop1.offset, [0.005, 0.01, 0], 1e-6);
-    assertVec(pistol.Bip01_Prop1.rotate, [90, -90, 180], 1e-6);
+    assertVec(pistol.Bip01_Prop1.offset, [-0.014, 0.042, 0], 1e-6);
+    assertVec(pistol.Bip01_Prop1.rotate, [-180, 0, -90], 1e-6);
     assertMatrix(attachmentMatrixRow(pistol.Bip01_Prop1), [
         0, 1, 0, 0,
+        1, 0, 0, 0,
         0, 0, -1, 0,
-        -1, 0, 0, 0,
-        0.005, 0.01, 0, 1,
+        -0.014, 0.042, 0, 1,
     ]);
 
     assert.equal(modelAttachmentsFromScript(source, "NoSuchModel"), null);
@@ -271,6 +271,20 @@ test("composeAttachmentChain: weapon scale does not scale attachment offsets, ch
         bone: translationMatrix(10, 0, 0),
     });
     assertVec(transformPoint(withBone, 0, 0, 0), [11, 0, 0]);
+});
+
+test("FBX в PZ-осях (ствол −Z) + Bip01_Prop1 rotate 90 0 0 даёт ствол +Y, как у .x", () => {
+    // В PZ FBX приходит зеркалом Z (Assimp MAKE_LEFT_HANDED): ствол вдоль −Z.
+    const barrelTipMesh = [0, 0, -39.9795];
+    const chain = composeAttachmentChain({
+        weaponScale: 0.01,
+        weaponAttachment: { rotate: [90, 0, 0] },
+    });
+    const tip = transformPoint(chain, ...barrelTipMesh);
+    assertVec(tip, [0, 0.399795, 0], 1e-4);
+    // Прежний обмен Y↔Z давал ствол +Y в меше и +Z после поворота — расхождение 90°.
+    const oldSwapTip = transformPoint(chain, 0, 39.9795, 0);
+    assertVec(oldSwapTip, [0, 0, 0.399795], 1e-4);
 });
 
 test("row-vector matrices match three.js Matrix4.fromArray (column-vector transpose)", () => {

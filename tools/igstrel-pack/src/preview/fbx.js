@@ -539,11 +539,13 @@ function boundsOfPositions(positions) {
 
 const SUPPORTED_MESH_CLASS = "Mesh";
 
-// Row-vector обмен Y и Z: (x, y, z) -> (x, z, y).
-const PZ_AXIS_SWAP = [
+// Row-vector зеркало Z: (x, y, z) -> (x, y, -z). Повторяет MAKE_LEFT_HANDED,
+// с которым Assimp/Project Zomboid загружает FBX: PZ-мир = мировой FBX с
+// отрицанием Z. Для .x зеркало не нужно — .x уже в левосторонних осях PZ.
+const PZ_MIRROR_Z = [
     1, 0, 0, 0,
-    0, 0, 1, 0,
     0, 1, 0, 0,
+    0, 0, -1, 0,
     0, 0, 0, 1,
 ];
 
@@ -551,10 +553,13 @@ const PZ_AXIS_SWAP = [
  * Разбирает бинарный FBX 7.x и возвращает статические меши, готовые для рендера.
  * @param {Buffer|Uint8Array} buffer
  * @param {{maxTriangles?: number, pzAxes?: boolean}} [options]
- *   `pzAxes: true` — перевести мировые координаты FBX (Y-up, Z-forward) в
- *   систему координат моделей Project Zomboid (обмен Y/Z: pz = (x, z, y)).
- *   Подтверждено на `igstrel_base_rifle_v0_8.fbx`: после scale = 0.01 из
- *   `igstrel_models.txt` максимум Y совпадает с `muzzle.offset.y = 0.3998`.
+ *   `pzAxes: true` — координаты как в мире Project Zomboid (Assimp
+ *   `MAKE_LEFT_HANDED`): мировая матрица FBX с зеркалом Z, pz = (x, y, -z).
+ *   Сверено с Assimp/`FileTask_LoadMesh.loadFBX` на `igstrel_base_rifle_v0_8.fbx`:
+ *   bbox PZ x[-0.3344, 1.1909] y[-3.3265, 5.3993] z[-39.9795, 14.6129]
+ *   (ствол вдоль −Z, масштаб ×100 из узла Body1), тогда как без `pzAxes` —
+ *   z[-14.6129, 39.9795]. У `.x` (M16_Rifle) оси компилируются без зеркала
+ *   (ствол +Y, bbox совпадает с Assimp).
  * @returns {{
  *   version: number,
  *   meshes: Array<{
@@ -693,7 +698,7 @@ export function parseFbx(buffer, options = {}) {
     };
     const finalMatrix = (modelId) => {
         const world = worldMatrix(modelId);
-        return pzAxes ? mulMat4(world, PZ_AXIS_SWAP) : world;
+        return pzAxes ? mulMat4(world, PZ_MIRROR_Z) : world;
     };
 
     const meshes = [];
@@ -767,7 +772,7 @@ export function parseFbx(buffer, options = {}) {
     for (const object of objects.values()) {
         if (object.kind !== "Geometry" || emittedGeometries.has(object.id)) continue;
         if (object.className && object.className !== SUPPORTED_MESH_CLASS) continue;
-        const built = buildGeometryRender(object.node, pzAxes ? PZ_AXIS_SWAP.slice() : identity4(), options);
+        const built = buildGeometryRender(object.node, pzAxes ? PZ_MIRROR_Z.slice() : identity4(), options);
         if (built.skippable) {
             if (built.reason !== "пустая геометрия") {
                 warnings.push(`Геометрия «${object.name}» пропущена: ${built.reason}.`);
@@ -794,7 +799,7 @@ export function parseFbx(buffer, options = {}) {
                 start: group.start,
                 count: group.count,
             })),
-            transform: pzAxes ? PZ_AXIS_SWAP.slice() : identity4(),
+            transform: pzAxes ? PZ_MIRROR_Z.slice() : identity4(),
             sourceVertexCount: built.sourceVertexCount,
             polygonCount: built.polygonCount,
             triangleCount: built.triangleCount,
