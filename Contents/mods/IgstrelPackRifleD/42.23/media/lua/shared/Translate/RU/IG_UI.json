@@ -3,5 +3,11 @@
     "IGUI_IgstrelPack_IgstrelPackRifleD_Caliber_RifleD": "Винтовочный D",
     "IGUI_IgstrelPack_IgstrelPackRifleD_Ammo_PackSpecial": "Особый",
     "IGUI_IgstrelPack_IgstrelPackRifleD_IgstrelModCaliberRifleD_Name": "Мод игстрела: калибр винтовки D",
-    "IGUI_IgstrelPack_IgstrelPackRifleD_IgstrelModCaliberRifleD_Desc": "Переводит винтовку на калибр D. Нужен корпус «винтовка D»."
+    "IGUI_IgstrelPack_IgstrelPackRifleD_IgstrelModCaliberRifleD_Desc": "Переводит винтовку на калибр D. Нужен корпус «винтовка D».",
+    "IGUI_IgstrelPack_IgstrelPackRifleD_Caliber_CalR10mm": "Новая деталь NewCaliber",
+    "IGUI_IgstrelPack_IgstrelPackRifleD_IgstrelBodySingleLight_Name": "Новая деталь IgstrelBodyNew",
+    "IGUI_IgstrelPack_IgstrelPackRifleD_IgstrelModEmitEco_Name": "Новая деталь IgstrelModNew",
+    "IGUI_IgstrelPack_IgstrelPackRifleD_IgstrelModEmitEco_Desc": "Описание мода.",
+    "IGUI_IgstrelPack_IgstrelPackRifleD_IgstrelModEmitStable_Name": "Стфбилизированный эммитер.",
+    "IGUI_IgstrelPack_IgstrelPackRifleD_IgstrelModEmitStable_Desc": "Немного повышает урон и снижает энергопотребление."
 }

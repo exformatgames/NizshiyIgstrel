@@ -2,7 +2,11 @@
     "NizshiyIgstrel.IgstrelBattery60": "АКБ игстрела (60 ед.)",
     "NizshiyIgstrel.IgstrelBodyRifleD": "Корпус игстрела (винтовка D)",
     "NizshiyIgstrel.IgstrelModCaliberRifleD": "Мод игстрела: калибр винтовки D",
+    "NizshiyIgstrel.IgstrelBodySingleLight": "Новая деталь IgstrelBodyNew",
+    "NizshiyIgstrel.IgstrelModEmitEco": "Новая деталь IgstrelModNew",
+    "NizshiyIgstrel.IgstrelModEmitStable": "Стфбилизированный эммитер.",
     "NizshiyIgstrel.IgstrelMagRifleD": "Магазин игстрела (винтовка D, 4)",
+    "NizshiyIgstrel.IgstrelMagR10mm": "Новая деталь IgstrelMagNew",
     "NizshiyIgstrel.IgstrelAmmoPistolPackSpecial": "Иглы игстрела (Пистолетный, Особый)",
     "NizshiyIgstrel.IgstrelAmmoRifleAPackSpecial": "Иглы игстрела (Винтовочный A, Особый)",
     "NizshiyIgstrel.IgstrelAmmoRifleBPackSpecial": "Иглы игстрела (Винтовочный B, Особый)",
@@ -11,5 +15,10 @@
     "NizshiyIgstrel.IgstrelAmmoRifleDExplosive": "Иглы игстрела (винтовка D, Разрывной)",
     "NizshiyIgstrel.IgstrelAmmoRifleDIncendiary": "Иглы игстрела (винтовка D, Зажигательный)",
     "NizshiyIgstrel.IgstrelAmmoRifleDArmorPiercing": "Иглы игстрела (винтовка D, Бронебойный)",
-    "NizshiyIgstrel.IgstrelAmmoRifleDPackSpecial": "Иглы игстрела (винтовка D, Особый)"
+    "NizshiyIgstrel.IgstrelAmmoRifleDPackSpecial": "Иглы игстрела (винтовка D, Особый)",
+    "NizshiyIgstrel.IgstrelAmmoAmmoR10mmSimple": "Винтовочная игла 10мм. Простой",
+    "NizshiyIgstrel.IgstrelAmmoAmmoR10mmExplosive": "Винтовочная игла 10мм. Разрывной",
+    "NizshiyIgstrel.IgstrelAmmoAmmoR10mmIncendiary": "Винтовочная игла 10мм. Зажигательный",
+    "NizshiyIgstrel.IgstrelAmmoAmmoR10mmArmorPiercing": "Винтовочная игла 10мм. Бронебойный",
+    "NizshiyIgstrel.IgstrelAmmoAmmoR10mmPackSpecial": "Винтовочная игла 10мм. Особый"
 }

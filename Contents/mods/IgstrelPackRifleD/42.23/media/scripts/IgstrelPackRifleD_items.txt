@@ -43,6 +43,41 @@ module NizshiyIgstrel
         Tags = base:hasmetal,
     }
 
+    item IgstrelBodySingleLight
+    {
+        DisplayName = IgstrelBodySingleLight,
+        DisplayCategory = WeaponPart,
+        ItemType = base:weaponpart,
+        Weight = 0.5,
+        Icon = IgstrelBodySingleLight,
+        MetalValue = 12.0,
+        PartType = IgstrelBody,
+        MountOn = NizshiyIgstrel.IgstrelMk2,
+        Tags = base:hasmetal,
+    }
+
+    item IgstrelModEmitEco
+    {
+        DisplayName = IgstrelModEmitEco,
+        DisplayCategory = WeaponPart,
+        ItemType = base:normal,
+        Weight = 0.15,
+        Icon = IgstrelModEmitEco,
+        MetalValue = 6.0,
+        Tags = base:hasmetal,
+    }
+
+    item IgstrelModEmitStable
+    {
+        DisplayName = IgstrelModEmitStable,
+        DisplayCategory = WeaponPart,
+        ItemType = base:normal,
+        Weight = 0.25,
+        Icon = IgstrelModEmitStable,
+        MetalValue = 6.0,
+        Tags = base:hasmetal,
+    }
+
     item IgstrelMagRifleD
     {
         DisplayName = IgstrelMagRifleD,
@@ -50,6 +85,19 @@ module NizshiyIgstrel
         ItemType = base:weaponpart,
         Weight = 0.4,
         Icon = IgstrelMag,
+        MetalValue = 6.0,
+        PartType = IgstrelMag,
+        MountOn = NizshiyIgstrel.IgstrelMk2,
+        Tags = base:hasmetal;base:riflemagazine,
+    }
+
+    item IgstrelMagR10mm
+    {
+        DisplayName = IgstrelMagR10mm,
+        DisplayCategory = WeaponPart,
+        ItemType = base:weaponpart,
+        Weight = 0.1,
+        Icon = IgstrelMagR10mm,
         MetalValue = 6.0,
         PartType = IgstrelMag,
         MountOn = NizshiyIgstrel.IgstrelMk2,
@@ -143,6 +191,56 @@ module NizshiyIgstrel
         ItemType = base:normal,
         Weight = 0.03,
         Icon = IgstrelAmmoRifleDPackSpecial,
+        Tags = base:ammo;base:hasmetal,
+    }
+
+    item IgstrelAmmoAmmoR10mmSimple
+    {
+        DisplayName = IgstrelAmmoAmmoR10mmSimple,
+        DisplayCategory = Ammo,
+        ItemType = base:normal,
+        Weight = 0.02,
+        Icon = IgstrelAmmoAmmoR10mmSimple,
+        Tags = base:ammo;base:hasmetal,
+    }
+
+    item IgstrelAmmoAmmoR10mmExplosive
+    {
+        DisplayName = IgstrelAmmoAmmoR10mmExplosive,
+        DisplayCategory = Ammo,
+        ItemType = base:normal,
+        Weight = 0.02,
+        Icon = IgstrelAmmoAmmoR10mmExplosive,
+        Tags = base:ammo;base:hasmetal,
+    }
+
+    item IgstrelAmmoAmmoR10mmIncendiary
+    {
+        DisplayName = IgstrelAmmoAmmoR10mmIncendiary,
+        DisplayCategory = Ammo,
+        ItemType = base:normal,
+        Weight = 0.02,
+        Icon = IgstrelAmmoAmmoR10mmIncendiary,
+        Tags = base:ammo;base:hasmetal,
+    }
+
+    item IgstrelAmmoAmmoR10mmArmorPiercing
+    {
+        DisplayName = IgstrelAmmoAmmoR10mmArmorPiercing,
+        DisplayCategory = Ammo,
+        ItemType = base:normal,
+        Weight = 0.02,
+        Icon = IgstrelAmmoAmmoR10mmArmorPiercing,
+        Tags = base:ammo;base:hasmetal,
+    }
+
+    item IgstrelAmmoAmmoR10mmPackSpecial
+    {
+        DisplayName = IgstrelAmmoAmmoR10mmPackSpecial,
+        DisplayCategory = Ammo,
+        ItemType = base:normal,
+        Weight = 0.02,
+        Icon = IgstrelAmmoAmmoR10mmPackSpecial,
         Tags = base:ammo;base:hasmetal,
     }
 

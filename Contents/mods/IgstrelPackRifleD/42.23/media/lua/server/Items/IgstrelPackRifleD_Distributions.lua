@@ -36,5 +36,7 @@ addItem("GunStoreMagsAmmo", "NizshiyIgstrel.IgstrelAmmoRifleDArmorPiercing", 4)
 addItem("GunStoreRifles", "NizshiyIgstrel.IgstrelAmmoRifleDPackSpecial", 2)
 addItem("ArmyStorageAmmunition", "NizshiyIgstrel.IgstrelAmmoRifleDPackSpecial", 3)
 addItem("GunStoreMagsAmmo", "NizshiyIgstrel.IgstrelAmmoRifleDPackSpecial", 8)
+addItem("GunStoreRifles", "NizshiyIgstrel.IgstrelAmmoAmmoR10mmPackSpecial", 2)
+addItem("ArmyStorageAmmunition", "NizshiyIgstrel.IgstrelAmmoAmmoR10mmPackSpecial", 3)
 
 return {}

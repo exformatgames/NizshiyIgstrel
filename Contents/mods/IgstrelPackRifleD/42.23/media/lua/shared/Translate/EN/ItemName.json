@@ -2,7 +2,11 @@
     "NizshiyIgstrel.IgstrelBattery60": "Igstrel Battery (60)",
     "NizshiyIgstrel.IgstrelBodyRifleD": "Igstrel Body (Rifle D)",
     "NizshiyIgstrel.IgstrelModCaliberRifleD": "Igstrel Mod: Caliber Rifle D",
+    "NizshiyIgstrel.IgstrelBodySingleLight": "Lightweight body case.",
+    "NizshiyIgstrel.IgstrelModEmitEco": "Economical emitter.",
+    "NizshiyIgstrel.IgstrelModEmitStable": "Stable emitter.",
     "NizshiyIgstrel.IgstrelMagRifleD": "Igstrel Magazine (Rifle D, 4)",
+    "NizshiyIgstrel.IgstrelMagR10mm": "Magazine 10mm (rifle).",
     "NizshiyIgstrel.IgstrelAmmoPistolPackSpecial": "Igstrel Needles (Pistol, Special)",
     "NizshiyIgstrel.IgstrelAmmoRifleAPackSpecial": "Igstrel Needles (Rifle A, Special)",
     "NizshiyIgstrel.IgstrelAmmoRifleBPackSpecial": "Igstrel Needles (Rifle B, Special)",
@@ -11,5 +15,10 @@
     "NizshiyIgstrel.IgstrelAmmoRifleDExplosive": "Igstrel Needles (Rifle D, Explosive)",
     "NizshiyIgstrel.IgstrelAmmoRifleDIncendiary": "Igstrel Needles (Rifle D, Incendiary)",
     "NizshiyIgstrel.IgstrelAmmoRifleDArmorPiercing": "Igstrel Needles (Rifle D, Armor-Piercing)",
-    "NizshiyIgstrel.IgstrelAmmoRifleDPackSpecial": "Igstrel Needles (Rifle D, Special)"
+    "NizshiyIgstrel.IgstrelAmmoRifleDPackSpecial": "Igstrel Needles (Rifle D, Special)",
+    "NizshiyIgstrel.IgstrelAmmoAmmoR10mmSimple": "10 mm rifle needle. Simple",
+    "NizshiyIgstrel.IgstrelAmmoAmmoR10mmExplosive": "10 mm rifle needle. Explosive",
+    "NizshiyIgstrel.IgstrelAmmoAmmoR10mmIncendiary": "10 mm rifle needle. Incendiary",
+    "NizshiyIgstrel.IgstrelAmmoAmmoR10mmArmorPiercing": "10 mm rifle needle. Armor-Piercing",
+    "NizshiyIgstrel.IgstrelAmmoAmmoR10mmPackSpecial": "10 mm rifle needle. Special"
 }

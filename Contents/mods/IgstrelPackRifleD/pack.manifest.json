@@ -6,38 +6,48 @@
   "files": [
     {
       "path": "42.23/media/lua/server/Items/IgstrelPackRifleD_Distributions.lua",
-      "sha256": "a40183be98a8cfc9ab6b69584476f95a13eedf1ae3b2b4816e014db15d3cc673",
-      "size": 2207
+      "sha256": "cd0c55833bce0de5a9405f613cd7a104aa90edb735fa346cdbc71a4f907ea35a",
+      "size": 2372
     },
     {
       "path": "42.23/media/lua/shared/IgstrelPacks/IgstrelPackRifleD.lua",
-      "sha256": "548225371387d0befbc3c7f2a4ef30af00afe2dc8ddc8c8299ae6602304d144a",
-      "size": 6165
+      "sha256": "933b3aedbdcf7fd390ab14a7f5fe416e7e0d88330b45b67f2e00654ab3ea225d",
+      "size": 11590
     },
     {
       "path": "42.23/media/lua/shared/Translate/EN/IG_UI.json",
-      "sha256": "fd4a3bbbc175be3cffade24fe612eb7ca4ddb8e63ab024f34b4c7771e128dc0b",
-      "size": 469
+      "sha256": "6a46405202882922a9e1a8319c847ac203ea2a05c91c8ef976ec75865a4a9333",
+      "size": 1055
     },
     {
       "path": "42.23/media/lua/shared/Translate/EN/ItemName.json",
-      "sha256": "1e6d0c094f5a861a95730269adc87b17106808c1882ee7b4889d04c5f2d918b4",
-      "size": 1087
+      "sha256": "5a359ddaa1fba3bd0efb2e2dbbd34315945b42c29f8af5429c71871ad819466b",
+      "size": 1777
     },
     {
       "path": "42.23/media/lua/shared/Translate/RU/IG_UI.json",
-      "sha256": "6a608e91e7c42ef6715c2d1af50e4d82d12e1563f6bb06ab91f596cfeddfc412",
-      "size": 592
+      "sha256": "28235b446b15390c0f7e594d38a4c48f9e890fbb03682eaabc7f39e71ef0611e",
+      "size": 1290
     },
     {
       "path": "42.23/media/lua/shared/Translate/RU/ItemName.json",
-      "sha256": "33ba269406bb012361241211553e8e9c349516c1751ee421c477c2b074696301",
-      "size": 1461
+      "sha256": "83b4ed8e7bfd50de2259e136e33876ffe13b54ebfa4390659596aadbba6b15ae",
+      "size": 2381
+    },
+    {
+      "path": "42.23/media/registries.lua",
+      "sha256": "bbccd820c60fc669022dd7b0bd681f7578483754907a3b1ff7dd5726356ab6e4",
+      "size": 392
     },
     {
       "path": "42.23/media/scripts/IgstrelPackRifleD_items.txt",
-      "sha256": "603fc30d610c88d6046aea6b6bd899b8b0b52ac27c73f0e412f59087031d2be6",
-      "size": 3897
+      "sha256": "5092bc4f22b1936b42cbacc0141e3789d76b30b2e6d04ffd7b1cea34528e456e",
+      "size": 6552
+    },
+    {
+      "path": "42.23/media/scripts/IgstrelPackRifleD_physics.txt",
+      "sha256": "b41d6237ffb8a4ccfcfb30767509f08dd0268b9c132608b729c06558fec57798",
+      "size": 1974
     },
     {
       "path": "42.23/mod.info",
@@ -48,6 +58,31 @@
       "path": "42.23/poster.png",
       "sha256": "3b23c1c8c6214fb6344c483352a156c9f74ac9d1b6ce919b596dd674a47e88e3",
       "size": 11238
+    },
+    {
+      "path": "common/media/textures/Item_IgstrelAmmoAmmoR10mmArmorPiercing.png",
+      "sha256": "f99ad1e0e58cbafa1a007ed7cc8398e670c1ae5e32f7516c03254de114d1ded5",
+      "size": 353
+    },
+    {
+      "path": "common/media/textures/Item_IgstrelAmmoAmmoR10mmExplosive.png",
+      "sha256": "ab055c9b4dd46671ab715f55514db028286427ccbb520e3b78b107a3c791fb3b",
+      "size": 354
+    },
+    {
+      "path": "common/media/textures/Item_IgstrelAmmoAmmoR10mmIncendiary.png",
+      "sha256": "58af9da8fea5a535ff1a9cd83e467a137c87fa1ef296824b6bce79bacfa4e5a0",
+      "size": 354
+    },
+    {
+      "path": "common/media/textures/Item_IgstrelAmmoAmmoR10mmPackSpecial.png",
+      "sha256": "307305695510f18ca845275466381755b61b7e5692d7fe79b7c3bf7dd59d592c",
+      "size": 351
+    },
+    {
+      "path": "common/media/textures/Item_IgstrelAmmoAmmoR10mmSimple.png",
+      "sha256": "5ffa1b7d293592f7d48730655f7072b83b3908b79f2e10effa6b08205632ab31",
+      "size": 353
     },
     {
       "path": "common/media/textures/Item_IgstrelAmmoPistolPackSpecial.png",
@@ -73,6 +108,26 @@
       "path": "common/media/textures/Item_IgstrelAmmoRifleDPackSpecial.png",
       "sha256": "0206e97b9e36eb1c8319f1467ed7a8b4b0477d30401d4e492f26bddd9a3ca093",
       "size": 352
+    },
+    {
+      "path": "common/media/textures/Item_IgstrelBodySingleLight.png",
+      "sha256": "c6dce486289e27dd3e5f106aec14d0b914e3080aace4b7301058ff6670648357",
+      "size": 334
+    },
+    {
+      "path": "common/media/textures/Item_IgstrelMagR10mm.png",
+      "sha256": "d06d6b142ae0edf2588618138a0aa05d9061f861e0e2662f21e5cfc495a0b5cd",
+      "size": 360
+    },
+    {
+      "path": "common/media/textures/Item_IgstrelModEmitEco.png",
+      "sha256": "1faa1ccba4ce74404b1a201cbb31a1a08f66e2c14be2822ca9384e4fad2f51d1",
+      "size": 276
+    },
+    {
+      "path": "common/media/textures/Item_IgstrelModEmitStable.png",
+      "sha256": "2e35298e2bdf6b84340446b5458afe23b8714d20d4eacd05e845a57dd82767a2",
+      "size": 323
     }
   ]
 }

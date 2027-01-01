@@ -3,5 +3,11 @@
     "IGUI_IgstrelPack_IgstrelPackRifleD_Caliber_RifleD": "Rifle D",
     "IGUI_IgstrelPack_IgstrelPackRifleD_Ammo_PackSpecial": "Special",
     "IGUI_IgstrelPack_IgstrelPackRifleD_IgstrelModCaliberRifleD_Name": "Igstrel Mod: Caliber Rifle D",
-    "IGUI_IgstrelPack_IgstrelPackRifleD_IgstrelModCaliberRifleD_Desc": "Switches the rifle to caliber D. Requires the Rifle D body."
+    "IGUI_IgstrelPack_IgstrelPackRifleD_IgstrelModCaliberRifleD_Desc": "Switches the rifle to caliber D. Requires the Rifle D body.",
+    "IGUI_IgstrelPack_IgstrelPackRifleD_Caliber_CalR10mm": "Rifle caliber 10 mm.",
+    "IGUI_IgstrelPack_IgstrelPackRifleD_IgstrelBodySingleLight_Name": "Lightweight body case.",
+    "IGUI_IgstrelPack_IgstrelPackRifleD_IgstrelModEmitEco_Name": "Economical emitter.",
+    "IGUI_IgstrelPack_IgstrelPackRifleD_IgstrelModEmitEco_Desc": "Reduces energy consumption by 15%%.",
+    "IGUI_IgstrelPack_IgstrelPackRifleD_IgstrelModEmitStable_Name": "Stable emitter.",
+    "IGUI_IgstrelPack_IgstrelPackRifleD_IgstrelModEmitStable_Desc": "Slightly increases damage and reduces power consumption."
 }

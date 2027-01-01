@@ -6,6 +6,8 @@ IgstrelPacks["IgstrelPackRifleD"] = {
     mods = {
         ORDER = {
             "IgstrelModCaliberRifleD",
+            "IgstrelModEmitEco",
+            "IgstrelModEmitStable",
         },
         LIST = {
             IgstrelModCaliberRifleD = {
@@ -33,6 +35,52 @@ IgstrelPacks["IgstrelPackRifleD"] = {
                 grants = {},
                 caliberId = "RifleD",
                 stationPrice = 100,
+            },
+            IgstrelModEmitEco = {
+                id = "IgstrelModEmitEco",
+                nameKey = "IGUI_IgstrelPack_IgstrelPackRifleD_IgstrelModEmitEco_Name",
+                descriptionKey = "IGUI_IgstrelPack_IgstrelPackRifleD_IgstrelModEmitEco_Desc",
+                itemType = "NizshiyIgstrel.IgstrelModEmitEco",
+                weight = 0.15,
+                slotType = "mod",
+                branch = "emitter",
+                branchKey = "IGUI_Igstrel_Branch_Emitter",
+                requiresAll = {},
+                requiresAny = {},
+                conflicts = {},
+                hotSwap = false,
+                fieldTool = "none",
+                modifiers = {
+                    energyPercent = -15,
+                    damagePercent = -2,
+                },
+                grants = {},
+                stationPrice = 20,
+            },
+            IgstrelModEmitStable = {
+                id = "IgstrelModEmitStable",
+                nameKey = "IGUI_IgstrelPack_IgstrelPackRifleD_IgstrelModEmitStable_Name",
+                descriptionKey = "IGUI_IgstrelPack_IgstrelPackRifleD_IgstrelModEmitStable_Desc",
+                itemType = "NizshiyIgstrel.IgstrelModEmitStable",
+                weight = 0.25,
+                slotType = "mod",
+                branch = "emitter",
+                branchKey = "IGUI_Igstrel_Branch_Emitter",
+                requiresAll = {},
+                requiresAny = {},
+                conflicts = {},
+                hotSwap = false,
+                fieldTool = "none",
+                modifiers = {
+                    energyPercent = -5,
+                    damagePercent = 7,
+                    wearPercent = -3,
+                    noisePercent = 3,
+                    rangePercent = 5,
+                    critChancePercent = 2,
+                },
+                grants = {},
+                stationPrice = 20,
             },
         },
     },
@@ -81,6 +129,49 @@ IgstrelPacks["IgstrelPackRifleD"] = {
                     "stock",
                 },
             },
+            IgstrelBodySingleLight = {
+                id = "IgstrelBodySingleLight",
+                nameKey = "IGUI_IgstrelPack_IgstrelPackRifleD_IgstrelBodySingleLight_Name",
+                itemType = "NizshiyIgstrel.IgstrelBodySingleLight",
+                platform = "rifle",
+                calibers = {
+                    "CalR10mm",
+                },
+                slots = {
+                    magazine = 1,
+                    battery = 1,
+                    mod = 3,
+                    muzzle = 1,
+                    scope = 1,
+                    stock = 1,
+                },
+                rules = {
+                    allowLoadedMagSwap = false,
+                    batteryHotSwap = false,
+                    fireModes = {
+                        "Single",
+                    },
+                },
+                modifiers = {
+                    aimingTimePercent = -5,
+                    damagePercent = 3,
+                    energyPercent = -10,
+                    wearPercent = -10,
+                    hitChancePercent = 10,
+                    spreadPercent = -10,
+                },
+                weight = 0.5,
+                branches = {
+                    "emitter",
+                    "coil",
+                    "power",
+                    "stabilizer",
+                    "caliber",
+                    "muzzle",
+                    "scope",
+                    "stock",
+                },
+            },
         },
     },
     calibers = {
@@ -92,11 +183,19 @@ IgstrelPacks["IgstrelPackRifleD"] = {
                 weightPerRound = 0.03,
                 ammoPrefix = "RifleD",
             },
+            CalR10mm = {
+                id = "CalR10mm",
+                nameKey = "IGUI_IgstrelPack_IgstrelPackRifleD_Caliber_CalR10mm",
+                piercingN = 1,
+                weightPerRound = 0.02,
+                ammoPrefix = "AmmoR10mm",
+            },
         },
     },
     magazines = {
         ORDER = {
             "IgstrelMagRifleD",
+            "IgstrelMagR10mm",
         },
         LIST = {
             IgstrelMagRifleD = {
@@ -105,6 +204,13 @@ IgstrelPacks["IgstrelPackRifleD"] = {
                 caliberId = "RifleD",
                 capacity = 4,
                 baseWeight = 0.4,
+            },
+            IgstrelMagR10mm = {
+                id = "IgstrelMagR10mm",
+                itemType = "NizshiyIgstrel.IgstrelMagR10mm",
+                caliberId = "CalR10mm",
+                capacity = 3,
+                baseWeight = 0.1,
             },
         },
     },
@@ -145,8 +251,28 @@ IgstrelPacks["IgstrelPackRifleD"] = {
                 category = "mod",
             },
             {
+                itemType = "NizshiyIgstrel.IgstrelBodySingleLight",
+                price = 200,
+                category = "body",
+            },
+            {
+                itemType = "NizshiyIgstrel.IgstrelModEmitEco",
+                price = 250,
+                category = "mod",
+            },
+            {
+                itemType = "NizshiyIgstrel.IgstrelModEmitStable",
+                price = 250,
+                category = "mod",
+            },
+            {
                 itemType = "NizshiyIgstrel.IgstrelMagRifleD",
                 price = 70,
+                category = "magazine",
+            },
+            {
+                itemType = "NizshiyIgstrel.IgstrelMagR10mm",
+                price = 10,
                 category = "magazine",
             },
             {
@@ -191,6 +317,31 @@ IgstrelPacks["IgstrelPackRifleD"] = {
             },
             {
                 itemType = "NizshiyIgstrel.IgstrelAmmoRifleDPackSpecial",
+                price = 12,
+                category = "ammo",
+            },
+            {
+                itemType = "NizshiyIgstrel.IgstrelAmmoAmmoR10mmSimple",
+                price = 5,
+                category = "ammo",
+            },
+            {
+                itemType = "NizshiyIgstrel.IgstrelAmmoAmmoR10mmExplosive",
+                price = 5,
+                category = "ammo",
+            },
+            {
+                itemType = "NizshiyIgstrel.IgstrelAmmoAmmoR10mmIncendiary",
+                price = 5,
+                category = "ammo",
+            },
+            {
+                itemType = "NizshiyIgstrel.IgstrelAmmoAmmoR10mmArmorPiercing",
+                price = 5,
+                category = "ammo",
+            },
+            {
+                itemType = "NizshiyIgstrel.IgstrelAmmoAmmoR10mmPackSpecial",
                 price = 12,
                 category = "ammo",
             },
