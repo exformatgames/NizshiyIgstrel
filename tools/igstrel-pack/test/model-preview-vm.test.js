@@ -15,10 +15,14 @@ import {
     createModelPreviewVM,
     diagnosticsFor,
     getBaseSlot,
+    hasBagVariant,
+    isBackAttachmentName,
+    listBackLocations,
     listModelOptions,
     markerAttachmentNames,
     packAvailableSlots,
     pickDefaultBone,
+    resolveBackLocation,
     resolveEffectiveModel,
     resolveFlipY,
     resolveRequest,
@@ -710,4 +714,261 @@ test("mirror X only affects character and weapon attached to character", () => {
     // Исходные attachment'ы не мутируют.
     assert.deepEqual(worldAttachments.world.rotate, [180, 0, 180]);
     assert.deepEqual(attachedAttachments.Bip01_Prop1.offset, [1, 0, 0]);
+});
+
+test("back/holster locations: universal list, bag toggle and default rifle_back", () => {
+    assert.equal(isBackAttachmentName("rifle_back"), true);
+    assert.equal(isBackAttachmentName("rifle_back_bag"), true);
+    assert.equal(isBackAttachmentName("holster_right"), true);
+    assert.equal(isBackAttachmentName("ShoulderHolster"), true);
+    assert.equal(isBackAttachmentName("big_blade_back_bag"), true);
+    assert.equal(isBackAttachmentName("backpack_left"), false);
+    assert.equal(isBackAttachmentName("Bip01_Prop1"), false);
+
+    const character = {
+        attachments: {
+            Bip01_Prop1: { offset: [0, 0, 0], bone: "Bip01_Prop1" },
+            Bip01_Prop2: { offset: [0, 0, 0], bone: "Bip01_Prop2" },
+            rifle_back: { offset: [0, 0, 0], bone: "Bip01_BackPack" },
+            rifle_back_bag: { offset: [0, 0, 0], bone: "Bip01_BackPack" },
+            holster_right: { offset: [0, 0, 0], bone: "Bip01_Pelvis" },
+            holster_left: { offset: [0, 0, 0], bone: "Bip01_Pelvis" },
+            big_blade_back_bag: { offset: [0, 0, 0], bone: "Bip01_BackPack" },
+            shovel_back: { offset: [0, 0, 0], bone: "Bip01_BackPack" },
+            shovel_back_bag: { offset: [0, 0, 0], bone: "Bip01_BackPack" },
+            back: { offset: [0, 0, 0], bone: "Bip01_BackPack" },
+        },
+    };
+    const list = listBackLocations(character);
+    assert.deepEqual(list.map((entry) => entry.id), [
+        "rifle_back", "holster_left", "holster_right", "back",
+        "big_blade_back_bag", "shovel_back",
+    ]);
+    assert.equal(list[0].hasBag, true);
+    assert.equal(list.find((entry) => entry.id === "holster_right").hasBag, false);
+    assert.equal(list.find((entry) => entry.id === "big_blade_back_bag").hasBag, false);
+    // _bag-вариант не дублируется отдельным пунктом, если есть базовый.
+    assert.equal(list.some((entry) => entry.id === "rifle_back_bag"), false);
+
+    assert.equal(hasBagVariant("rifle_back", character), true);
+    assert.equal(hasBagVariant("shovel_back", character), true);
+    assert.equal(hasBagVariant("holster_right", character), false);
+    assert.equal(hasBagVariant("big_blade_back_bag", character), true);
+
+    assert.equal(resolveBackLocation("rifle_back", false, character), "rifle_back");
+    assert.equal(resolveBackLocation("rifle_back", true, character), "rifle_back_bag");
+    assert.equal(resolveBackLocation("shovel_back", true, character), "shovel_back_bag");
+    assert.equal(resolveBackLocation("holster_right", true, character), "holster_right");
+    // Осиротевший _bag остаётся собой, даже если переключатель выключен.
+    assert.equal(resolveBackLocation("big_blade_back_bag", false, character), "big_blade_back_bag");
+    assert.equal(resolveBackLocation(undefined, false, character), "rifle_back");
+
+    // Fallback без загруженного персонажа всё равно даёт список лок и rifle_back.
+    const fallback = listBackLocations(null);
+    assert.ok(fallback.some((entry) => entry.id === "rifle_back" && entry.hasBag));
+    assert.ok(fallback.some((entry) => entry.id === "holster_right"));
+});
+
+test("computePreviewTransforms: back mode attaches weapon to back loc with bag toggle and warnings", () => {
+    const bone = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0.1, 0.2, 0.3, 1];
+    const characterData = {
+        attachments: {
+            rifle_back: { offset: [-0.022, -0.101, 0.049], rotate: [-49, 11, 0], bone: "Bip01_BackPack" },
+            rifle_back_bag: { offset: [-0.002, -0.076, 0.104], rotate: [-170, -80, -73], bone: "Bip01_BackPack" },
+            holster_right: { offset: [0.0975, -0.0929, -0.0299], rotate: [-180, -2, 86], bone: "Bip01_Pelvis" },
+        },
+        bones: {
+            rifle_back: {
+                name: "rifle_back",
+                attachment: { offset: [-0.022, -0.101, 0.049], rotate: [-49, 11, 0], bone: "Bip01_BackPack" },
+                attachmentFound: true,
+                boneWorld: bone,
+            },
+            rifle_back_bag: {
+                name: "rifle_back_bag",
+                attachment: { offset: [-0.002, -0.076, 0.104], rotate: [-170, -80, -73], bone: "Bip01_BackPack" },
+                attachmentFound: true,
+                boneWorld: bone,
+            },
+            holster_right: {
+                name: "holster_right",
+                attachment: { offset: [0.0975, -0.0929, -0.0299], rotate: [-180, -2, 86], bone: "Bip01_Pelvis" },
+                attachmentFound: true,
+                boneWorld: bone,
+            },
+        },
+    };
+    const weaponBackAttachment = { offset: [0.01, 0.02, 0.03], rotate: [10, 20, 30] };
+    const attachments = { rifle_back: weaponBackAttachment };
+    const expected = mulMat4(
+        composeAttachmentChain({
+            weaponScale: 1.2,
+            weaponAttachment: weaponBackAttachment,
+            characterAttachment: characterData.attachments.rifle_back,
+            bone,
+            characterScale: 1.5,
+        }),
+        mirrorXMatrix(),
+    );
+
+    const back = computePreviewTransforms({
+        mode: "back",
+        backLocation: "rifle_back",
+        backWithBag: false,
+        characterScale: 1.5,
+        weaponScale: 1.2,
+        attachments,
+        characterData,
+    });
+    assert.equal(back.attachmentName, "rifle_back");
+    assert.equal(back.attachmentFound, true);
+    approxVec(back.weaponMatrix, expected, 1e-9, "back.weaponMatrix");
+    assert.deepEqual(back.warnings, []);
+    approxVec(back.characterMatrix, [
+        -1.5, 0, 0, 0,
+        0, 1.5, 0, 0,
+        0, 0, 1.5, 0,
+        0, 0, 0, 1,
+    ], 1e-9, "back.characterMatrix");
+
+    // Тумблер «С сумкой» → rifle_back_bag, цепочка строится от неё же.
+    const bag = computePreviewTransforms({
+        mode: "back",
+        backLocation: "rifle_back",
+        backWithBag: true,
+        characterScale: 1.5,
+        weaponScale: 1.2,
+        attachments: { rifle_back_bag: weaponBackAttachment },
+        characterData,
+    });
+    assert.equal(bag.attachmentName, "rifle_back_bag");
+    approxVec(
+        bag.weaponMatrix,
+        mulMat4(
+            composeAttachmentChain({
+                weaponScale: 1.2,
+                weaponAttachment: weaponBackAttachment,
+                characterAttachment: characterData.attachments.rifle_back_bag,
+                bone,
+                characterScale: 1.5,
+            }),
+            mirrorXMatrix(),
+        ),
+        1e-9,
+        "bag.weaponMatrix",
+    );
+
+    // У оружия нет attachment одноимённого локации → нулевое смещение + предупреждение.
+    const missingWeaponAtt = computePreviewTransforms({
+        mode: "back",
+        backLocation: "rifle_back",
+        characterScale: 1,
+        weaponScale: 1,
+        attachments: { muzzle: { offset: [0, 0.4, 0] } },
+        characterData,
+    });
+    approxVec(
+        missingWeaponAtt.weaponMatrix,
+        mulMat4(
+            composeAttachmentChain({
+                weaponScale: 1,
+                weaponAttachment: null,
+                characterAttachment: characterData.attachments.rifle_back,
+                bone,
+                characterScale: 1,
+            }),
+            mirrorXMatrix(),
+        ),
+        1e-9,
+        "missingWeaponAtt.weaponMatrix",
+    );
+    assert.equal(missingWeaponAtt.warnings.length, 1);
+    assert.match(missingWeaponAtt.warnings[0], /У модели оружия нет attachment rifle_back/);
+
+    // Локация holster_right без _bag-варианта не переключается тумблером.
+    const holster = computePreviewTransforms({
+        mode: "back",
+        backLocation: "holster_right",
+        backWithBag: true,
+        characterScale: 1,
+        weaponScale: 1,
+        attachments: {},
+        characterData,
+    });
+    assert.equal(holster.attachmentName, "holster_right");
+    assert.match(holster.warnings.join(" "), /нет attachment holster_right/);
+
+    // Нет локации у персонажа → предупреждение.
+    const noLocation = computePreviewTransforms({
+        mode: "back",
+        backLocation: "custom_back",
+        characterScale: 1,
+        weaponScale: 1,
+        attachments: {},
+        characterData,
+    });
+    assert.equal(noLocation.attachmentFound, false);
+    assert.match(noLocation.warnings.join(" "), /У персонажа нет/);
+});
+
+test("VM back mode state, bag toggle, locations and diagnostics warning", () => {
+    let changes = 0;
+    const vm = createModelPreviewVM({ onChange: () => { changes += 1; } });
+    vm.setContext({ pack: makePack(), status: { game: { found: true } } });
+    const initial = changes;
+    vm.setMode("back");
+    assert.equal(vm.getState().mode, "back");
+    assert.equal(vm.getState().backLocation, "rifle_back");
+    assert.equal(vm.getState().backWithBag, false);
+    vm.setBackLocation("rifle_back_bag");
+    assert.equal(vm.getState().backLocation, "rifle_back_bag");
+    assert.equal(vm.getState().backWithBag, true);
+    vm.setBackLocation("holster_right");
+    assert.equal(vm.getState().backLocation, "holster_right");
+    vm.setBackLocation("rifle_back");
+    vm.setBackWithBag(false);
+    assert.equal(vm.getState().backLocation, "rifle_back");
+    assert.equal(vm.getState().backWithBag, false);
+    vm.setBackLocation("");
+    assert.equal(vm.getState().backLocation, "rifle_back");
+    assert.ok(changes >= initial + 5);
+
+    const characterData = {
+        attachments: {
+            rifle_back: { offset: [0, 0, 0], bone: "Bip01_BackPack" },
+            rifle_back_bag: { offset: [0, 0, 0], bone: "Bip01_BackPack" },
+        },
+        bones: {
+            Bip01_Prop1: { attachment: { offset: [0, 0, 0] }, attachmentFound: true, boneWorld: identity4() },
+            Bip01_Prop2: { attachment: { offset: [0, 0, 0] }, attachmentFound: true, boneWorld: identity4() },
+            rifle_back: {
+                attachment: { offset: [0, 0, 0], bone: "Bip01_BackPack" },
+                attachmentFound: true,
+                boneWorld: identity4(),
+            },
+            rifle_back_bag: {
+                attachment: { offset: [0, 0, 0], bone: "Bip01_BackPack" },
+                attachmentFound: true,
+                boneWorld: identity4(),
+            },
+        },
+        warnings: [],
+    };
+    const locations = vm.getBackLocations(characterData);
+    assert.deepEqual(locations.map((entry) => entry.id), ["rifle_back"]);
+    assert.equal(locations[0].hasBag, true);
+
+    // У pack-модели нет attachment rifle_back → предупреждение в диагностике.
+    const diagnostics = vm.getDiagnostics({
+        serverModel: { ok: true, scale: 1, attachments: { muzzle: { offset: [0, 0.4, 0] } }, warnings: [] },
+        characterData,
+    });
+    assert.ok(diagnostics.some((entry) => entry.includes("нет attachment rifle_back")));
+    const transforms = vm.getTransforms({
+        serverModel: { ok: true, scale: 1, attachments: { rifle_back: { offset: [0, 0, 0] } }, warnings: [] },
+        characterData,
+    });
+    assert.equal(transforms.transforms.attachmentName, "rifle_back");
+    assert.ok(transforms.transforms.weaponMatrix.every(Number.isFinite));
+    assert.ok(transforms.transforms.characterMatrix.every(Number.isFinite));
 });

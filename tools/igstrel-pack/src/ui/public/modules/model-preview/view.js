@@ -9,7 +9,7 @@
  */
 
 import { createPreviewScene } from "./scene.js";
-import { BONE_OPTIONS, MARKER_NAMES, SCENE_MODES, MODEL_SOURCES, V_FLIP_MODES, stepNumberText } from "./vm.js";
+import { BONE_OPTIONS, MARKER_NAMES, SCENE_MODES, MODEL_SOURCES, V_FLIP_MODES, stepNumberText, resolveBackLocation } from "./vm.js";
 
 const LIVE_INPUT_DEBOUNCE_MS = 320;
 
@@ -183,6 +183,10 @@ export function mountModelPreview(host, vm, { api, onEdited = null } = {}) {
     const slotSelect = el("select", { attrs: { "aria-label": "Слот" } });
     const boneSelect = el("select", { attrs: { "aria-label": "Кость удержания" } });
     for (const bone of BONE_OPTIONS) boneSelect.append(option(bone, bone));
+    const backLocationSelect = el("select", { attrs: { "aria-label": "Локация на спине" } });
+    const backWithBagInput = el("input", { type: "checkbox" });
+    const backWithBagLabel = el("label", { className: "checkbox model-preview-flag" });
+    backWithBagLabel.append(backWithBagInput, document.createTextNode(" С сумкой"));
     const sexSelect = el("select", { attrs: { "aria-label": "Пол персонажа" } });
     sexSelect.append(option("M", "Мужской (MaleBody)"), option("F", "Женский (FemaleBody)"));
     const poseSelect = el("select", { attrs: { "aria-label": "Поза" } });
@@ -220,13 +224,19 @@ export function mountModelPreview(host, vm, { api, onEdited = null } = {}) {
     const resetCameraBtn = el("button", { type: "button", text: "Сбросить камеру" });
 
     const sourceBox = el("section", { className: "panel model-preview-panel" });
+    const slotField = field("Слот", slotSelect);
+    const boneField = field("Кость удержания", boneSelect);
+    const backLocationField = field("Локация на спине", backLocationSelect);
+    const backBagField = field("Сумка", backWithBagLabel);
     sourceBox.append(
         el("h3", { text: "Источник и модель" }),
         field("Режим", modeSelect),
         field("Источник", sourceSelect),
         field("Модель", modelSelect),
-        field("Слот", slotSelect),
-        field("Кость удержания", boneSelect),
+        slotField,
+        boneField,
+        backLocationField,
+        backBagField,
         field("Пол", sexSelect),
         field("Поза", poseSelect),
         field("Масштаб персонажа", characterScaleInput),
@@ -336,6 +346,14 @@ export function mountModelPreview(host, vm, { api, onEdited = null } = {}) {
         vm.setBone(boneSelect.value);
         afterUserAction();
     });
+    backLocationSelect.addEventListener("change", () => {
+        vm.setBackLocation(backLocationSelect.value);
+        afterUserAction();
+    });
+    backWithBagInput.addEventListener("change", () => {
+        vm.setBackWithBag(backWithBagInput.checked);
+        afterUserAction();
+    });
     sexSelect.addEventListener("change", () => {
         vm.setSex(sexSelect.value);
         afterUserAction();
@@ -430,8 +448,16 @@ export function mountModelPreview(host, vm, { api, onEdited = null } = {}) {
         }
     }
 
+    function modeUsesCharacter(mode) {
+        return mode === "character" || mode === "both" || mode === "back";
+    }
+
+    function modeUsesWeapon(mode) {
+        return mode === "weapon" || mode === "both" || mode === "back";
+    }
+
     async function loadCharacterIfNeeded(state) {
-        if (state.mode !== "character" && state.mode !== "both") return { data: null, error: null };
+        if (!modeUsesCharacter(state.mode)) return { data: null, error: null };
         const key = `${state.sex}:${state.pose}:${state.characterScale}`;
         if (lastCharacterKey === key) return { data: lastCharacterData, error: lastCharacterError };
         const url = characterStatusFor(state);
@@ -450,7 +476,7 @@ export function mountModelPreview(host, vm, { api, onEdited = null } = {}) {
     }
 
     // ------------------------------ controls rendering ------------------------------
-    function syncSelectControls(state) {
+    function syncSelectControls(state, characterData = null) {
         modeSelect.value = state.mode;
         sourceSelect.value = state.source;
         setSelectOptions(modelSelect, state.options, state.selectionId, state.options.length === 0 ? "— нет моделей в источнике —" : null);
@@ -460,10 +486,23 @@ export function mountModelPreview(host, vm, { api, onEdited = null } = {}) {
         const slotEntries = slots.map((slot) => ({ id: slot, label: slot === "static" ? "static — в руках" : "world — на поверхности" }));
         setSelectOptions(slotSelect, slotEntries, state.slot, slots.length === 0 ? "—" : null);
         slotSelect.disabled = slots.length <= 1;
-        slotSelect.closest(".model-preview-field")?.classList.toggle("hidden", state.mode === "character");
+        slotField.classList.toggle("hidden", state.mode === "character" || state.mode === "back");
         boneSelect.value = state.bone;
         boneSelect.disabled = state.mode !== "both";
-        boneSelect.closest(".model-preview-field")?.classList.toggle("hidden", state.mode !== "both");
+        boneField.classList.toggle("hidden", state.mode !== "both");
+        const isBackMode = state.mode === "back";
+        backLocationField.classList.toggle("hidden", !isBackMode);
+        backBagField.classList.toggle("hidden", !isBackMode);
+        if (isBackMode) {
+            const backOptions = vm.getBackLocations(characterData);
+            setSelectOptions(backLocationSelect, backOptions, state.backLocation, backOptions.length === 0 ? "—" : null);
+            backLocationSelect.disabled = backOptions.length === 0;
+            const selectedBack = backOptions.find((entry) => entry.id === state.backLocation) ?? null;
+            const isBagOnly = /_bag$/i.test(state.backLocation ?? "");
+            const bagAvailable = Boolean(selectedBack?.hasBag) || isBagOnly;
+            backWithBagInput.disabled = !bagAvailable;
+            backWithBagInput.checked = bagAvailable && (isBagOnly || Boolean(state.backWithBag));
+        }
         sexSelect.disabled = state.mode === "weapon";
         poseSelect.disabled = state.mode === "weapon";
         characterScaleInput.disabled = state.mode === "weapon";
@@ -821,6 +860,9 @@ export function mountModelPreview(host, vm, { api, onEdited = null } = {}) {
         } else if (lastCharacterError && (state.mode === "character" || state.mode === "both")) {
             add("Персонаж", `ошибка: ${lastCharacterError}`);
         }
+        if (state.mode === "back") {
+            add("На спине", resolveBackLocation(state.backLocation, state.backWithBag, characterData));
+        }
         add("Метки", (MARKER_NAMES).join(", "));
     }
 
@@ -849,18 +891,19 @@ export function mountModelPreview(host, vm, { api, onEdited = null } = {}) {
         const characterData = characterResult.data;
         vm.chooseActiveAttachment(modelData, initialState.activeAttachment);
         const state = vm.getState();
+        syncSelectControls(state, characterData);
         const transforms = vm.getTransforms({ serverModel: modelData, characterData }).transforms;
         const warnings = vm.getDiagnostics({ serverModel: modelData, characterData });
-        if (modelResult.error && (state.mode === "weapon" || state.mode === "both")) {
+        if (modelResult.error && modeUsesWeapon(state.mode)) {
             warnings.unshift(`Модель не загружена: ${modelResult.error}`);
         }
-        if (characterResult.error && (state.mode === "character" || state.mode === "both")) {
+        if (characterResult.error && modeUsesCharacter(state.mode)) {
             warnings.unshift(`Персонаж не загружен: ${characterResult.error}`);
         }
         // Сообщение об ошибке модели показываем и в оверлее, чтобы было видно без панели.
-        const primaryError = modelResult.error && (state.mode === "weapon" || state.mode === "both")
+        const primaryError = modelResult.error && modeUsesWeapon(state.mode)
             ? modelResult.error
-            : characterResult.error && (state.mode === "character" || state.mode === "both")
+            : characterResult.error && modeUsesCharacter(state.mode)
                 ? characterResult.error
                 : null;
         showOverlay(primaryError ? `Ошибка: ${primaryError}` : "", Boolean(primaryError));
@@ -880,6 +923,8 @@ export function mountModelPreview(host, vm, { api, onEdited = null } = {}) {
                 state.mode,
                 state.slot,
                 state.bone,
+                state.backLocation,
+                state.backWithBag,
                 state.sex,
                 state.pose,
                 state.characterScale,

@@ -332,11 +332,12 @@ function characterAttachments(mediaDir, modelName, cache) {
     const entry = models.get(modelName)
         ?? [...models.values()].find((item) => item.name.toLowerCase() === modelName.toLowerCase());
     if (!entry) return {};
+    // Отдаём все attachment'ы персонажа: Bip01_Prop1/2 для рук, а также
+    // back/holster-локации (rifle_back, rifle_back_bag, holster_right, ...)
+    // для режима «Оружие на спине».
     const result = {};
     for (const [name, attachment] of Object.entries(entry.attachments ?? {})) {
-        if (/^Bip01_Prop[12]$/i.test(name)) {
-            result[name] = attachment;
-        }
+        result[name] = attachment;
     }
     return result;
 }
@@ -554,6 +555,27 @@ export function createCharacterSource({ gameMediaDir = null } = {}) {
             if (!attachment) {
                 warnings.push(`У персонажа ${bodyInfo.model} нет attachment ${name} — используется нулевое смещение.`);
             }
+        }
+        // Остальные attachment'ы персонажа (back/holster-локации и т.п.): мировая
+        // матрица = attachmentMatrix * W_bone, где bone берётся из `bone = ...`.
+        // Без боне-локации или с неизвестной костью запись пропускается.
+        for (const [name, attachment] of Object.entries(attachments)) {
+            if (bones[name]) continue;
+            const boneName = attachment?.bone;
+            if (!boneName) continue;
+            const boneWorld = effectiveWorld(boneName);
+            if (!boneWorld) continue;
+            const attachmentMatrix = attachmentMatrixRow(attachment);
+            const worldMatrix = mulMat4(attachmentMatrix, boneWorld);
+            bones[name] = {
+                name,
+                attachment,
+                attachmentFound: true,
+                boneWorld,
+                attachmentMatrix,
+                matrix: worldMatrix,
+                translation: [worldMatrix[12], worldMatrix[13], worldMatrix[14]],
+            };
         }
 
         const modelName = bodyInfo.model;

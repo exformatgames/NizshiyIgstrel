@@ -202,7 +202,7 @@ test("character source skins a synthetic body, applies pose frame and attachment
     const media = makeFakeGame(t, { rotateZ: 90 });
     fs.writeFileSync(
         path.join(media, "scripts", "generated", "models_characters.txt"),
-        `module Base\n{\n    model MaleBody\n    {\n        mesh = Skinned/MaleBody,\n        attachment Bip01_Prop1\n        {\n            offset = 0.0 1.0 0.0,\n            rotate = 0.0 0.0 0.0,\n            bone = Bip01_Prop1,\n        }\n        attachment Bip01_Prop2\n        {\n            offset = -0.0032 0.0 0.0,\n            rotate = 0.0 0.0 0.0,\n            bone = Bip01_Prop2,\n        }\n    }\n}\n`,
+        `module Base\n{\n    model MaleBody\n    {\n        mesh = Skinned/MaleBody,\n        attachment Bip01_Prop1\n        {\n            offset = 0.0 1.0 0.0,\n            rotate = 0.0 0.0 0.0,\n            bone = Bip01_Prop1,\n        }\n        attachment Bip01_Prop2\n        {\n            offset = -0.0032 0.0 0.0,\n            rotate = 0.0 0.0 0.0,\n            bone = Bip01_Prop2,\n        }\n        attachment rifle_back\n        {\n            offset = 0.5 0.0 0.0,\n            rotate = 0.0 0.0 0.0,\n            bone = Bip01_Pelvis,\n        }\n        attachment rifle_back_bag\n        {\n            offset = 0.25 0.0 0.0,\n            rotate = 0.0 0.0 0.0,\n            bone = Bip01_Pelvis,\n        }\n    }\n}\n`,
     );
     const source = createCharacterSource({ gameMediaDir: media });
     const result = source.resolveCharacter({ sex: "M", pose: "Bob_Idle" });
@@ -244,6 +244,15 @@ test("character source skins a synthetic body, applies pose frame and attachment
     // Prop2 offset (-0.0032,0,0) после поворота → (0, 0.0032, 0).
     assert.ok(Math.abs(result.bones.Bip01_Prop2.translation[1] - 0.0032) < 2e-5);
     assert.ok(Math.abs(result.bones.Bip01_Prop2.translation[0]) < 2e-5);
+    // Back/holster-локации персонажа тоже отдаются в bones с мировой матрицей
+    // attachmentMatrix * W_bone (кость локации — Bip01_Pelvis).
+    assert.equal(result.attachments.rifle_back.bone, "Bip01_Pelvis");
+    assert.equal(result.bones.rifle_back.attachmentFound, true);
+    assert.equal(result.bones.rifle_back_bag.attachmentFound, true);
+    // offset (0.5, 0, 0) повёрнут на 90° вокруг Z → (0, -0.5, 0).
+    assert.ok(Math.abs(result.bones.rifle_back.translation[0]) < 2e-5);
+    assert.ok(Math.abs(result.bones.rifle_back.translation[1] - -0.5) < 2e-5);
+    assert.ok(Math.abs(result.bones.rifle_back_bag.translation[1] - -0.25) < 2e-5);
     assert.equal(result.warnings.length, 0);
 });
 
@@ -292,6 +301,10 @@ test("character source applies game MaleBody/FemaleBody attachments and caches m
     assert.equal(male.texture.path, "textures/Body/MaleBody02a.png");
     assert.equal(male.bones.Bip01_Prop1.attachmentFound, true);
     assert.equal(male.bones.Bip01_Prop2.attachmentFound, true);
+    assert.equal(male.bones.rifle_back.attachmentFound, true);
+    assert.equal(male.bones.rifle_back_bag.attachmentFound, true);
+    assert.equal(male.attachments.rifle_back.bone, "Bip01_BackPack");
+    assert.ok(male.bones.rifle_back.translation.every(Number.isFinite));
     // MaleBody.Bip01_Prop2.offset = -0.0032: позиция отличается от «чистой» кости.
     assert.deepEqual(male.bones.Bip01_Prop2.attachment.offset, [-0.0032, -0, 0]);
     assert.ok(male.bones.Bip01_Prop1.translation.every(Number.isFinite));

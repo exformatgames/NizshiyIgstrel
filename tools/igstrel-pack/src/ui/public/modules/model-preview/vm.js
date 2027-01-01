@@ -27,7 +27,99 @@ export const SCENE_MODES = Object.freeze([
     { id: "weapon", label: "Оружие" },
     { id: "character", label: "Персонаж" },
     { id: "both", label: "Оба" },
+    { id: "back", label: "Оружие на спине" },
 ]);
+
+/** Запасной список back/holster-лок из models_characters.txt (если персонаж ещё не загружен). */
+export const FALLBACK_BACK_ATTACHMENTS = Object.freeze([
+    "rifle_back", "rifle_back_bag",
+    "holster_right", "holster_left", "ShoulderHolster", "AnkleHolster",
+    "shovel_back", "shovel_back_bag",
+    "big_w_back", "big_w_back_bag",
+    "blade_back", "big_blade_back_bag",
+    "racket_back", "racket_back_bag",
+    "fryingpan_back", "fryingpan_back_bag",
+    "saucepan_back", "saucepan_back_bag",
+    "crowbar_back", "axe_back", "meatcleaver_in_back", "knife_in_back",
+    "back_guitar", "back_guitar_acoustic", "back", "knife_belt_back",
+]);
+
+export const DEFAULT_BACK_LOCATION = "rifle_back";
+
+/** Имя attachment'а персонажа относится к спине/кобуре (back/holster). */
+export function isBackAttachmentName(name) {
+    if (typeof name !== "string" || name === "") return false;
+    return /holster/i.test(name) || /(?:^|_)back(?:$|_)/i.test(name);
+}
+
+function characterAttachmentNames(characterData) {
+    if (isPlainObject(characterData?.attachments) && Object.keys(characterData.attachments).length > 0) {
+        return Object.keys(characterData.attachments);
+    }
+    return [...FALLBACK_BACK_ATTACHMENTS];
+}
+
+function backAttachmentNames(characterData) {
+    return characterAttachmentNames(characterData).filter(isBackAttachmentName);
+}
+
+/**
+ * Универсальный список back/holster-лок из models_characters.txt.
+ * `_bag`-варианты, у которых есть базовое имя, скрыты в переключателе «С сумкой».
+ * @returns {{id: string, label: string, hasBag: boolean}[]}
+ */
+export function listBackLocations(characterData = null) {
+    const names = backAttachmentNames(characterData);
+    const lowerSet = new Set(names.map((name) => name.toLowerCase()));
+    const priority = (name) => {
+        if (name === DEFAULT_BACK_LOCATION) return 0;
+        if (/^rifle_back/i.test(name)) return 1;
+        if (/holster/i.test(name)) return 2;
+        return 3;
+    };
+    const sorted = [...new Set(names)].sort((a, b) => priority(a) - priority(b) || a.localeCompare(b));
+    const result = [];
+    for (const name of sorted) {
+        const isBag = /_bag$/i.test(name);
+        if (isBag && lowerSet.has(name.slice(0, -4).toLowerCase())) continue;
+        const hasBag = isBag ? false : lowerSet.has(`${name}_bag`.toLowerCase());
+        result.push({
+            id: name,
+            label: hasBag ? `${name} (+ с сумкой)` : name,
+            hasBag,
+        });
+    }
+    return result;
+}
+
+/** Есть ли у локации вариант «с сумкой» (`<loc>_bag`). */
+export function hasBagVariant(location, characterData = null) {
+    const name = String(location ?? "");
+    if (/_bag$/i.test(name)) return true;
+    const names = backAttachmentNames(characterData).map((entry) => entry.toLowerCase());
+    return names.includes(`${name.toLowerCase()}_bag`);
+}
+
+/**
+ * Итоговое имя локации с учётом переключателя «С сумкой»
+ * (`rifle_back` + bag → `rifle_back_bag`; если `_bag`-варианта нет — исходное имя).
+ */
+export function resolveBackLocation(location, withBag = false, characterData = null) {
+    const raw = typeof location === "string" && location.trim() !== ""
+        ? location.trim()
+        : DEFAULT_BACK_LOCATION;
+    const names = backAttachmentNames(characterData);
+    const lower = new Set(names.map((entry) => entry.toLowerCase()));
+    if (/_bag$/i.test(raw)) {
+        if (withBag) return raw;
+        // Осиротевший `_bag` (без базовой локации, напр. big_blade_back_bag) остаётся собой.
+        const base = raw.slice(0, -4);
+        return lower.has(base.toLowerCase()) ? base : raw;
+    }
+    if (!withBag) return raw;
+    const bagName = `${raw}_bag`;
+    return names.find((entry) => entry.toLowerCase() === bagName.toLowerCase()) ?? raw;
+}
 
 export const MODEL_SOURCES = Object.freeze([
     { id: "pack", label: "Пак" },
@@ -391,6 +483,8 @@ export function computePreviewTransforms({
     mode = "weapon",
     slot = "static",
     bone = null,
+    backLocation = DEFAULT_BACK_LOCATION,
+    backWithBag = false,
     characterScale = 1.5,
     weaponScale = 1,
     attachments = {},
@@ -400,8 +494,8 @@ export function computePreviewTransforms({
     const scale = finiteOr(weaponScale, 1);
     const charScale = finiteOr(characterScale, 1.5);
     const attachmentsMap = isPlainObject(attachments) ? attachments : {};
-    const hasCharacter = mode === "character" || mode === "both";
-    const hasWeapon = mode === "weapon" || mode === "both";
+    const hasCharacter = mode === "character" || mode === "both" || mode === "back";
+    const hasWeapon = mode === "weapon" || mode === "both" || mode === "back";
     let weaponMatrix = null;
     let weaponChainAfterScale = null;
     let attachmentName = null;
@@ -415,6 +509,33 @@ export function computePreviewTransforms({
             }
             weaponChainAfterScale = attachmentMatrixRow(worldAtt);
             weaponMatrix = mulMat4(scalingMatrix(scale), weaponChainAfterScale);
+        } else if (mode === "back") {
+            // Режим «Оружие на спине»: как testOnBackItem в PZ — локация персонажа
+            // (rifle_back/rifle_back_bag/holster_...), затем одноимённый attachment
+            // оружия (если он есть у модели), затем кость локации, масштаб и зеркало.
+            const location = resolveBackLocation(backLocation, backWithBag, characterData);
+            attachmentName = location;
+            const charEntry = safeBoneEntry(characterData, location);
+            const charAtt = charEntry?.attachment ?? null;
+            attachmentFound = Boolean(charEntry?.attachmentFound && charAtt);
+            if (!charEntry) {
+                warnings.push(`У персонажа нет кости/attachment ${location} — используется нулевое смещение.`);
+            } else if (!attachmentFound) {
+                warnings.push(`У персонажа нет attachment ${location} — используется нулевое смещение.`);
+            }
+            let weaponAtt = findAttachment(attachmentsMap, location);
+            if (!weaponAtt) {
+                warnings.push(`У модели оружия нет attachment ${location} — используется нулевое смещение.`);
+                weaponAtt = null;
+            }
+            const boneMatrix = charEntry?.boneWorld ?? null;
+            let chain = attachmentMatrixRow(weaponAtt);
+            chain = mulMat4(chain, attachmentMatrixRow(charAtt));
+            if (boneMatrix) chain = mulMat4(chain, boneMatrix);
+            chain = mulMat4(chain, scalingMatrix(charScale));
+            chain = mulMat4(chain, mirrorXMatrix());
+            weaponChainAfterScale = chain;
+            weaponMatrix = mulMat4(scalingMatrix(scale), chain);
         } else if (mode === "both") {
             const selectedBone = bone && BONE_OPTIONS.includes(bone) ? bone : pickDefaultBone(attachmentsMap);
             attachmentName = selectedBone;
@@ -546,6 +667,8 @@ export function createModelPreviewVM(deps = {}) {
         sex: "M",
         pose: "Bob_IdleAimRifle",
         bone: "Bip01_Prop1",
+        backLocation: DEFAULT_BACK_LOCATION,
+        backWithBag: false,
         characterScale: 1.5,
         flags: { ...DEFAULT_FLAGS },
         activeAttachment: null,
@@ -779,6 +902,19 @@ export function createModelPreviewVM(deps = {}) {
         notify();
     }
 
+    function setBackLocation(location) {
+        if (typeof location !== "string" || location.trim() === "") return;
+        const name = location.trim();
+        state.backLocation = name;
+        if (/_bag$/i.test(name)) state.backWithBag = true;
+        notify();
+    }
+
+    function setBackWithBag(value) {
+        state.backWithBag = Boolean(value);
+        notify();
+    }
+
     function setCharacterScale(value) {
         const number = Number(value);
         if (!Number.isFinite(number) || number <= 0) return;
@@ -889,6 +1025,8 @@ export function createModelPreviewVM(deps = {}) {
             mode: state.mode,
             slot: state.slot,
             bone,
+            backLocation: state.backLocation,
+            backWithBag: state.backWithBag,
             characterScale: state.characterScale,
             weaponScale: effective.scale,
             attachments: effective.attachments,
@@ -905,6 +1043,8 @@ export function createModelPreviewVM(deps = {}) {
             mode: state.mode,
             slot: state.slot,
             bone: state.bone,
+            backLocation: state.backLocation,
+            backWithBag: state.backWithBag,
             characterScale: state.characterScale,
             weaponScale: effective.scale,
             attachments: effective.attachments,
@@ -937,6 +1077,9 @@ export function createModelPreviewVM(deps = {}) {
         setSex,
         setPose,
         setBone,
+        setBackLocation,
+        setBackWithBag,
+        getBackLocations: (characterData = null) => listBackLocations(characterData),
         setCharacterScale,
         setFlag,
         setActiveAttachment,
