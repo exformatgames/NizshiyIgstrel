@@ -29,6 +29,11 @@
     "IGUI_IgstrelPack_IgstrelBaseMods_IgstrelBaseModsModDmg25Leg_Desc": "Increases needle speed.",
     "IGUI_IgstrelPack_IgstrelBaseMods_IgstrelBaseModsModDmg25PLeg_Name": "Accelerator module V2.8PL",
     "IGUI_IgstrelPack_IgstrelBaseMods_IgstrelBaseModsModDmg25PLeg_Desc": "Increases needle speed.",
-    "IGUI_IgstrelPack_IgstrelBaseMods_IgstrelBaseModsModDmg25HLeg_Name": "Accelerator module V2.8HL",
-    "IGUI_IgstrelPack_IgstrelBaseMods_IgstrelBaseModsModDmg25HLeg_Desc": "Increases needle speed."
+    "IGUI_IgstrelPack_IgstrelBaseMods_IgstrelBaseModsModDmg25RLeg_Name": "Accelerator module V2.8RL",
+    "IGUI_IgstrelPack_IgstrelBaseMods_IgstrelBaseModsModDmg25RLeg_Desc": "Increases needle speed.",
+    "IGUI_IgstrelPack_IgstrelBaseMods_IgstrelBaseModsBodyPistoStdExt_Name": "Extended Body(Pistol)",
+    "IGUI_IgstrelPack_IgstrelBaseMods_IgstrelBaseModsBodyPistolStdLight_Name": "Lightweight body (Pistol)",
+    "IGUI_IgstrelPack_IgstrelBaseMods_IgstrelBaseModsBodyRifleStdExt_Name": "Extended Body(Rifle)",
+    "IGUI_IgstrelPack_IgstrelBaseMods_IgstrelBaseModsBodyRifleStdLight_Name": "Lightweight body(Rifle)",
+    "IGUI_IgstrelPack_IgstrelBaseMods_IgstrelBaseModsBodyRifleStdAuto_Name": "Improved Hull(Rifle)"
 }

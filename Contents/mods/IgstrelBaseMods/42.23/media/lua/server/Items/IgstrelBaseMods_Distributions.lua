@@ -23,5 +23,9 @@ addItem("ArmyStorageAmmunition", "NizshiyIgstrel.IgstrelBaseModsModDmg15P", 2)
 addItem("ArmyStorageAmmunition", "NizshiyIgstrel.IgstrelBaseModsModDmg15R", 2)
 addItem("ArmyStorageAmmunition", "NizshiyIgstrel.IgstrelBaseModsModDmg20", 1)
 addItem("ArmyStorageAmmunition", "NizshiyIgstrel.IgstrelBaseModsModDmg30", 1)
+addItem("ArmyStorageAmmunition", "NizshiyIgstrel.IgstrelBaseModsBodyPistoStdExt", 1)
+addItem("ArmyStorageAmmunition", "NizshiyIgstrel.IgstrelBaseModsBodyPistolStdLight", 1)
+addItem("ArmyStorageAmmunition", "NizshiyIgstrel.IgstrelBaseModsBodyRifleStdExt", 1)
+addItem("ArmyStorageAmmunition", "NizshiyIgstrel.IgstrelBaseModsBodyRifleStdLight", 1)
 
 return {}

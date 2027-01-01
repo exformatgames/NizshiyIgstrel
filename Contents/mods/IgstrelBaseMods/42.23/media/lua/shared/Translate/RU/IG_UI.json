@@ -29,6 +29,11 @@
     "IGUI_IgstrelPack_IgstrelBaseMods_IgstrelBaseModsModDmg25Leg_Desc": "Увеличивает скорость игл.",
     "IGUI_IgstrelPack_IgstrelBaseMods_IgstrelBaseModsModDmg25PLeg_Name": "Ускорительный модуль V2.8PL",
     "IGUI_IgstrelPack_IgstrelBaseMods_IgstrelBaseModsModDmg25PLeg_Desc": "Увеличивает скорость игл.",
-    "IGUI_IgstrelPack_IgstrelBaseMods_IgstrelBaseModsModDmg25HLeg_Name": "Ускорительный модуль V2.8HL",
-    "IGUI_IgstrelPack_IgstrelBaseMods_IgstrelBaseModsModDmg25HLeg_Desc": "Увеличивает скорость игл."
+    "IGUI_IgstrelPack_IgstrelBaseMods_IgstrelBaseModsModDmg25RLeg_Name": "Ускорительный модуль V2.8RL",
+    "IGUI_IgstrelPack_IgstrelBaseMods_IgstrelBaseModsModDmg25RLeg_Desc": "Увеличивает скорость игл.",
+    "IGUI_IgstrelPack_IgstrelBaseMods_IgstrelBaseModsBodyPistoStdExt_Name": "Расширенный корпус(Пистолет)",
+    "IGUI_IgstrelPack_IgstrelBaseMods_IgstrelBaseModsBodyPistolStdLight_Name": "Облегченный корпус(Пистолет)",
+    "IGUI_IgstrelPack_IgstrelBaseMods_IgstrelBaseModsBodyRifleStdExt_Name": "Расширенный корпус(Винтовка)",
+    "IGUI_IgstrelPack_IgstrelBaseMods_IgstrelBaseModsBodyRifleStdLight_Name": "Облегченный корпус(Винтовка)",
+    "IGUI_IgstrelPack_IgstrelBaseMods_IgstrelBaseModsBodyRifleStdAuto_Name": "Улучшенный корпус(Винтовка)"
 }

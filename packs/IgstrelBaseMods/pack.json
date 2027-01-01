@@ -57,7 +57,7 @@
           "weight": 3
         }
       ],
-      "folder": "universal"
+      "folder": "DMG/Universal"
     },
     {
       "type": "mod",
@@ -97,7 +97,7 @@
           "weight": 3
         }
       ],
-      "folder": "pistol"
+      "folder": "DMG/Pistol"
     },
     {
       "type": "mod",
@@ -137,7 +137,7 @@
           "weight": 3
         }
       ],
-      "folder": "rifle"
+      "folder": "DMG/Rifle"
     },
     {
       "type": "mod",
@@ -176,7 +176,7 @@
           "weight": 3
         }
       ],
-      "folder": "pistol"
+      "folder": "DMG/Pistol"
     },
     {
       "type": "mod",
@@ -215,7 +215,7 @@
           "weight": 3
         }
       ],
-      "folder": "rifle"
+      "folder": "DMG/Rifle"
     },
     {
       "type": "mod",
@@ -252,7 +252,7 @@
           "weight": 2
         }
       ],
-      "folder": "universal"
+      "folder": "DMG/Universal"
     },
     {
       "type": "mod",
@@ -292,7 +292,7 @@
           "weight": 2
         }
       ],
-      "folder": "pistol"
+      "folder": "DMG/Pistol"
     },
     {
       "type": "mod",
@@ -332,7 +332,7 @@
           "weight": 2
         }
       ],
-      "folder": "rifle"
+      "folder": "DMG/Rifle"
     },
     {
       "type": "mod",
@@ -369,7 +369,7 @@
           "weight": 1
         }
       ],
-      "folder": "universal"
+      "folder": "DMG/Universal"
     },
     {
       "type": "mod",
@@ -406,7 +406,7 @@
           "weight": 1
         }
       ],
-      "folder": "universal"
+      "folder": "DMG/Universal"
     },
     {
       "type": "mod",
@@ -437,7 +437,7 @@
         }
       },
       "price": 1600,
-      "folder": "universal"
+      "folder": "DMG/Universal"
     },
     {
       "type": "mod",
@@ -471,7 +471,7 @@
         ]
       },
       "price": 1450,
-      "folder": "rifle"
+      "folder": "DMG/Rifle"
     },
     {
       "type": "mod",
@@ -505,7 +505,7 @@
         ]
       },
       "price": 1400,
-      "folder": "pistol"
+      "folder": "DMG/Pistol"
     },
     {
       "type": "mod",
@@ -535,7 +535,7 @@
         }
       },
       "price": 2200,
-      "folder": "universal"
+      "folder": "DMG/Universal"
     },
     {
       "type": "mod",
@@ -569,7 +569,7 @@
         ]
       },
       "price": 2000,
-      "folder": "pistol"
+      "folder": "DMG/Pistol"
     },
     {
       "type": "mod",
@@ -603,12 +603,227 @@
         ]
       },
       "price": 2100,
-      "folder": "rifle"
+      "folder": "DMG/Rifle"
+    },
+    {
+      "type": "body",
+      "id": "IgstrelBaseModsBodyPistoStdExt",
+      "name": {
+        "ru": "Расширенный корпус(Пистолет)",
+        "en": "Extended Body(Pistol)"
+      },
+      "params": {
+        "platform": "pistol",
+        "calibers": [
+          "Pistol"
+        ],
+        "slots": {
+          "magazine": 1,
+          "battery": 1,
+          "mod": 3,
+          "muzzle": 1,
+          "scope": 1,
+          "stock": 0
+        },
+        "rules": {
+          "allowLoadedMagSwap": false,
+          "batteryHotSwap": false,
+          "fireModes": [
+            "Single",
+            "Auto"
+          ]
+        },
+        "weight": 0.4,
+        "branches": [
+          "emitter",
+          "coil",
+          "power",
+          "stabilizer",
+          "caliber",
+          "muzzle",
+          "scope"
+        ]
+      },
+      "folder": "Корпуса/Пистолет",
+      "price": 100,
+      "loot": [
+        {
+          "container": "ArmyStorageAmmunition",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "type": "body",
+      "id": "IgstrelBaseModsBodyPistolStdLight",
+      "name": {
+        "ru": "Облегченный корпус(Пистолет)",
+        "en": "Lightweight body (Pistol)"
+      },
+      "params": {
+        "platform": "pistol",
+        "calibers": [
+          "Pistol"
+        ],
+        "slots": {
+          "magazine": 1,
+          "battery": 1,
+          "mod": 2,
+          "muzzle": 1,
+          "scope": 1,
+          "stock": 0
+        },
+        "rules": {
+          "allowLoadedMagSwap": false,
+          "batteryHotSwap": false,
+          "fireModes": [
+            "Single",
+            "Auto"
+          ]
+        },
+        "weight": 0.2,
+        "branches": [
+          "emitter",
+          "coil",
+          "power",
+          "stabilizer",
+          "caliber",
+          "muzzle",
+          "scope"
+        ]
+      },
+      "folder": "Корпуса/Пистолет",
+      "price": 120,
+      "loot": [
+        {
+          "container": "ArmyStorageAmmunition",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "type": "body",
+      "id": "IgstrelBaseModsBodyRifleStdExt",
+      "name": {
+        "ru": "Расширенный корпус(Винтовка)",
+        "en": "Extended Body(Rifle)"
+      },
+      "params": {
+        "platform": "rifle",
+        "calibers": [
+          "RifleA"
+        ],
+        "slots": {
+          "magazine": 1,
+          "battery": 2,
+          "mod": 4,
+          "muzzle": 1,
+          "scope": 1,
+          "stock": 1
+        },
+        "rules": {
+          "allowLoadedMagSwap": false,
+          "batteryHotSwap": false,
+          "fireModes": [
+            "Single"
+          ]
+        },
+        "weight": 0.8
+      },
+      "folder": "Корпуса/Винтовка",
+      "price": 200,
+      "loot": [
+        {
+          "container": "ArmyStorageAmmunition",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "type": "body",
+      "id": "IgstrelBaseModsBodyRifleStdLight",
+      "name": {
+        "ru": "Облегченный корпус(Винтовка)",
+        "en": "Lightweight body(Rifle)"
+      },
+      "params": {
+        "platform": "rifle",
+        "calibers": [
+          "RifleA"
+        ],
+        "slots": {
+          "magazine": 1,
+          "battery": 1,
+          "mod": 2,
+          "muzzle": 1,
+          "scope": 1,
+          "stock": 1
+        },
+        "rules": {
+          "allowLoadedMagSwap": false,
+          "batteryHotSwap": false,
+          "fireModes": [
+            "Single"
+          ]
+        },
+        "weight": 0.4,
+        "modifiers": {
+          "aimingTimePercent": -5,
+          "magSwapSpeedPercent": -5,
+          "wearPercent": 5,
+          "weightPercent": -5
+        }
+      },
+      "folder": "Корпуса/Винтовка",
+      "price": 250,
+      "loot": [
+        {
+          "container": "ArmyStorageAmmunition",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "type": "body",
+      "id": "IgstrelBaseModsBodyRifleStdAuto",
+      "name": {
+        "ru": "Улучшенный корпус(Винтовка)",
+        "en": "Improved Hull(Rifle)"
+      },
+      "params": {
+        "platform": "rifle",
+        "calibers": [
+          "RifleA"
+        ],
+        "slots": {
+          "magazine": 1,
+          "battery": 2,
+          "mod": 4,
+          "muzzle": 1,
+          "scope": 1,
+          "stock": 1
+        },
+        "rules": {
+          "allowLoadedMagSwap": false,
+          "batteryHotSwap": false,
+          "fireModes": [
+            "Single",
+            "Auto"
+          ]
+        },
+        "weight": 0.6
+      },
+      "folder": "Корпуса/Винтовка",
+      "price": 350
     }
   ],
   "folders": [
-    "universal",
-    "pistol",
-    "rifle"
+    "DMG",
+    "DMG/Rifle",
+    "DMG/Pistol",
+    "DMG/Universal",
+    "Корпуса",
+    "Корпуса/Пистолет",
+    "Корпуса/Винтовка"
   ]
 }

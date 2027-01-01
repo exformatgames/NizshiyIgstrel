@@ -11,7 +11,7 @@ module NizshiyIgstrel
     {
         DisplayCategory = Weapon,
         ItemType = base:weapon,
-        Weight = 1.8,
+        Weight = 0.7,
         Icon = Igstrel,
         AimingPerkCritModifier = 6,
         AimingPerkHitChanceModifier = 4,

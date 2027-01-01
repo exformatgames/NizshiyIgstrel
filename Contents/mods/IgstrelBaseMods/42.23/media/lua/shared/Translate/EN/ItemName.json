@@ -14,5 +14,10 @@
     "NizshiyIgstrel.IgstrelBaseModsModDmg15PLeg": "Accelerator module V2PL",
     "NizshiyIgstrel.IgstrelBaseModsModDmg25Leg": "Accelerator module V2.8L",
     "NizshiyIgstrel.IgstrelBaseModsModDmg25PLeg": "Accelerator module V2.8PL",
-    "NizshiyIgstrel.IgstrelBaseModsModDmg25HLeg": "Accelerator module V2.8HL"
+    "NizshiyIgstrel.IgstrelBaseModsModDmg25RLeg": "Accelerator module V2.8RL",
+    "NizshiyIgstrel.IgstrelBaseModsBodyPistoStdExt": "Extended Body(Pistol)",
+    "NizshiyIgstrel.IgstrelBaseModsBodyPistolStdLight": "Lightweight body (Pistol)",
+    "NizshiyIgstrel.IgstrelBaseModsBodyRifleStdExt": "Extended Body(Rifle)",
+    "NizshiyIgstrel.IgstrelBaseModsBodyRifleStdLight": "Lightweight body(Rifle)",
+    "NizshiyIgstrel.IgstrelBaseModsBodyRifleStdAuto": "Improved Hull(Rifle)"
 }

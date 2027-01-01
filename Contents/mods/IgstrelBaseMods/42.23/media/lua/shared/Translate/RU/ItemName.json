@@ -14,5 +14,10 @@
     "NizshiyIgstrel.IgstrelBaseModsModDmg15PLeg": "Ускорительный модуль V2PL",
     "NizshiyIgstrel.IgstrelBaseModsModDmg25Leg": "Ускорительный модуль V2.8L",
     "NizshiyIgstrel.IgstrelBaseModsModDmg25PLeg": "Ускорительный модуль V2.8PL",
-    "NizshiyIgstrel.IgstrelBaseModsModDmg25HLeg": "Ускорительный модуль V2.8HL"
+    "NizshiyIgstrel.IgstrelBaseModsModDmg25RLeg": "Ускорительный модуль V2.8RL",
+    "NizshiyIgstrel.IgstrelBaseModsBodyPistoStdExt": "Расширенный корпус(Пистолет)",
+    "NizshiyIgstrel.IgstrelBaseModsBodyPistolStdLight": "Облегченный корпус(Пистолет)",
+    "NizshiyIgstrel.IgstrelBaseModsBodyRifleStdExt": "Расширенный корпус(Винтовка)",
+    "NizshiyIgstrel.IgstrelBaseModsBodyRifleStdLight": "Облегченный корпус(Винтовка)",
+    "NizshiyIgstrel.IgstrelBaseModsBodyRifleStdAuto": "Улучшенный корпус(Винтовка)"
 }
