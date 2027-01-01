@@ -27,6 +27,7 @@ import {
 import {
     attachmentMatrixRow,
     composeAttachmentChain as browserChain,
+    mirrorXMatrix,
     transformPoint as browserTransformPoint,
 } from "../src/ui/public/modules/model-preview/transform.js";
 
@@ -323,8 +324,9 @@ test("computePreviewTransforms: weapon static/world, both with character, marker
 
     const charOnly = computePreviewTransforms({ mode: "character", characterScale: 1.5, characterData });
     assert.equal(charOnly.weaponMatrix, null);
+    // Персонаж зеркалится по X относительно игры: S(charScale) * MirrorX.
     assert.deepEqual(charOnly.characterMatrix, [
-        1.5, 0, 0, 0,
+        -1.5, 0, 0, 0,
         0, 1.5, 0, 0,
         0, 0, 1.5, 0,
         0, 0, 0, 1,
@@ -342,13 +344,13 @@ test("computePreviewTransforms: weapon static/world, both with character, marker
         attachments: bothAttachments,
         characterData,
     });
-    const expectedChain = composeAttachmentChain({
+    const expectedChain = mulMat4(composeAttachmentChain({
         weaponScale: 0.01,
         weaponAttachment: bothAttachments.Bip01_Prop1,
         characterAttachment: characterData.bones.Bip01_Prop1.attachment,
         bone: charBone,
         characterScale: 1.5,
-    });
+    }), mirrorXMatrix());
     assert.deepEqual(both.weaponMatrix, expectedChain);
     assert.equal(both.attachmentName, "Bip01_Prop1");
     assert.equal(both.attachmentFound, true);
@@ -364,13 +366,13 @@ test("computePreviewTransforms: weapon static/world, both with character, marker
         attachments: { muzzle: { offset: [0, 0.4, 0] } },
         characterData,
     });
-    const expectedNoAtt = composeAttachmentChain({
+    const expectedNoAtt = mulMat4(composeAttachmentChain({
         weaponScale: 1.035,
         weaponAttachment: null,
         characterAttachment: characterData.bones.Bip01_Prop2.attachment,
         bone: charBone,
         characterScale: 1.5,
-    });
+    }), mirrorXMatrix());
     assert.deepEqual(noWeaponAtt.weaponMatrix, expectedNoAtt);
     assert.match(noWeaponAtt.warnings.join(" "), /нет attachment Bip01_Prop2/);
 
@@ -640,4 +642,72 @@ test("stepNumberText: ±1 к последней видимой цифре и п�
     assert.equal(stepNumberText("-", 1, 0.001), "0.001");
     assert.equal(stepNumberText("abc", -1, 1), "-1");
     assert.equal(stepNumberText("0.0041", 0), "0.0041");
+});
+
+test("mirror X only affects character and weapon attached to character", () => {
+    const charBone = identity4();
+    const characterData = {
+        bones: {
+            Bip01_Prop1: {
+                name: "Bip01_Prop1",
+                attachment: { offset: [0, 0, 0], rotate: [0, 0, 0], bone: "Bip01_Prop1" },
+                attachmentFound: true,
+                boneWorld: charBone,
+            },
+        },
+    };
+    const attachedAttachments = { Bip01_Prop1: { offset: [1, 0, 0], rotate: [0, 0, 0] } };
+    const both = computePreviewTransforms({
+        mode: "both",
+        slot: "static",
+        bone: "Bip01_Prop1",
+        characterScale: 1,
+        weaponScale: 1,
+        attachments: attachedAttachments,
+        characterData,
+    });
+    // Точка меша (0,0,0) после weaponAtt offset [1,0,0] → [1,0,0], затем зеркало → [-1,0,0].
+    assert.deepEqual(transformPoint(both.weaponMatrix, 0, 0, 0), [-1, 0, 0]);
+    assert.deepEqual(transformPoint(both.characterMatrix, 1, 2, 3), [-1, 2, 3]);
+
+    // Оружие без персонажа не зеркалится (static и world).
+    const weaponStatic = computePreviewTransforms({
+        mode: "weapon",
+        slot: "static",
+        weaponScale: 1,
+        attachments: attachedAttachments,
+    });
+    assert.deepEqual(weaponStatic.weaponMatrix, identity4());
+    assert.equal(weaponStatic.characterMatrix, null);
+    assert.deepEqual(transformPoint(weaponStatic.weaponMatrix, 1, 2, 3), [1, 2, 3]);
+
+    const worldAttachments = { world: { offset: [0.02, 0.13, 0], rotate: [180, 0, 180] } };
+    const weaponWorld = computePreviewTransforms({
+        mode: "weapon",
+        slot: "world",
+        weaponScale: 1,
+        attachments: worldAttachments,
+    });
+    assert.deepEqual(
+        weaponWorld.weaponMatrix,
+        mulMat4(scalingMatrixLocal(1), attachmentMatrixRow(worldAttachments.world)),
+    );
+
+    // В режиме «Оба» + world персонаж зеркалится, а attachment world оружия — нет.
+    const bothWorld = computePreviewTransforms({
+        mode: "both",
+        slot: "world",
+        characterScale: 1,
+        weaponScale: 1,
+        attachments: worldAttachments,
+        characterData,
+    });
+    assert.deepEqual(
+        bothWorld.weaponMatrix,
+        mulMat4(scalingMatrixLocal(1), attachmentMatrixRow(worldAttachments.world)),
+    );
+    assert.deepEqual(transformPoint(bothWorld.characterMatrix, 1, 2, 3), [-1, 2, 3]);
+    // Исходные attachment'ы не мутируют.
+    assert.deepEqual(worldAttachments.world.rotate, [180, 0, 180]);
+    assert.deepEqual(attachedAttachments.Bip01_Prop1.offset, [1, 0, 0]);
 });

@@ -62,6 +62,19 @@ export function scalingMatrix(x, y, z) {
     ];
 }
 
+/**
+ * Отражение по X (row-vector): x' = -x. Нужно только для показа персонажа и
+ * надетого на него оружия — исходные меши/кости PZ и attachment'ы не меняются.
+ */
+export function mirrorXMatrix() {
+    return [
+        -1, 0, 0, 0,
+        0, 1, 0, 0,
+        0, 0, 1, 0,
+        0, 0, 0, 1,
+    ];
+}
+
 export function rotationXRow(degrees) {
     const rad = degrees * DEG_TO_RAD;
     const c = Math.cos(rad);

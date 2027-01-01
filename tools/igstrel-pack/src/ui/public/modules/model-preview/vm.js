@@ -17,6 +17,7 @@ import {
     composeAttachmentChain,
     findAttachment,
     identity4,
+    mirrorXMatrix,
     mulMat4,
     scalingMatrix,
     transformPoint,
@@ -435,6 +436,9 @@ export function computePreviewTransforms({
             chain = mulMat4(chain, attachmentMatrixRow(charAtt));
             if (boneMatrix) chain = mulMat4(chain, boneMatrix);
             chain = mulMat4(chain, scalingMatrix(charScale));
+            // Персонаж PZ в редакторе отражён по X относительно игры; оружие в руке
+            // наследует то же отражение, чтобы остаться в той же руке/на том же месте.
+            chain = mulMat4(chain, mirrorXMatrix());
             weaponChainAfterScale = chain;
             weaponMatrix = mulMat4(scalingMatrix(scale), chain);
         } else {
@@ -446,7 +450,10 @@ export function computePreviewTransforms({
 
     let characterMatrix = null;
     if (hasCharacter) {
-        characterMatrix = scalingMatrix(charScale);
+        // Зеркалим только персонажа (и надетое на него оружие): без этого модель
+        // отображается зеркально относительно игры. Weapon-only и attachment world
+        // не затрагиваются.
+        characterMatrix = mulMat4(scalingMatrix(charScale), mirrorXMatrix());
         if (characterData && isPlainObject(characterData.bones)) {
             for (const prop of BONE_OPTIONS) {
                 const entry = safeBoneEntry(characterData, prop);
