@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+    formatAmmoEffect,
     formatDelta,
+    formatMultiplier,
     formatNumber,
+    formatPercent,
     formatPrice,
     formatSigned,
     formatSummary,
@@ -184,6 +187,14 @@ class FakeElement {
             });
             return found;
         }
+        if (selector.startsWith(".")) {
+            const className = selector.slice(1);
+            let found = null;
+            this.walk((el) => {
+                if (!found && el.classList?.contains(className)) found = el;
+            });
+            return found;
+        }
         return null;
     }
 
@@ -238,6 +249,28 @@ function setValue(el, value) {
     el.dispatch("change");
 }
 
+function findAll(host, predicate) {
+    const matches = [];
+    host.walk((el) => {
+        if (predicate(el)) matches.push(el);
+    });
+    return matches;
+}
+
+function findSection(host, sectionKey) {
+    return findAll(host, (el) => el.tagName === "DETAILS" && el.dataset?.section === sectionKey)[0] ?? null;
+}
+
+function findRowsByClass(host, className) {
+    return findAll(host, (el) => el.classList?.contains(className) && el.classList?.contains("wb-row"));
+}
+
+function findRow(host, label, textPattern = null) {
+    return findAll(host, (el) => el.classList?.contains("wb-row")
+        && el.children[0]?.textContent === label
+        && (!textPattern || textPattern.test(el.textContent)))[0] ?? null;
+}
+
 /* ------------------------------ formatting helpers ------------------------------ */
 
 test("formatNumber / formatPrice / formatSigned / formatDelta format compactly", () => {
@@ -257,6 +290,16 @@ test("formatNumber / formatPrice / formatSigned / formatDelta format compactly",
     assert.equal(formatDelta({ from: 0.7, to: 0.84, delta: 0.14 }), "0.7 → 0.84 (+0.14)");
     assert.equal(formatDelta({ from: 90, to: 110, delta: 20 }), "90 → 110 (+20)");
     assert.equal(formatDelta(null), "");
+    assert.equal(formatPercent(25), "25%");
+    assert.equal(formatPercent(4.5), "4.5%");
+    assert.equal(formatPercent(null), "—");
+    assert.equal(formatMultiplier(4), "×4");
+    assert.equal(formatAmmoEffect("damagePercent", 10), "10%");
+    assert.equal(formatAmmoEffect("armorDamageScale", 0.75), "×0.75");
+    assert.equal(formatAmmoEffect("alwaysKnockdown", true), "да");
+    assert.equal(formatAmmoEffect("explosionSound", ""), "—");
+    assert.equal(formatAmmoEffect("explosionSound", "boom"), "boom");
+    assert.equal(formatAmmoEffect("pierceTargets", 2), "2");
 });
 
 test("formatSummary covers ready, dirty, warnings and empty states", () => {
@@ -479,6 +522,256 @@ test("extra pack checkboxes and failed operation message", (t) => {
         blocked.dispatch("change");
         assert.equal(vm.getState().build.mods.IgstrelModEmitterAP, undefined);
         assert.match(host.textContent, /несовместим с корпусом/);
+        view.destroy();
+    });
+});
+
+/* ------------------------------ result sections (WB-4b) ------------------------------ */
+
+test("mounted panel renders all result sections with formatted values and summaries", (t) => {
+    withFakeDocument(t, (doc) => {
+        const vm = createWeaponBuilderVM({ storage: createMockStorage() });
+        vm.setCatalog(baseState());
+        const host = doc.createElement("div");
+        const view = mountWeaponBuilder(host, vm);
+
+        const keys = ["wb.stats", "wb.energy", "wb.magazines", "wb.weight", "wb.ammo", "wb.price", "wb.derived", "wb.warnings"];
+        for (const key of keys) assert.ok(findSection(host, key), `missing section ${key}`);
+        assert.equal(findSection(host, "wb.stats").open, true);
+        assert.equal(findSection(host, "wb.energy").open, false);
+        assert.equal(findSection(host, "wb.warnings").open, true);
+
+        const titles = {
+            "wb.stats": "Статы",
+            "wb.energy": "Энергия",
+            "wb.magazines": "Магазины и R",
+            "wb.weight": "Вес",
+            "wb.ammo": "Патрон (превью)",
+            "wb.price": "Цена",
+            "wb.derived": "Оценочные метрики",
+            "wb.warnings": "Предупреждения",
+        };
+        for (const [key, title] of Object.entries(titles)) {
+            const summary = findSection(host, key).querySelector("summary");
+            assert.match(summary.textContent, new RegExp(title.replace(/[()]/g, "\\$&")));
+        }
+
+        const stats = findSection(host, "wb.stats").textContent;
+        assert.match(stats, /Урон \(мин\)/);
+        assert.match(findRow(host, "Урон (мин)").textContent, /0\.7/);
+        assert.match(findRow(host, "Урон (макс)").textContent, /1\.1/);
+        assert.match(findRow(host, "Точность \(HitChance\)").textContent, /50%/);
+        assert.match(findRow(host, "Множитель крита").textContent, /×4/);
+        assert.match(findRow(host, "Прицеливание \(тики\)").textContent, /24/);
+        assert.match(findRow(host, "Прочность").textContent, /12/);
+
+        const energySection = findSection(host, "wb.energy");
+        assert.match(findRow(host, "Стоимость выстрела C").textContent, /0\.9 ед\. \(90 сотых\)/);
+        assert.match(findRow(host, "Выстрелов с заряда").textContent, /33/);
+        assert.match(findRow(host, "Встроенная АКБ").textContent, /3000 \/ 3000/);
+        assert.match(energySection.querySelector(".section-summary").textContent, /C 0\.9 ед\. · 33 выстр\./);
+        assert.match(findSection(host, "wb.stats").querySelector(".section-summary").textContent, /0\.7–1\.1/);
+        assert.match(findSection(host, "wb.price").querySelector(".section-summary").textContent, /380 ₽/);
+
+        const magazines = findSection(host, "wb.magazines").textContent;
+        assert.match(magazines, /Магазины не установлены/);
+        assert.match(findRow(host, "Смена магазина R").textContent, /25 тик\./);
+
+        assert.match(findRow(host, "Итоговый вес").textContent, /2\.3 кг/);
+        assert.match(findRow(host, "Корпус").textContent, /0\.5 кг/);
+        // Weight part label keeps the catalog name without doubling the "Корпус:" prefix.
+        assert.match(findRow(host, "Корпус: пистолет, стандарт", /0\.5 кг/).textContent, /0\.5 кг/);
+        assert.equal(findRow(host, "Корпус: Корпус: пистолет, стандарт"), null);
+
+        const ammoSection = findSection(host, "wb.ammo");
+        assert.match(findRow(host, "Тип патронов").textContent, /Простой/);
+        assert.match(findRow(host, "Пробитие \(итого\)").textContent, /0/);
+        assert.match(findRow(host, "Прилипание").textContent, /60%/);
+        assert.match(findRow(host, "Бонус урона патрона").textContent, /0%/);
+        assert.doesNotMatch(ammoSection.textContent, /Радиус взрыва/);
+
+        assert.match(findRow(host, "Итоговая цена").textContent, /380 ₽/);
+        assert.match(findRow(host, "Сумма по каталогу").textContent, /350 ₽/);
+        assert.match(findRow(host, "Установка \(итого\)").textContent, /30 ₽/);
+        assert.match(findRow(host, "Оружие: Пигги").textContent, /250 ₽/);
+        // Price entry keeps the catalog name without doubling the "Корпус:" prefix.
+        assert.match(findRow(host, "Корпус: пистолет, стандарт", /100 ₽/).textContent, /100 ₽/);
+        assert.equal(findRow(host, "Корпус: Корпус: пистолет, стандарт"), null);
+
+        assert.match(findRow(host, "Средний урон выстрела").textContent, /0\.9/);
+        assert.match(findRow(host, "Выстрелов с заряда").textContent, /33/);
+        assert.match(findRow(host, "Суммарный урон с заряда").textContent, /29\.7/);
+        assert.match(findRow(host, "Урон / вес").textContent, /0\.3913/);
+        assert.match(findRow(host, "Урон / цена").textContent, /0\.00237/);
+        assert.match(findRow(host, "Энергия / вес").textContent, /1304\.3478/);
+        assert.match(findSection(host, "wb.derived").textContent, /Оценочные значения/);
+
+        assert.match(findSection(host, "wb.warnings").textContent, /Предупреждений нет/);
+        view.destroy();
+    });
+});
+
+test("collapsing result sections persists and restores panel state", (t) => {
+    withFakeDocument(t, (doc) => {
+        const storage = createMockStorage();
+        const vm = createWeaponBuilderVM({ storage });
+        vm.setCatalog(baseState());
+        const host = doc.createElement("div");
+        const view = mountWeaponBuilder(host, vm);
+
+        const stats = findSection(host, "wb.stats");
+        assert.equal(stats.open, true);
+        stats.open = false;
+        stats.dispatch("toggle");
+        const saved = JSON.parse(storage.getItem(vm.storage.keys.panel));
+        assert.equal(saved.panel.sections.stats, false);
+        view.destroy();
+
+        const host2 = doc.createElement("div");
+        const view2 = mountWeaponBuilder(host2, vm);
+        assert.equal(findSection(host2, "wb.stats").open, false);
+        const energy = findSection(host2, "wb.energy");
+        assert.equal(energy.open, false);
+        energy.open = true;
+        energy.dispatch("toggle");
+        view2.refresh();
+        assert.equal(findSection(host2, "wb.energy").open, true);
+        view2.destroy();
+    });
+});
+
+test("editing an installed mod immediately updates numbers, deltas and highlights", (t) => {
+    withFakeDocument(t, (doc) => {
+        const storage = createMockStorage();
+        const vm = createWeaponBuilderVM({ storage });
+        vm.setCatalog(baseState());
+        const host = doc.createElement("div");
+        const view = mountWeaponBuilder(host, vm);
+
+        // Editing a mod that is not installed yet is not highlighted and has no banner.
+        vm.setEditingEntity({ kind: "mod", id: "IgstrelModEmitterTuned" });
+        assert.equal(findAll(host, (el) => el.classList?.contains("wb-editing-banner")).length, 0);
+        assert.equal(findModRow(host, "IgstrelModEmitterTuned").classList.contains("wb-editing"), false);
+        assert.equal(findRowsByClass(host, "wb-changed").length, 0);
+
+        // Install it through the checkbox: numbers, deltas and highlight update at once.
+        const tuned = findKey(host, "wb.mod.IgstrelModEmitterTuned");
+        tuned.checked = true;
+        tuned.dispatch("change");
+
+        assert.match(findRow(host, "Стоимость выстрела C").textContent, /1\.1 ед\. \(110 сотых\)/);
+        const costRow = findRow(host, "Стоимость выстрела C");
+        assert.equal(costRow.classList.contains("wb-changed"), true);
+        assert.match(costRow.textContent, /90 → 110 \(\+20\)/);
+        assert.ok(costRow.children.some((child) => child.classList?.contains("wb-delta") && child.classList.contains("up")));
+
+        const shotsRow = findRow(host, "Выстрелов с заряда");
+        assert.equal(shotsRow.classList.contains("wb-changed"), true);
+        assert.match(shotsRow.textContent, /33 → 27 \(-6\)/);
+        assert.ok(shotsRow.children.some((child) => child.classList?.contains("down")));
+
+        const weightRow = findRow(host, "Итоговый вес");
+        assert.equal(weightRow.classList.contains("wb-changed"), true);
+        assert.match(weightRow.textContent, /2\.3 → 2\.4 \(\+0\.1\)/);
+
+        const totalRow = findRow(host, "Итоговая цена");
+        assert.match(totalRow.textContent, /380 → 460 \(\+80\)/);
+        const catalogRow = findRow(host, "Сумма по каталогу");
+        assert.match(catalogRow.textContent, /350 → 410 \(\+60\)/);
+        const installRow = findRow(host, "Установка \(итого\)");
+        assert.match(installRow.textContent, /30 → 50 \(\+20\)/);
+        assert.match(findRow(host, "Суммарный урон с заряда").textContent, /29\.7 → 24\.3 \(-5\.4\)/);
+        assert.equal(findRow(host, "Урон (мин)").classList.contains("wb-changed"), false);
+
+        // The installed mod row, editing banner and affected result rows are highlighted.
+        assert.equal(findModRow(host, "IgstrelModEmitterTuned").classList.contains("wb-editing"), true);
+        assert.match(findModRow(host, "IgstrelModEmitterTuned").textContent, /редактируется/);
+        const banner = findAll(host, (el) => el.classList?.contains("wb-editing-banner"))[0];
+        assert.ok(banner);
+        assert.match(banner.textContent, /Настроенный эмиттер/);
+        assert.equal(findRow(host, "Мод: Настроенный эмиттер").classList.contains("wb-editing"), true);
+        assert.equal(findRow(host, "Моды").classList.contains("wb-editing"), true);
+        const priceModRow = findAll(host, (el) => el.classList?.contains("wb-row")
+            && el.textContent.includes("Настроенный эмиттер"))[0];
+        assert.ok(priceModRow);
+        assert.equal(priceModRow.classList.contains("wb-editing"), true);
+
+        // Next recalc compares against the previous snapshot, not the catalog default.
+        setValue(findKey(host, "wb.previewAmmo"), "Explosive");
+        const shotRow = findRow(host, "Урон с патроном (мин)");
+        assert.match(shotRow.textContent, /0\.7 → 0\.77 \(\+0\.07\)/);
+        assert.equal(findRow(host, "Стоимость выстрела C").classList.contains("wb-changed"), false);
+        assert.equal(findRow(host, "Итоговая цена").classList.contains("wb-changed"), false);
+        assert.match(findSection(host, "wb.ammo").textContent, /Разрывной/);
+        assert.match(findRow(host, "Радиус взрыва").textContent, /2/);
+        assert.match(findRow(host, "Урон взрыва").textContent, /45%/);
+        view.destroy();
+    });
+});
+
+test("rifle magazines, batteries, reset and editing highlight for magazine/battery/ammo", (t) => {
+    withFakeDocument(t, (doc) => {
+        const vm = createWeaponBuilderVM({ storage: createMockStorage() });
+        vm.setCatalog(baseState());
+        const host = doc.createElement("div");
+        const view = mountWeaponBuilder(host, vm);
+
+        vm.setPlatform("rifle");
+        vm.setBody("IgstrelBodyRifleDual");
+        vm.setMagazine(1, "IgstrelMagRifleA");
+        vm.setMagazine(2, "IgstrelMagRifleA");
+        vm.setBattery(1, "NizshiyIgstrel.IgstrelBattery45");
+        vm.setBattery(2, "NizshiyIgstrel.IgstrelBattery30");
+
+        assert.match(findRow(host, "Смена магазина R").textContent, /28 тик\./);
+        assert.match(findRow(host, "Модификатор скорости смены").textContent, /\+10%/);
+        assert.match(findRow(host, "Смена заряженного магазина").textContent, /да/);
+        assert.match(findRow(host, "Горячая замена АКБ").textContent, /да/);
+        assert.match(findRow(host, "Режимы огня").textContent, /Одиночный, Автоматический/);
+        // Executed slots show ammo/capacity and ammo type; names don't repeat the prefix.
+        const magRow = findRow(host, "Магазин игстрела (винтовка A, 3) · слот 1");
+        assert.ok(magRow);
+        assert.match(magRow.textContent, /3\/3 · Простой/);
+        assert.ok(findRow(host, "Магазин игстрела (винтовка A, 3) · слот 2"));
+
+        const energyText = findSection(host, "wb.energy").textContent;
+        assert.match(energyText, /10500/);
+        assert.match(findRow(host, "АКБ игстрела (45 ед.) · слот 1").textContent, /4500 \/ 4500/);
+        assert.match(findRow(host, "АКБ игстрела (30 ед.) · слот 2").textContent, /3000 \/ 3000/);
+
+        assert.match(findRow(host, "Итоговый вес").textContent, /5\.75 кг/);
+        assert.match(findRow(host, "Магазины и патроны").textContent, /0\.98 кг/);
+        assert.match(findRow(host, "АКБ").textContent, /0\.85 кг/);
+
+        assert.match(findRow(host, "Итоговая цена").textContent, /1360 ₽/);
+        assert.equal(findRow(host, "Корпус: Корпус: винтовка, сдвоенный магазин"), null);
+
+        // Editing highlight for an installed magazine.
+        vm.setEditingEntity({ kind: "magazine", id: "IgstrelMagRifleA" });
+        assert.equal(findRow(host, "Магазин игстрела (винтовка A, 3) · слот 1").classList.contains("wb-editing"), true);
+        assert.equal(findRow(host, "Смена магазина R").classList.contains("wb-editing"), true);
+        assert.equal(findRow(host, "Магазины и патроны").classList.contains("wb-editing"), true);
+
+        // Editing highlight for an installed battery.
+        vm.setEditingEntity({ kind: "battery", id: "NizshiyIgstrel.IgstrelBattery45" });
+        assert.equal(findRow(host, "АКБ игстрела (45 ед.) · слот 1").classList.contains("wb-editing"), true);
+        assert.equal(findRow(host, "АКБ").classList.contains("wb-editing"), true);
+        const batteryPriceRow = findAll(host, (el) => el.classList?.contains("wb-row")
+            && el.textContent.includes("АКБ игстрела (45 ед.)"))[0];
+        assert.ok(batteryPriceRow);
+        assert.equal(batteryPriceRow.classList.contains("wb-editing"), true);
+
+        // Editing highlight for the preview ammo type.
+        vm.setEditingEntity({ kind: "ammoType", id: "Explosive" });
+        vm.setPreviewAmmo("Explosive");
+        assert.equal(findRow(host, "Тип патронов").classList.contains("wb-editing"), true);
+        assert.equal(findRow(host, "Радиус взрыва").classList.contains("wb-editing"), true);
+
+        // Reset clears the build; delta rows appear from the previous snapshot.
+        findKey(host, "wb.reset").click();
+        assert.equal(vm.getState().build.platformId, "pistol");
+        assert.match(findRow(host, "Итоговая цена").textContent, /1360 → 380 \(-980\)/);
+        assert.equal(findRow(host, "Итоговая цена").classList.contains("wb-changed"), true);
         view.destroy();
     });
 });

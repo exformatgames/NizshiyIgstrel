@@ -4,10 +4,12 @@
  * mountWeaponBuilder(host, vm, { onChange }) -> { render, refresh, destroy }
  *
  * Renders the collapsible "Конструктор" panel inside a host element in the
- * right column (WB-4a: header/summary, extra pack checkboxes and the "Сборка"
- * section). All build state lives in the VM; the view only calls VM operations
- * and persists panel UI state (open/collapsed, expanded sections) through the
- * VM's storage wrapper.
+ * right column: header/summary, extra pack checkboxes, the "Сборка" editor
+ * section and the result sections (stats, energy, magazines/R, weight, ammo,
+ * price, derived metrics, warnings) with previous-recalc deltas and editing
+ * highlight. All build state lives in the VM; the view only calls VM
+ * operations and persists panel UI state (open/collapsed, expanded sections)
+ * through the VM's storage wrapper.
  *
  * The view never touches app globals/sessions and re-renders through
  * `preserveUiState` so focus/caret/scroll inside the panel are kept.
@@ -22,6 +24,7 @@ import {
     setSectionSummary,
 } from "../../ui/ui-kit.js";
 import { createWeaponBuilderStorage } from "./persist.js";
+import { AMMO_EFFECT_DEFAULTS, catalogDisplayName } from "./data.js";
 
 export const SLOT_LABELS = Object.freeze({
     mod: "Моды",
@@ -62,8 +65,41 @@ const REASON_FALLBACK = Object.freeze({
     unsupported_fire_mode: "режим огня недоступен",
 });
 
+export const AMMO_EFFECT_LABELS = Object.freeze({
+    damagePercent: "Бонус урона патрона",
+    pierceTargets: "Пробитие (pierceTargets)",
+    pierceFromCaliber: "Пробитие по калибру",
+    knockdownPercent: "Сбивание (патрон)",
+    pushBackPercent: "Отталкивание (патрон)",
+    alwaysKnockdown: "Всегда сбивает",
+    armorIgnorePercent: "Игнор брони",
+    armorDamageScale: "Урон по броне",
+    stickChance: "Прилипание",
+    stickSurviveChance: "Шанс остаться",
+    igniteChance: "Поджог",
+    ignitePartBurn: "Поджигает часть",
+    groundFireChance: "Огонь на земле",
+    explosionRadius: "Радиус взрыва",
+    explosionDamagePercent: "Урон взрыва",
+    explosionFalloff: "Затухание взрыва",
+    explosionKnockdownPercent: "Сбивание взрывом",
+    explosionFireChance: "Поджог взрывом",
+    explosionSound: "Звук взрыва",
+});
+
+export const PRICE_KIND_LABELS = Object.freeze({
+    platform: "Оружие",
+    body: "Корпус",
+    mod: "Мод",
+    attachment: "Модуль",
+    magazine: "Магазин",
+    battery: "АКБ",
+});
+
 const DEFAULT_SECTION_OPEN = Object.freeze({
     build: true,
+    stats: true,
+    warnings: true,
 });
 
 /* ------------------------------ formatting helpers ------------------------------ */
@@ -99,6 +135,28 @@ export function formatSigned(value, digits = 3) {
     if (num === null) return "—";
     const text = formatNumber(num, digits);
     return num > 0 ? `+${text}` : text;
+}
+
+export function formatPercent(value, digits = 2) {
+    const num = finiteOrNull(value);
+    if (num === null) return "—";
+    return `${formatNumber(num, digits)}%`;
+}
+
+export function formatMultiplier(value, digits = 3) {
+    const num = finiteOrNull(value);
+    if (num === null) return "—";
+    return `×${formatNumber(num, digits)}`;
+}
+
+/** Formats one ammo effect value from the resolved effects object. */
+export function formatAmmoEffect(key, value) {
+    if (typeof value === "boolean") return value ? "да" : "нет";
+    if (typeof value === "string") return value === "" ? "—" : value;
+    if (typeof value !== "number" || !Number.isFinite(value)) return "—";
+    if (key === "armorDamageScale") return formatMultiplier(value);
+    if (/Percent$|Chance$/.test(key)) return formatPercent(value);
+    return formatNumber(value);
 }
 
 /** Human-readable "было → стало (±дельта)" for a delta change entry. */
@@ -495,7 +553,7 @@ export function mountWeaponBuilder(host, vm, { onChange } = {}) {
 
     function buildBuildSection(state) {
         const options = state.catalogOptions;
-        const { details, body, summary } = createSection({
+        const { details, body } = createSection({
             sectionKey: "wb.build",
             title: "Сборка",
             open: sectionOpen("build"),
@@ -506,7 +564,7 @@ export function mountWeaponBuilder(host, vm, { onChange } = {}) {
                 setSectionOpen("build", open);
             },
         });
-        setSectionSummary(summary, state.dirty ? "изменено" : "");
+        setSectionSummary(details, state.dirty ? "изменено" : "");
 
         const selectors = createEl("div", { className: "wb-selectors" });
         const platformField = createSelectField({
@@ -609,6 +667,487 @@ export function mountWeaponBuilder(host, vm, { onChange } = {}) {
         return details;
     }
 
+    /* ---------- result sections (WB-4b) ---------- */
+
+    function deltaFor(state, group, key) {
+        const change = state.deltas?.byGroup?.[group]?.[key];
+        return change && Number.isFinite(change.delta) && Math.abs(change.delta) >= 1e-9 ? change : null;
+    }
+
+    function isEditing(state, kind, id) {
+        const editing = state.editing;
+        return Boolean(editing?.installed && editing.kind === kind && id !== null && id !== undefined && editing.id === id);
+    }
+
+    function subhead(text) {
+        return createEl("div", { className: "wb-subhead", text });
+    }
+
+    /** Adds a `prefix:` label without repeating it when the catalog name already has one. */
+    function prefixedName(prefix, name) {
+        return name.toLowerCase().startsWith(prefix.toLowerCase()) ? name : `${prefix}: ${name}`;
+    }
+
+    /** Prefixes a slot number without repeating a prefix already present in the name. */
+    function withSlot(name, index, prefix) {
+        if (index === undefined || index === null) return name;
+        if (name.toLowerCase().startsWith(prefix.toLowerCase())) return `${name} · слот ${index}`;
+        return `${prefix} ${index}: ${name}`;
+    }
+
+    function makeRow({ label, value, delta = null, editing = false, className = "", title = "" }) {
+        const classes = ["wb-row"];
+        if (className) classes.push(className);
+        if (delta) classes.push("wb-changed");
+        if (editing) classes.push("wb-editing");
+        const children = [
+            createEl("span", { className: "wb-row-label", text: label }),
+            createEl("span", { className: "wb-row-value", text: value }),
+        ];
+        if (delta) {
+            const direction = delta.delta > 0 ? "up" : delta.delta < 0 ? "down" : "same";
+            children.push(createEl("span", {
+                className: `wb-delta ${direction}`,
+                text: formatDelta(delta),
+                attrs: { title: "было → стало (изменение)" },
+            }));
+        }
+        return createEl("div", {
+            className: classes.join(" "),
+            attrs: title ? { title } : undefined,
+        }, children);
+    }
+
+    function emptyLine(text) {
+        return createEl("div", { className: "wb-empty-line", text });
+    }
+
+    function makeSection(key, title, summaryText, builder) {
+        const { details, body } = createSection({
+            sectionKey: `wb.${key}`,
+            title,
+            open: sectionOpen(key),
+            className: "form-section wb-section",
+            bodyClassName: "wb-section-body",
+            onToggle: (open) => {
+                if (!mounted) return;
+                setSectionOpen(key, open);
+            },
+        });
+        setSectionSummary(details, summaryText);
+        builder(body);
+        return details;
+    }
+
+    function ammoName(state, typeId) {
+        if (!typeId) return "—";
+        const type = state.catalog?.ammoTypes?.[typeId];
+        return type ? catalogDisplayName(type, "ru") : typeId;
+    }
+
+    function buildEditingBanner(state) {
+        const editing = state.editing;
+        if (!editing || !editing.installed) return null;
+        return createEl("div", { className: "wb-editing-banner" },
+            createEl("span", { className: "wb-edit-badge", text: "редактируется" }),
+            createEl("span", { text: ` ${editing.name || editing.id} — участвует в текущей сборке` }),
+        );
+    }
+
+    function buildStatsSection(state) {
+        const stats = state.stats ?? {};
+        const shot = state.shot ?? {};
+        const rows = [];
+        const add = (label, value, group, key, extra = {}) => {
+            rows.push(makeRow({ label, value, delta: group ? deltaFor(state, group, key) : null, ...extra }));
+        };
+
+        rows.push(subhead("Урон"));
+        add("Урон (мин)", formatNumber(stats.minDamage), "stats", "minDamage");
+        add("Урон (макс)", formatNumber(stats.maxDamage), "stats", "maxDamage");
+        add("Урон с патроном (мин)", formatNumber(shot.minDamage), "shot", "minDamage");
+        add("Урон с патроном (макс)", formatNumber(shot.maxDamage), "shot", "maxDamage");
+        add("Бонус урона патрона", `${formatSigned(shot.damagePercent ?? 0)}%`, "shot", "damagePercent");
+
+        rows.push(subhead("Крит"));
+        add("Шанс крита", formatPercent(stats.criticalChance), "stats", "criticalChance");
+        add("Множитель крита", formatMultiplier(stats.critDmgMultiplier), "stats", "critDmgMultiplier");
+
+        rows.push(subhead("Точность и дальность"));
+        add("Точность (HitChance)", formatPercent(stats.hitChance), "stats", "hitChance");
+        add("Разброс (MinAngle)", formatNumber(stats.minAngle), "stats", "minAngle");
+        add("Дальность (мин)", formatNumber(stats.minRange), "stats", "minRange");
+        add("Дальность (макс)", formatNumber(stats.maxRange), "stats", "maxRange");
+
+        rows.push(subhead("Отдача и прицеливание"));
+        add("Отдача (тики)", formatNumber(stats.recoilDelay), "stats", "recoilDelay");
+        add("Прицеливание (тики)", formatNumber(stats.aimingTime), "stats", "aimingTime");
+
+        rows.push(subhead("Прочность и износ"));
+        add("Прочность", formatNumber(stats.conditionMax), "stats", "conditionMax");
+        add("Износ (1 к N)", formatNumber(stats.conditionLowerChance), "stats", "conditionLowerChance");
+
+        rows.push(subhead("Шум"));
+        add("Радиус шума", formatNumber(stats.soundRadius), "stats", "soundRadius");
+        add("Громкость шума", formatNumber(stats.soundVolume), "stats", "soundVolume");
+        add("Усиление шума", formatNumber(stats.soundGain), "stats", "soundGain");
+
+        rows.push(subhead("Сбивание и пробитие"));
+        add("Сбивание", formatNumber(shot.knockdownMod ?? stats.knockdownMod), "shot", "knockdownMod");
+        add("Отталкивание", formatNumber(shot.pushBackMod ?? stats.pushBackMod), "shot", "pushBackMod");
+        add("Пробитие (целей)", formatNumber(shot.pierce ?? 0), "shot", "pierce");
+        add("Макс. целей (HitCount)", formatNumber(shot.maxHitCount ?? 1), "shot", "maxHitCount");
+        if (shot.alwaysKnockdown) {
+            rows.push(makeRow({ label: "Всегда сбивает", value: "да" }));
+        }
+
+        const summary = `${formatNumber(shot.minDamage)}–${formatNumber(shot.maxDamage)} · крит ${formatPercent(stats.criticalChance)} × ${formatNumber(stats.critDmgMultiplier)}`;
+        return makeSection("stats", "Статы", summary, (body) => body.append(...rows));
+    }
+
+    function buildEnergySection(state) {
+        const energy = state.energy ?? {};
+        const rows = [];
+        const d = (key) => deltaFor(state, "energy", key);
+        const cost = finiteOrNull(energy.cost) ?? 0;
+        rows.push(makeRow({
+            label: "Стоимость выстрела C",
+            value: `${formatNumber(cost / 100)} ед. (${formatNumber(cost)} сотых)`,
+            delta: d("cost"),
+        }));
+        rows.push(makeRow({
+            label: "Суммарный запас",
+            value: `${formatNumber(energy.total)} сотых (${formatNumber((energy.total ?? 0) / 100)} ед.)`,
+            delta: d("total"),
+        }));
+        rows.push(makeRow({
+            label: "Выстрелов с заряда",
+            value: formatNumber(energy.shots, 0),
+            delta: d("shots"),
+        }));
+        rows.push(makeRow({
+            label: "Остаток",
+            value: `${formatNumber(energy.remainder)} сотых`,
+            delta: d("remainder"),
+        }));
+        rows.push(makeRow({
+            label: "Можно стрелять",
+            value: energy.canFire ? "да" : "нет",
+            className: energy.canFire ? "" : "wb-warn",
+        }));
+
+        rows.push(subhead("Источники"));
+        const sources = Array.isArray(energy.sources) ? energy.sources : [];
+        for (const source of sources) {
+            const builtin = source.kind === "builtin";
+            const battery = builtin ? null : state.catalog?.batteries?.[source.batteryId];
+            const label = builtin
+                ? "Встроенная АКБ"
+                : withSlot(battery ? catalogDisplayName(battery, "ru") : source.batteryId, source.slotIndex, "АКБ");
+            rows.push(makeRow({
+                label,
+                value: `${formatNumber(source.charge, 0)} / ${formatNumber(source.capacity, 0)}`,
+                editing: !builtin && isEditing(state, "battery", source.batteryId),
+            }));
+        }
+        const summary = `C ${formatNumber(cost / 100)} ед. · ${formatNumber(energy.shots, 0)} выстр.`;
+        return makeSection("energy", "Энергия", summary, (body) => body.append(...rows));
+    }
+
+    function buildMagazineResultsSection(state) {
+        const slots = state.catalogOptions?.magazineSlots ?? [];
+        const rows = [subhead("Магазины")];
+        let installed = 0;
+        for (const slot of slots) {
+            const current = slot.current;
+            if (!current) continue;
+            installed += 1;
+            const option = slot.options.find((entry) => entry.magId === current.magId);
+            const editing = isEditing(state, "magazine", current.magId)
+                || (current.ammoType ? isEditing(state, "ammoType", current.ammoType) : false);
+            const capacity = option?.capacity ?? 0;
+            rows.push(makeRow({
+                label: withSlot(option?.name || current.magId, slot.slotIndex, "Магазин"),
+                value: `${formatNumber(current.ammo, 0)}/${formatNumber(capacity, 0)} · ${ammoName(state, current.ammoType)}`,
+                editing,
+            }));
+        }
+        if (installed === 0) rows.push(emptyLine("Магазины не установлены."));
+
+        rows.push(subhead("Перезарядка"));
+        const editingMagazine = Boolean(state.editing?.installed && state.editing?.kind === "magazine");
+        rows.push(makeRow({
+            label: "Смена магазина R",
+            value: `${formatNumber(state.swap?.ticks)} тик.`,
+            delta: deltaFor(state, "swap", "ticks"),
+            editing: editingMagazine,
+        }));
+        if (state.swap?.percent) {
+            rows.push(makeRow({
+                label: "Модификатор скорости смены",
+                value: `${formatSigned(state.swap.percent)}%`,
+            }));
+        }
+        rows.push(makeRow({
+            label: "Смена заряженного магазина",
+            value: state.rules?.allowLoadedMagSwap ? "да" : "нет",
+            editing: editingMagazine,
+        }));
+        rows.push(makeRow({
+            label: "Горячая замена АКБ",
+            value: state.rules?.batteryHotSwap ? "да" : "нет",
+        }));
+        const fireModes = Array.isArray(state.rules?.fireModes) ? state.rules.fireModes : [];
+        rows.push(makeRow({
+            label: "Режимы огня",
+            value: fireModes.map((mode) => FIRE_MODE_LABELS[mode] ?? mode).join(", ") || "—",
+        }));
+        const summary = `R ${formatNumber(state.swap?.ticks)} тик. · магазинов: ${installed}`;
+        return makeSection("magazines", "Магазины и R", summary, (body) => body.append(...rows));
+    }
+
+    function weightPartLabel(state, part) {
+        const display = (entry) => (entry ? catalogDisplayName(entry, "ru") : part.id);
+        if (part.kind === "body") {
+            return prefixedName("Корпус", display(state.catalog?.bodies?.[part.id]));
+        }
+        if (part.kind === "mod") {
+            return prefixedName("Мод", display(state.catalog?.mods?.[part.id]));
+        }
+        if (part.kind === "magazine") {
+            return withSlot(display(state.catalog?.magazines?.[part.id]), part.slotIndex, "Магазин");
+        }
+        if (part.kind === "battery") {
+            const full = prefixedName("АКБ", display(state.catalog?.batteries?.[part.id]));
+            return part.slotIndex === undefined || part.slotIndex === null ? full : `${full} · слот ${part.slotIndex}`;
+        }
+        return `${part.kind}: ${part.id}`;
+    }
+
+    function weightPartEditing(state, part) {
+        if (part.kind === "body") return isEditing(state, "body", part.id);
+        if (part.kind === "mod") return isEditing(state, "mod", part.id);
+        if (part.kind === "magazine") return isEditing(state, "magazine", part.id);
+        if (part.kind === "battery") return isEditing(state, "battery", part.id);
+        return false;
+    }
+
+    function buildWeightSection(state) {
+        const weight = state.weight ?? {};
+        const breakdown = weight.breakdown ?? {};
+        const rows = [];
+        rows.push(makeRow({
+            label: "Итоговый вес",
+            value: `${formatNumber(weight.final)} кг`,
+            delta: deltaFor(state, "weight", "final"),
+        }));
+        rows.push(makeRow({
+            label: "Сумма до модификаторов",
+            value: `${formatNumber(weight.subtotal)} кг`,
+        }));
+        if (weight.percent) {
+            rows.push(makeRow({ label: "Модификатор веса", value: `${formatSigned(weight.percent)}%` }));
+        }
+        if (weight.flat) {
+            rows.push(makeRow({ label: "Плоская добавка", value: `${formatSigned(weight.flat)} кг` }));
+        }
+
+        rows.push(subhead("Разбивка"));
+        const editingModInstalled = Boolean(state.editing?.installed && state.editing?.kind === "mod" && state.build.mods?.[state.editing.id]);
+        rows.push(makeRow({
+            label: "Оружие",
+            value: `${formatNumber(breakdown.weapon)} кг`,
+            editing: Boolean(state.editing?.installed && state.editing?.kind === "platform"),
+        }));
+        rows.push(makeRow({
+            label: "Корпус",
+            value: `${formatNumber(breakdown.body)} кг`,
+            editing: isEditing(state, "body", state.build.bodyId),
+        }));
+        rows.push(makeRow({
+            label: "Моды",
+            value: `${formatNumber(breakdown.mods)} кг`,
+            editing: editingModInstalled,
+        }));
+        rows.push(makeRow({
+            label: "Магазины и патроны",
+            value: `${formatNumber(breakdown.magazines)} кг`,
+            editing: Boolean(state.editing?.installed && state.editing?.kind === "magazine"),
+        }));
+        rows.push(makeRow({
+            label: "АКБ",
+            value: `${formatNumber(breakdown.batteries)} кг`,
+            editing: Boolean(state.editing?.installed && state.editing?.kind === "battery"),
+        }));
+
+        const parts = Array.isArray(weight.parts) ? weight.parts : [];
+        if (parts.length > 0) {
+            rows.push(subhead("Состав"));
+            for (const part of parts) {
+                rows.push(makeRow({
+                    label: weightPartLabel(state, part),
+                    value: `${formatNumber(part.weight)} кг`,
+                    editing: weightPartEditing(state, part),
+                }));
+            }
+        }
+        const summary = `${formatNumber(weight.final)} кг`;
+        return makeSection("weight", "Вес", summary, (body) => body.append(...rows));
+    }
+
+    function priceEditing(state, entry) {
+        const editing = state.editing;
+        if (!editing?.installed) return false;
+        const map = {
+            platform: "platform",
+            body: "body",
+            mod: "mod",
+            attachment: "mod",
+            magazine: "magazine",
+            battery: "battery",
+        };
+        return map[entry.kind] === editing.kind && entry.id === editing.id;
+    }
+
+    function buildAmmoSection(state) {
+        const ammo = state.ammo ?? {};
+        const effects = ammo.effects ?? {};
+        const typeId = ammo.typeId ?? state.build.previewAmmoType ?? null;
+        const type = typeId ? state.catalog?.ammoTypes?.[typeId] : null;
+        const name = ammoName(state, typeId);
+        const editing = isEditing(state, "ammoType", typeId);
+        const rows = [];
+
+        rows.push(makeRow({ label: "Тип патронов", value: name, editing }));
+        if (type?.extends) {
+            rows.push(makeRow({ label: "Наследует", value: ammoName(state, type.extends) }));
+        }
+        rows.push(subhead("Эффекты"));
+        rows.push(makeRow({
+            label: "Пробитие (итого)",
+            value: formatNumber(state.shot?.pierce ?? 0),
+            delta: deltaFor(state, "shot", "pierce"),
+            editing,
+        }));
+        for (const [key, defaultValue] of Object.entries(AMMO_EFFECT_DEFAULTS)) {
+            const value = effects[key] ?? defaultValue;
+            const alwaysShow = key === "damagePercent";
+            if (!alwaysShow && Object.is(value, defaultValue)) continue;
+            const delta = key === "damagePercent" ? deltaFor(state, "shot", "damagePercent") : null;
+            rows.push(makeRow({
+                label: AMMO_EFFECT_LABELS[key] ?? key,
+                value: formatAmmoEffect(key, value),
+                delta,
+                editing,
+            }));
+        }
+        const summary = `${name} · пробитие ${formatNumber(state.shot?.pierce ?? 0)}`;
+        return makeSection("ammo", "Патрон (превью)", summary, (body) => body.append(...rows));
+    }
+
+    function buildPriceSection(state) {
+        const price = state.price ?? {};
+        const rows = [subhead("Позиции")];
+        const entries = Array.isArray(price.entries) ? price.entries : [];
+        if (entries.length === 0) rows.push(emptyLine("Позиций нет."));
+        for (const entry of entries) {
+            const kindLabel = PRICE_KIND_LABELS[entry.kind] ?? entry.kind;
+            rows.push(makeRow({
+                label: prefixedName(kindLabel, entry.name || entry.id),
+                value: entry.priced ? formatPrice(entry.price) : "нет цены",
+                editing: priceEditing(state, entry),
+                className: entry.priced ? "" : "wb-warn",
+            }));
+        }
+
+        rows.push(subhead("Установка"));
+        rows.push(makeRow({
+            label: "Замена корпуса",
+            value: formatPrice(price.install?.bodySwap),
+        }));
+        for (const item of price.install?.mods ?? []) {
+            const mod = state.catalog?.mods?.[item.id];
+            const modName = mod ? catalogDisplayName(mod, "ru") : item.id;
+            rows.push(makeRow({
+                label: `Установка: ${modName}${item.custom ? " (станция)" : ""}`,
+                value: formatPrice(item.cost),
+            }));
+        }
+        rows.push(makeRow({
+            label: "Установка модов (итого)",
+            value: formatPrice(price.install?.modsTotal),
+        }));
+        rows.push(makeRow({
+            label: "Установка (итого)",
+            value: formatPrice(price.install?.total),
+            delta: deltaFor(state, "price", "installTotal"),
+        }));
+
+        rows.push(subhead("Стоимость"));
+        rows.push(makeRow({
+            label: "Сумма по каталогу",
+            value: formatPrice(price.catalogTotal),
+            delta: deltaFor(state, "price", "catalogTotal"),
+        }));
+        rows.push(makeRow({
+            label: "Итоговая цена",
+            value: formatPrice(price.total),
+            delta: deltaFor(state, "price", "total"),
+        }));
+        if (Array.isArray(price.unpriced) && price.unpriced.length > 0) {
+            rows.push(createEl("div", {
+                className: "wb-note wb-warn",
+                text: `Без цены: ${price.unpriced.join(", ")}`,
+            }));
+        }
+        const summary = formatPrice(price.total);
+        return makeSection("price", "Цена", summary, (body) => body.append(...rows));
+    }
+
+    function buildDerivedSection(state) {
+        const derived = state.derived ?? {};
+        const rows = [];
+        const add = (key, label, digits) => {
+            rows.push(makeRow({
+                label,
+                value: formatNumber(derived[key], digits),
+                delta: deltaFor(state, "derived", key),
+            }));
+        };
+        add("averageDamage", "Средний урон выстрела", 3);
+        add("shots", "Выстрелов с заряда", 0);
+        add("totalDamage", "Суммарный урон с заряда", 3);
+        add("damagePerWeight", "Урон / вес", 4);
+        add("damagePerPrice", "Урон / цена", 5);
+        add("energyPerWeight", "Энергия / вес", 4);
+        rows.push(createEl("div", {
+            className: "wb-note",
+            text: "Оценочные значения (формулы не используются игрой).",
+        }));
+        const summary = `≈ ${formatNumber(derived.averageDamage)} урон · ${formatNumber(derived.totalDamage)} с заряда`;
+        return makeSection("derived", "Оценочные метрики", summary, (body) => body.append(...rows));
+    }
+
+    function buildWarningsSection(state) {
+        const warnings = Array.isArray(state.warnings) ? state.warnings : [];
+        const rows = [];
+        if (warnings.length === 0) {
+            rows.push(emptyLine("Предупреждений нет."));
+        } else {
+            for (const warning of warnings) {
+                const message = warning?.message || warning?.text || warning?.code || String(warning);
+                const prefix = warning?.packId ? `[${warning.packId}] ` : "";
+                rows.push(createEl("div", {
+                    className: "wb-warning-item",
+                    dataset: warning?.code ? { code: warning.code } : undefined,
+                    text: `${prefix}${message}`,
+                }));
+            }
+        }
+        const summary = warnings.length > 0 ? `⚠ ${warnings.length}` : "нет";
+        return makeSection("warnings", "Предупреждения", summary, (body) => body.append(...rows));
+    }
+
     /* ---------- render ---------- */
 
     function render() {
@@ -642,11 +1181,27 @@ export function mountWeaponBuilder(host, vm, { onChange } = {}) {
                 } else {
                     buildExtraPacks(state, content);
                     content.append(buildBuildSection(state));
+                    const editingBanner = buildEditingBanner(state);
+                    if (editingBanner) content.append(editingBanner);
+                    content.append(
+                        buildStatsSection(state),
+                        buildEnergySection(state),
+                        buildMagazineResultsSection(state),
+                        buildWeightSection(state),
+                        buildAmmoSection(state),
+                        buildPriceSection(state),
+                        buildDerivedSection(state),
+                        buildWarningsSection(state),
+                    );
                 }
                 root.append(content);
             }
             host.append(root);
         });
+    }
+
+    function refresh() {
+        render();
     }
 
     function destroy() {
@@ -664,5 +1219,5 @@ export function mountWeaponBuilder(host, vm, { onChange } = {}) {
     }
 
     render();
-    return { render, destroy };
+    return { render, refresh, destroy };
 }
