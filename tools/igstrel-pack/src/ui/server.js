@@ -39,6 +39,7 @@ import { inspectPng } from "../icons/png.js";
 import { createTranslator } from "./translate.js";
 import { createBaseHandlers } from "./base-handlers.js";
 import { createPreviewHandlers } from "./preview-handlers.js";
+import { createPacksCatalog } from "./packs-catalog.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const publicDir = path.join(here, "public");
@@ -453,6 +454,7 @@ function compareOutputs(outDir, compiled) {
 }
 
 export function createUiServer(options = {}) {
+    const repoRootValue = options.repoRoot ? path.resolve(options.repoRoot) : repoRoot;
     const projectDir = options.projectsDir
         ? path.resolve(options.projectsDir)
         : defaultProjectsDir;
@@ -683,6 +685,35 @@ export function createUiServer(options = {}) {
 
             if (previewHandlers.handle(req, res, url, pathname)) {
                 return;
+            }
+
+            // Read-only discovery of other content packs for the weapon builder
+            // (WB-1b): list available packs, or return payload data for the
+            // requested ids (?packs=A,B / ?packId=A). Nothing is written.
+            if (pathname === "/api/packs-catalog" && req.method === "GET") {
+                const catalog = createPacksCatalog({
+                    repoRoot: repoRootValue,
+                    projectsDir: projectsDir(),
+                    examplesDir,
+                });
+                const loaded = readPack();
+                const active = {
+                    id: typeof loaded.pack?.pack?.id === "string" ? loaded.pack.pack.id : null,
+                    file: activeFile(),
+                };
+                const ids = catalog.requestedIdsFromUrl(url.searchParams);
+                const listing = catalog.list(active);
+                if (ids.length === 0) {
+                    return sendJson(res, 200, listing);
+                }
+                const selected = catalog.load(ids, active);
+                return sendJson(res, 200, {
+                    ok: true,
+                    packs: listing.packs,
+                    selected: selected.packs,
+                    missing: selected.missing,
+                    warnings: selected.warnings,
+                });
             }
 
             if (pathname === "/api/projects" && req.method === "GET") {
