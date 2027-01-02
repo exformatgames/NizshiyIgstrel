@@ -40,3 +40,16 @@ jre64\bin\java.exe -cp "C:\...\NizshiyIgstrel\.tmp-lua-test\classes" PzLuaRunner
 ```
 
 Ожидаемый результат — строки `PASS <имя>` и итог `CASES=<N> FAILURES=0`.
+
+## Паритет калькулятора конструктора (WB-2)
+
+`calc_parity_spec.lua` прогоняет контрольные сборки через настоящие
+`IgstrelStats`, `IgstrelEnergy`, `IgstrelMagazines`, `IgstrelAmmo`,
+`IgstrelImpact` и печатает строки `RESULT <кейс> <ключ>=<значение>`. Этот же
+набор сборок в тесте `test/weapon-builder-calc-parity.test.js` считается
+`calc.js`; тест сам вызывает `run.ps1 -Spec calc_parity_spec.lua` и сравнивает
+числа (и пропускается, если Project Zomboid или `javac` не найдены):
+
+```powershell
+pwsh -File tools/igstrel-pack/test/lua/run.ps1 -Spec calc_parity_spec.lua
+```

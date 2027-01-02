@@ -37,6 +37,9 @@ public class PzLuaRunner {
         "shared/Igstrel/IgstrelAmmo.lua",
         "shared/Igstrel/IgstrelState.lua",
         "shared/Igstrel/IgstrelStats.lua",
+        "shared/Igstrel/IgstrelEnergy.lua",
+        "shared/Igstrel/IgstrelMagazines.lua",
+        "shared/Igstrel/IgstrelImpact.lua",
         "shared/Igstrel/IgstrelContent.lua",
         "shared/Igstrel/IgstrelPacks.lua"
     );
