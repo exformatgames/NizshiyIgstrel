@@ -33,6 +33,9 @@
 
 <div id="fatal" class="fatal hidden"></div>
 
+<!-- WB-5: single weapon-builder panel node (mounted once, moved between the right columns). -->
+<div id="weaponBuilderPanel" class="weapon-builder-host hidden" aria-live="polite"></div>
+
 <div id="baseView" class="base-layout hidden">
     <aside class="sidebar base-sidebar">
         <section class="panel grow">
@@ -63,7 +66,7 @@
     </section>
 
     <aside class="output base-output">
-        <div id="weaponBuilderBase" class="weapon-builder-host hidden" aria-live="polite"></div>
+        <div id="weaponBuilderBase" class="weapon-builder-slot" data-wb-host="base"></div>
 
         <section class="panel">
             <h2>Сборка базы</h2>
@@ -169,7 +172,7 @@
     </section>
 
     <aside class="output">
-        <div id="weaponBuilderPacks" class="weapon-builder-host hidden" aria-live="polite"></div>
+        <div id="weaponBuilderPacks" class="weapon-builder-slot" data-wb-host="packs"></div>
 
         <section class="panel">
             <h2>Сборка</h2>

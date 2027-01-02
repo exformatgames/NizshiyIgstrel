@@ -64,6 +64,15 @@ import { mountModelPreview } from "./modules/model-preview/view.js";
 import { createFolderTreeView } from "./modules/folder-tree/view.js";
 import { createPackSession, formatDirtyIndicator, isAnySessionDirty } from "./sessions/pack-session.js";
 import { createBaseSession } from "./sessions/base-session.js";
+import { createWeaponBuilderVM } from "./modules/weapon-builder/vm.js";
+import { mountWeaponBuilder } from "./modules/weapon-builder/view.js";
+import {
+    applyBuilderPacksPayload,
+    baseEntryToEditing,
+    editingEntityKey,
+    packItemToEditing,
+    packsCatalogRequest,
+} from "./modules/weapon-builder/integrate.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -98,6 +107,15 @@ let packTranslation = null;
 let localizedTranslationPairs = [];
 let activeModelEditorView = null;
 const folderTree = createFolderTreeView();
+
+/* Weapon builder (WB-5): one VM/view pair shared by both editor tabs. */
+let weaponBuilderVM = null;
+let weaponBuilderView = null;
+let weaponBuilderRefreshTimer = null;
+let weaponBuilderEditingKey = "";
+let weaponBuilderPacksSeq = 0;
+const weaponBuilderExtraFetchAttempted = new Set();
+const weaponBuilderExtraInFlight = new Set();
 
 const LOCALE_PARENTS = new Set(["name", "desc", "description", "nameTemplate"]);
 const LABELS = {
@@ -168,6 +186,12 @@ function syncDirtyIndicator() {
 
 packSession.subscribe(syncDirtyIndicator);
 baseSession.subscribe(syncDirtyIndicator);
+packSession.subscribe(() => {
+    if (weaponBuilderVM) notifyWeaponBuilderDataChanged();
+});
+baseSession.subscribe(() => {
+    if (weaponBuilderVM) notifyWeaponBuilderDataChanged();
+});
 
 function markDirty(dirty = true) {
     if (state.activeTab === "base") {
@@ -3524,6 +3548,7 @@ function renderEditor() {
     }
     const items = state.pack?.items ?? [];
     const item = items[state.selectedIndex];
+    syncWeaponBuilderPackEditing();
     $("noSelection").classList.toggle("hidden", item !== undefined);
     $("itemEditor").classList.toggle("hidden", item === undefined);
     if (!item) {
@@ -3981,7 +4006,156 @@ function changed() {
         renderValidation();
         renderFiles();
     }
+    syncWeaponBuilderPackEditing();
+    notifyWeaponBuilderDataChanged();
     scheduleValidation();
+}
+
+/* ------------------------------ weapon builder (WB-5) ------------------------------ */
+
+function setWeaponBuilderEditing(info) {
+    if (!weaponBuilderVM) return;
+    const key = editingEntityKey(info);
+    if (key === weaponBuilderEditingKey) return;
+    weaponBuilderEditingKey = key;
+    weaponBuilderVM.setEditingEntity(info);
+}
+
+function syncWeaponBuilderPackEditing() {
+    if (!weaponBuilderVM) return;
+    if (state.activeTab !== "packs") return;
+    const item = state.pack?.items?.[state.selectedIndex] ?? null;
+    setWeaponBuilderEditing(packItemToEditing(item));
+}
+
+function setWeaponBuilderBaseEditing(entry) {
+    if (!weaponBuilderVM) return;
+    if (state.activeTab !== "base") return;
+    setWeaponBuilderEditing(baseEntryToEditing(entry));
+}
+
+function weaponBuilderBaseState() {
+    return baseSession.getState().data?.base ?? null;
+}
+
+function refreshWeaponBuilderCatalog() {
+    if (!weaponBuilderVM) return;
+    weaponBuilderVM.setCatalog(weaponBuilderBaseState(), state.pack ?? null);
+}
+
+function notifyWeaponBuilderDataChanged() {
+    if (!weaponBuilderVM) return;
+    if (weaponBuilderRefreshTimer !== null) return;
+    weaponBuilderRefreshTimer = setTimeout(() => {
+        weaponBuilderRefreshTimer = null;
+        refreshWeaponBuilderCatalog();
+    }, 80);
+}
+
+function startWeaponBuilderExtraFetch(ids) {
+    if (!weaponBuilderVM || ids.length === 0) return;
+    for (const id of ids) {
+        weaponBuilderExtraFetchAttempted.add(id);
+        weaponBuilderExtraInFlight.add(id);
+    }
+    const params = new URLSearchParams();
+    for (const id of ids) params.append("packs", id);
+    const url = `/api/packs-catalog?${params.toString()}`;
+    api("GET", url).then((payload) => {
+        for (const id of ids) weaponBuilderExtraInFlight.delete(id);
+        if (weaponBuilderVM) applyBuilderPacksPayload(weaponBuilderVM, payload);
+    }).catch(() => {
+        for (const id of ids) weaponBuilderExtraInFlight.delete(id);
+        maybeRequestWeaponBuilderExtraPacks();
+    });
+}
+
+function maybeRequestWeaponBuilderExtraPacks() {
+    if (!weaponBuilderVM) return;
+    const snapshot = weaponBuilderVM.getState();
+    const request = packsCatalogRequest({
+        selected: snapshot?.extraPacks ?? weaponBuilderVM.getSelectedExtraPacks(),
+        options: snapshot?.catalogOptions?.extraPacks ?? [],
+        activeId: snapshot?.activePackId ?? null,
+    });
+    if (!request) {
+        weaponBuilderVM.finishRestore?.();
+        return;
+    }
+    const pending = request.ids.filter((id) => !weaponBuilderExtraFetchAttempted.has(id));
+    if (pending.length > 0) {
+        startWeaponBuilderExtraFetch(pending);
+        return;
+    }
+    const waiting = request.ids.some((id) => weaponBuilderExtraInFlight.has(id));
+    if (!waiting) weaponBuilderVM.finishRestore?.();
+}
+
+async function loadWeaponBuilderPacksList({ forceList = false } = {}) {
+    if (!weaponBuilderVM) return;
+    if (!forceList) {
+        maybeRequestWeaponBuilderExtraPacks();
+        return;
+    }
+    const seq = ++weaponBuilderPacksSeq;
+    try {
+        const payload = await api("GET", "/api/packs-catalog");
+        if (!weaponBuilderVM || seq !== weaponBuilderPacksSeq) return;
+        weaponBuilderVM.applyPacksCatalog(payload);
+        maybeRequestWeaponBuilderExtraPacks();
+    } catch {
+        if (seq !== weaponBuilderPacksSeq) return;
+        weaponBuilderVM?.finishRestore?.();
+    }
+}
+
+function notifyWeaponBuilderProjectChanged() {
+    if (!weaponBuilderVM) return;
+    weaponBuilderEditingKey = "";
+    weaponBuilderExtraFetchAttempted.clear();
+    weaponBuilderExtraInFlight.clear();
+    refreshWeaponBuilderCatalog();
+    if (state.activeTab === "base") {
+        setWeaponBuilderBaseEditing(baseTab?.getSelectedEntry?.() ?? null);
+    } else {
+        syncWeaponBuilderPackEditing();
+    }
+    loadWeaponBuilderPacksList({ forceList: true });
+}
+
+function syncWeaponBuilderHost() {
+    const panel = $("weaponBuilderPanel");
+    if (!panel) return;
+    const tab = state.activeTab ?? "packs";
+    const hostId = tab === "base" ? "weaponBuilderBase" : tab === "packs" ? "weaponBuilderPacks" : null;
+    const target = hostId ? $(hostId) : null;
+    if (target) {
+        if (panel.parentElement !== target) target.append(panel);
+        panel.classList.remove("hidden");
+    } else {
+        if (panel.parentElement !== document.body) document.body.append(panel);
+        panel.classList.add("hidden");
+    }
+}
+
+function setupWeaponBuilder() {
+    if (weaponBuilderVM) return;
+    const panel = $("weaponBuilderPanel");
+    if (!panel) return;
+    weaponBuilderVM = createWeaponBuilderVM();
+    weaponBuilderVM.setCatalog(weaponBuilderBaseState(), state.pack ?? null);
+    weaponBuilderVM.subscribe(() => {
+        maybeRequestWeaponBuilderExtraPacks();
+    });
+    weaponBuilderView = mountWeaponBuilder(panel, weaponBuilderVM, {
+        onChange: () => {
+            if (state.activeTab !== "base" && state.activeTab !== "packs") syncWeaponBuilderHost();
+        },
+    });
+    weaponBuilderEditingKey = "";
+    syncWeaponBuilderHost();
+    syncWeaponBuilderPackEditing();
+    loadWeaponBuilderPacksList({ forceList: true });
 }
 
 function scheduleValidation() {
@@ -4406,6 +4580,7 @@ function applyLoadedProject(payload, { resetOutDir = true } = {}) {
     });
     scheduleValidation();
     syncModelPreviewContext();
+    notifyWeaponBuilderProjectChanged();
     if (state.activeTab === "model") modelPreviewView?.refresh();
 }
 
@@ -4733,6 +4908,20 @@ async function start() {
             onModelTab: () => {
                 openModelTab();
             },
+            onTabChange: (tab) => {
+                syncWeaponBuilderHost();
+                if (tab === "base") {
+                    setWeaponBuilderBaseEditing(baseTab?.getSelectedEntry?.() ?? null);
+                } else if (tab === "packs") {
+                    syncWeaponBuilderPackEditing();
+                }
+            },
+            onBuilderSelection: (entry) => {
+                setWeaponBuilderBaseEditing(entry);
+            },
+            onBuilderDataChanged: () => {
+                notifyWeaponBuilderDataChanged();
+            },
         });
         if (!loaded.ok) {
             setFatal(loaded.error || "Не удалось открыть pack.json.");
@@ -4759,6 +4948,11 @@ async function start() {
         renderItemList();
         renderEditor();
         renderValidation();
+        setupWeaponBuilder();
+        // The weapon builder needs the base catalog (weapon stats, parts, prices).
+        if (baseTab && !baseTab.hasState()) {
+            Promise.resolve(baseTab.loadBase()).catch(() => {});
+        }
 
         $("btnSave").addEventListener("click", () => {
             const saveBaseMode = state.activeTab === "base"

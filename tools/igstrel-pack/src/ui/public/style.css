@@ -831,6 +831,8 @@ code, pre { font-family: var(--mono); }
 /* ---- weapon builder panel (right column: #weaponBuilderPacks / #weaponBuilderBase) ---- */
 .weapon-builder-host { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .weapon-builder-host.hidden { display: none !important; }
+.weapon-builder-slot { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.weapon-builder-slot:empty { display: none; }
 .wb-panel { gap: 8px; }
 .wb-panel-head { margin: 0; }
 .wb-toggle {
