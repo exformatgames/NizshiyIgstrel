@@ -827,6 +827,150 @@ code, pre { font-family: var(--mono); }
 }
 .model-preview-actions { display: flex; gap: 6px; flex-wrap: wrap; }
 .model-preview-legend { display: flex; flex-direction: column; gap: 2px; }
+
+/* ---- weapon builder panel (right column: #weaponBuilderPacks / #weaponBuilderBase) ---- */
+.weapon-builder-host { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.weapon-builder-host.hidden { display: none !important; }
+.weapon-builder-slot { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.weapon-builder-slot:empty { display: none; }
+.wb-panel { gap: 8px; }
+.wb-panel-head { margin: 0; }
+.wb-toggle {
+    width: calc(100% + 8px);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: -2px -4px;
+    padding: 2px 4px;
+    border: 0;
+    border-radius: 4px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    letter-spacing: inherit;
+    text-transform: inherit;
+    text-align: left;
+}
+.wb-toggle:hover { background: #f3f4f6; }
+.wb-title { font-weight: 600; white-space: nowrap; }
+.wb-summary {
+    margin-left: auto;
+    max-width: 68%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 12px;
+    font-weight: 400;
+    letter-spacing: 0;
+    text-transform: none;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+}
+.wb-panel-body { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.wb-section { border-radius: 6px; }
+.wb-section > summary { padding: 6px 8px; font-size: 12px; gap: 6px; border-radius: 6px; }
+.wb-section > summary .section-summary { margin-left: auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 60%; }
+.wb-section-body { padding: 6px 8px 8px; display: flex; flex-direction: column; gap: 4px; }
+.wb-selectors { display: flex; flex-direction: column; gap: 5px; }
+.wb-selectors .field, .wb-slot-block .field { gap: 2px; }
+.wb-selectors select, .wb-selectors input { font-size: 12px; padding: 4px 6px; }
+.wb-panel .field-label { font-size: 11px; color: var(--muted); }
+.wb-panel label { font-size: 12px; }
+.wb-panel input[type="number"], .wb-panel input[type="text"], .wb-panel select { min-width: 0; }
+.wb-panel input[type="number"] { padding: 4px 6px; font-size: 12px; }
+.wb-subhead {
+    margin-top: 4px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    color: var(--muted);
+}
+.wb-extra-packs { display: flex; flex-direction: column; gap: 4px; padding: 6px 8px; border: 1px dashed var(--border); border-radius: 6px; }
+.wb-check-row {
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px 6px;
+    padding: 2px 4px;
+    border-radius: 4px;
+    cursor: pointer;
+}
+.wb-check-row:hover { background: #f9fafb; }
+.wb-check-row input[type="checkbox"] { flex: none; margin: 0; }
+.wb-mods { display: flex; flex-direction: column; gap: 4px; }
+.wb-mod-group { display: flex; flex-direction: column; gap: 2px; }
+.wb-group-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.wb-group-name { font-size: 12px; font-weight: 600; color: #374151; }
+.wb-slot-count { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.wb-slot-count.full { color: var(--ok); font-weight: 600; }
+.wb-mod-name { overflow-wrap: anywhere; }
+.wb-mod-row.blocked { color: var(--muted); }
+.wb-mod-reason { flex-basis: 100%; padding-left: 20px; font-size: 11px; color: var(--warn); }
+.wb-mod-row.blocked .wb-mod-reason { opacity: 0.85; }
+.wb-hint { font-size: 11px; color: var(--muted); }
+.wb-warn { color: var(--warn); }
+.wb-magazines, .wb-batteries { display: flex; flex-direction: column; gap: 4px; }
+.wb-slot-block { display: flex; flex-direction: column; gap: 4px; padding: 5px 6px; background: #f9fafb; border: 1px solid var(--border); border-radius: 6px; }
+.wb-slot-head { font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.03em; }
+.wb-inline-fields { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 6px; align-items: end; }
+.wb-field-inline { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.wb-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 4px; }
+.wb-actions button { font-size: 12px; padding: 4px 8px; }
+.wb-dirty-badge { font-size: 11px; color: var(--warn); }
+.wb-empty { padding: 10px 6px; font-size: 12px; text-align: left; }
+.wb-empty-line { font-size: 12px; color: var(--muted); padding: 1px 0; }
+.wb-error {
+    font-size: 12px;
+    color: var(--danger);
+    background: var(--err-bg);
+    border: 1px solid #fecaca;
+    border-radius: 6px;
+    padding: 5px 8px;
+}
+.wb-editing-banner {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px 6px;
+    padding: 4px 8px;
+    font-size: 12px;
+    background: #eff6ff;
+    border: 1px solid #bfdbfe;
+    border-radius: 6px;
+}
+.wb-edit-badge {
+    flex: none;
+    font-size: 10px;
+    font-weight: 600;
+    color: var(--accent-dark);
+    background: #dbeafe;
+    border-radius: 999px;
+    padding: 1px 6px;
+    white-space: nowrap;
+}
+.wb-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0 8px;
+    align-items: baseline;
+    padding: 2px 4px;
+    border-radius: 4px;
+    font-size: 12px;
+}
+.wb-row-label { color: #374151; overflow-wrap: anywhere; }
+.wb-row-value { font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+.wb-row .wb-delta { grid-column: 1 / -1; font-size: 11px; font-variant-numeric: tabular-nums; color: var(--muted); }
+.wb-delta.up { color: var(--ok); }
+.wb-delta.down { color: var(--danger); }
+.wb-row.wb-changed { background: var(--warn-bg); }
+.wb-row.wb-changed .wb-row-label { font-weight: 600; }
+.wb-row.wb-editing { background: #eff6ff; box-shadow: inset 2px 0 0 var(--accent); }
+.wb-mod-row.wb-editing, .wb-check-row.wb-editing { background: #eff6ff; box-shadow: inset 2px 0 0 var(--accent); }
+.wb-note { font-size: 11px; color: var(--muted); padding: 2px 4px; }
+.wb-warning-item { font-size: 12px; color: #78350f; background: var(--warn-bg); border: 1px solid #fde68a; border-radius: 4px; padding: 3px 6px; overflow-wrap: anywhere; }
+.weapon-builder-host .form-section { flex: none; }
 .model-preview-viewport-wrap {
     position: relative;
     min-width: 0;

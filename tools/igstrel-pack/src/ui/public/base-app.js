@@ -27,6 +27,8 @@ export function createBaseTab({ state, baseSession, $, api, attachTranslationPai
     let validateTimer = null;
     let validationSeq = 0;
     let listCache = null;
+    let builderSelectionHandler = null;
+    let builderDataHandler = null;
     const openHelpPopovers = new Set();
     let helpOutsideClickBound = false;
     // Tracks auto-synced WeaponSprite values per item key (current model signature -> sprite).
@@ -130,6 +132,7 @@ export function createBaseTab({ state, baseSession, $, api, attachTranslationPai
 
     function markDirty(render = false) {
         baseSession.markDirty(true);
+        builderDataHandler?.();
         if (render) renderEditor();
         scheduleValidation();
     }
@@ -1970,6 +1973,7 @@ export function createBaseTab({ state, baseSession, $, api, attachTranslationPai
         for (const pair of translationPairs) pair.dispose();
         translationPairs = [];
         const entry = currentEntry();
+        builderSelectionHandler?.(entry);
         $("baseNoSelection").classList.toggle("hidden", entry !== null);
         $("baseEditor").classList.toggle("hidden", entry === null);
         if (!entry) return;
@@ -2491,11 +2495,14 @@ export function createBaseTab({ state, baseSession, $, api, attachTranslationPai
 
     function refreshAfterExternalEdit() {
         listCache = null;
+        builderDataHandler?.();
         renderList();
         renderEditor();
         refreshResolvedModelInfo();
         scheduleValidation();
     }
+
+    let onTabChange = null;
 
     function setActiveTab(tab) {
         state.activeTab = tab;
@@ -2526,14 +2533,24 @@ export function createBaseTab({ state, baseSession, $, api, attachTranslationPai
             $("basePathLabel").classList.toggle("hidden", true);
             if (typeof onShowPacks === "function") onShowPacks();
         }
+        onTabChange?.(tab);
     }
 
     let onShowPacks = null;
     let onShowModel = null;
 
-    function bind({ onPackTab, onModelTab } = {}) {
+    function bind({
+        onPackTab,
+        onModelTab,
+        onTabChange: onTabChangeHandler,
+        onBuilderSelection,
+        onBuilderDataChanged,
+    } = {}) {
         onShowPacks = onPackTab ?? null;
         onShowModel = onModelTab ?? null;
+        onTabChange = onTabChangeHandler ?? null;
+        builderSelectionHandler = onBuilderSelection ?? null;
+        builderDataHandler = onBuilderDataChanged ?? null;
         bindHelpOutsideClick();
         $("tabPacks").addEventListener("click", () => setActiveTab("packs"));
         $("tabBase").addEventListener("click", () => setActiveTab("base"));
@@ -2557,6 +2574,7 @@ export function createBaseTab({ state, baseSession, $, api, attachTranslationPai
         saveBase,
         validateBase,
         refreshAfterExternalEdit,
+        getSelectedEntry: currentEntry,
         isDirty: () => baseSession.isDirty(),
         hasState: () => Boolean(bstate()?.base),
         groups: BASE_GROUPS,
