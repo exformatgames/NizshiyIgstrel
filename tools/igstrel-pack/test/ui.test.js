@@ -77,6 +77,45 @@ test("UI server serves the page and static assets from 127.0.0.1", async (t) => 
     assert.equal(notShared.status, 404);
     const style = await request("GET", "/style.css");
     assert.equal(style.status, 200);
+
+    // Weapon builder (WB-4c): host containers in both right columns and assets served.
+    assert.match(page.payload, /id="weaponBuilderPacks" class="weapon-builder-host hidden"/);
+    assert.match(page.payload, /id="weaponBuilderBase" class="weapon-builder-host hidden"/);
+    const baseOutput = page.payload.slice(page.payload.indexOf('<aside class="output base-output">'));
+    assert.match(baseOutput.slice(0, baseOutput.indexOf("</aside>")), /id="weaponBuilderBase"/);
+    const packsOutput = page.payload.slice(page.payload.indexOf('<aside class="output">'));
+    assert.match(packsOutput.slice(0, packsOutput.indexOf("</aside>")), /id="weaponBuilderPacks"/);
+    assert.equal(
+        page.payload.indexOf('id="weaponBuilderPacks"') < page.payload.indexOf('<h2>Сборка</h2>'),
+        true,
+        "builder panel must be the first block in the packs right column",
+    );
+    assert.equal(
+        page.payload.indexOf('id="weaponBuilderBase"') < page.payload.indexOf("<h2>Сборка базы</h2>"),
+        true,
+        "builder panel must be the first block in the base right column",
+    );
+    assert.match(style.payload, /\.weapon-builder-host\s*\{/);
+    assert.match(style.payload, /\.wb-toggle\s*\{/);
+    assert.match(style.payload, /\.wb-row\.wb-changed\s*\{/);
+    assert.match(style.payload, /\.wb-row\.wb-editing\s*\{/);
+    assert.match(style.payload, /\.wb-editing-banner\s*\{/);
+    assert.match(style.payload, /\.wb-mod-reason\s*\{/);
+    for (const asset of [
+        "/modules/weapon-builder/data.js",
+        "/modules/weapon-builder/calc.js",
+        "/modules/weapon-builder/persist.js",
+        "/modules/weapon-builder/vm.js",
+        "/modules/weapon-builder/view.js",
+    ]) {
+        const moduleResponse = await request("GET", asset);
+        assert.equal(moduleResponse.status, 200, asset);
+        assert.match(moduleResponse.type, /javascript/, asset);
+    }
+    const view = await request("GET", "/modules/weapon-builder/view.js");
+    assert.match(view.payload, /export function mountWeaponBuilder/);
+    assert.match(view.payload, /return \{ render, refresh, destroy \}/);
+
     const missing = await request("GET", "/../server.js");
     assert.equal(missing.status, 404);
 });
